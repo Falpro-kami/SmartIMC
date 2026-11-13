@@ -11,6 +11,7 @@ module.exports = function messages(db, access) {
     if (access.allowed(member, 'members.manage')) recipients.push('role:super_admin');
     // This is the existing message audience key, independent of member roles.
     if (sharingPolicy.reviewer(member)) recipients.push('role:sharing_reviewer');
+    if ((member.roles || []).includes('finance_admin')) recipients.push('role:finance_admin');
     return { teamId: access.TEAM_ID, recipientKey: db.command.in(recipients),
       ...(unreadOnly ? { readBy: db.command.nin([id]) } : {}) };
   }
@@ -24,7 +25,8 @@ module.exports = function messages(db, access) {
     return message && message.teamId === access.TEAM_ID && (message.recipientKey === id ||
       Array.isArray(message.recipientKey) && message.recipientKey.includes(id) ||
       message.recipientKey === 'role:super_admin' && access.allowed(member, 'members.manage') ||
-      message.recipientKey === 'role:sharing_reviewer' && sharingPolicy.reviewer(member));
+      message.recipientKey === 'role:sharing_reviewer' && sharingPolicy.reviewer(member) ||
+      message.recipientKey === 'role:finance_admin' && (member.roles || []).includes('finance_admin'));
   }
   async function readAll(id, event) {
     const now = Date.now(), readBeforeMs = event.readBeforeMs === undefined ? now : event.readBeforeMs;
@@ -91,6 +93,12 @@ module.exports = function messages(db, access) {
         const row = document(await transaction.collection('leaveRequests').doc(message.subjectId).get());
         if (row && row.teamId === access.TEAM_ID && (row.ownerId === id || row.reviewerId === id && (member.roles || []).includes('leader'))) {
           url = '/pages/leave/index?id=' + message.subjectId;
+        }
+      }
+      if (message.kind === 'finance' && /^fc_[a-f0-9]{32}$/.test(message.subjectId || '')) {
+        const row = document(await transaction.collection('financeClaims').doc(message.subjectId).get());
+        if (row && row.teamId === access.TEAM_ID && (row.ownerId === id || (member.roles || []).includes('finance_admin'))) {
+          url = '/pages/module/index?id=finance&claim=' + message.subjectId;
         }
       }
       if (markRead && !(message.readBy || []).includes(id)) {
