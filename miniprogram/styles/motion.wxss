@@ -1,0 +1,5 @@
+/* Fade content in place so fixed headers, scroll positions and touch targets stay aligned. */
+@media (prefers-reduced-motion: no-preference) {
+  .motion-enter { animation: imc-content-in 180ms ease-out; }
+}
+@keyframes imc-content-in { from { opacity: .72; } to { opacity: 1; } }

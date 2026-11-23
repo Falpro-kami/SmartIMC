@@ -1,0 +1,6 @@
+{
+  "navigationStyle": "default",
+  "navigationBarTitleText": "IMC助手",
+  "disableScroll": true,
+  "usingComponents": { "assistant-panel": "/components/assistant-panel/index" }
+}

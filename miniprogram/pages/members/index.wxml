@@ -2,7 +2,7 @@
 <view class="members-page imc-theme">
   <view class="heading"><text>IMC 成员与权限</text></view>
   <view wx:if="{{error}}" class="error">{{error}}</view>
-  <view wx:if="{{loading}}" class="state">正在读取成员…</view>
+  <content-skeleton wx:if="{{loading && !members.length}}" layout="people" label="正在读取成员" />
   <view wx:if="{{!loading && !error && !members.length}}" class="state">暂无成员申请</view>
   <button wx:for="{{members}}" wx:key="id" class="member-row" data-id="{{item.id}}" bindtap="openEditor"><view class="row-main"><text class="member-name">{{item.name}}</text><text class="role-text">{{item.roleText}}</text></view><text class="member-status">{{item.statusLabel}}</text><text class="arrow">›</text></button>
   <button wx:if="{{hasMore}}" class="more" bindtap="loadMore">加载更多</button>

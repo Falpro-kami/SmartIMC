@@ -58,5 +58,5 @@
     </view>
     <view wx:if="{{selected.canReview}}" class="card"><text class="section-title">审批分享</text><text class="hint">通过后向团队公开，并将任务标记为已完成。</text><textarea class="field textarea" value="{{comment}}" maxlength="500" bindinput="changeComment" placeholder="填写审批意见，驳回时必填" disabled="{{busy}}" /><view class="actions"><button class="secondary" data-decision="rejected" bindtap="review" disabled="{{busy}}">驳回修改</button><button class="primary" data-decision="approved" bindtap="review" disabled="{{busy}}" loading="{{busy}}">通过并公开</button></view></view>
   </block>
-  <view wx:if="{{loading}}" class="state">正在读取…</view><view wx:if="{{error}}" class="error"><text>{{error}}</text><button bindtap="retry">重试</button></view><text wx:if="{{actionError}}" class="error">{{actionError}}</text>
+  <content-skeleton wx:if="{{loading}}" layout="{{mode === 'list' && tasks.length ? 'progress' : 'rows'}}" label="正在读取内容" /><view wx:if="{{error}}" class="error"><text>{{error}}</text><button bindtap="retry">重试</button></view><text wx:if="{{actionError}}" class="error">{{actionError}}</text>
 </view>

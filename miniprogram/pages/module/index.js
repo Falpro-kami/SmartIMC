@@ -18,6 +18,11 @@ Page(require('../../utils/member-page')({
   data: { title: '', icon: '', uiIcon: 'folder', description: '', settingsTarget: '', settingsRedirectError: false, weeklyMode: false, weeklyPeriod: '', weeklyView: 'detail', weeklyOwner: '', weeklyTemplate: '', weeklyChooseTemplate: false, announcementsMode: false, announcementId: '', composeAnnouncement: false, adminMode: '', adminLoading: false, adminError: '',
     billing: null, expiryLabel: '-', expiryWarning: false, backups: [], password: '', passwordConfirm: '', creating: false, downloading: '', progress: 0, exportedId: '' },
   onLoad(options = {}) {
+    if (options.id === 'knowledge') {
+      this.setData({ settingsTarget: '/pages/knowledge/index' });
+      this.openSettingsRedirect();
+      return;
+    }
     if (options.id === 'leave') {
       this.setData({ settingsTarget: '/pages/leave/index' });
       this.openSettingsRedirect();
@@ -73,8 +78,25 @@ Page(require('../../utils/member-page')({
     expiryWarning: result.billing.daysRemaining !== null && result.billing.daysRemaining <= 14, backups: result.backups.map(adminData.present) }); },
   onBackupPassword(event) { this.setData({ password: event.detail.value }); },
   onBackupPasswordConfirm(event) { this.setData({ passwordConfirm: event.detail.value }); },
+  onImportPassword(event) { this.setData({ importPassword: event.detail.value }); },
+  async importBackup() {
+    if (this.data.importing || this.data.creating || this.data.downloading) return;
+    const password = this.data.importPassword || '';
+    if (password.length < 12) return wx.showToast({ title: '请输入原备份密码', icon: 'none' });
+    this.setData({ importing: true, importPassword: '', importStatus: '等待选择备份' });
+    try {
+      const result = await adminData.importBackup(password, plan => new Promise((resolve, reject) => {
+        if (this._unloaded) return resolve(false);
+        wx.showModal({ title: '导入加密备份', content: `包含 ${plan.documents} 条记录和 ${plan.files} 个附件。仅补回缺失项，保留已有数据。`,
+          success: item => resolve(item.confirm), fail: reject });
+      }), (done, total) => { if (!this._unloaded) this.setData({ importStatus: `已处理 ${done} / ${total}` }); });
+      if (!this._unloaded) this.setData({ importStatus: result ? `导入完成，新增 ${result.added} 项，保留 ${result.skipped} 项。` : '' });
+    } catch (error) {
+      if (!this._unloaded) this.setData({ importStatus: /cancel/i.test(error.errMsg || '') ? '' : (error.message || '导入中断，可重新选择备份继续。') });
+    } finally { if (!this._unloaded) this.setData({ importing: false }); }
+  },
   async createBackup() {
-    if (this.data.creating || this.data.downloading || !this.data.billing) return;
+    if (this.data.importing || this.data.creating || this.data.downloading || !this.data.billing) return;
     const password = this.data.password;
     if (password.length < 12 || password.length > 128) { wx.showToast({ title: '密码需12至128个字符', icon: 'none' }); return; }
     if (password !== this.data.passwordConfirm) { wx.showToast({ title: '两次输入的密码不一致', icon: 'none' }); return; }
@@ -88,7 +110,7 @@ Page(require('../../utils/member-page')({
     finally { if (!this._unloaded) this.setData({ creating: false }); }
   },
   async downloadBackup(event) {
-    if (this.data.downloading || this.data.creating) return;
+    if (this.data.downloading || this.data.creating || this.data.importing) return;
     const record = this.data.backups.find(item => item.id === event.currentTarget.dataset.id);
     if (!record) return;
     this.setData({ downloading: record.id, progress: 0 });

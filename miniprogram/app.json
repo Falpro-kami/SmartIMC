@@ -12,12 +12,17 @@
     "pages/messages/index",
     "pages/approvals/index",
     "pages/settings/index",
-    "pages/leave/index"
+    "pages/leave/index",
+    "pages/assistant/index",
+    "pages/knowledge/index",
+    "pages/knowledge/graph"
   ],
   "lazyCodeLoading": "requiredComponents",
   "usingComponents": {
+    "content-skeleton": "/components/content-skeleton/index",
     "membership-gate": "/components/membership-gate/index",
-    "imc-icon": "/components/imc-icon/index"
+    "imc-icon": "/components/imc-icon/index",
+    "assistant-bubble": "/components/assistant-bubble/index"
   },
   "window": {
     "navigationStyle": "custom",

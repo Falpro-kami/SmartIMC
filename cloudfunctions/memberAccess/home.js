@@ -27,6 +27,20 @@ module.exports = function home(db, access, approvals, leave) {
     return { ok: true, announcements: rows.map(row => present(row)), nextOffset: offset + rows.length,
       hasMore: result.data.length > 20, canManage: access.allowed(actor, 'announcements.manage') && access.allowed(current, 'announcements.manage') };
   }
+  async function financeTodos() {
+    const cmd = db.command;
+    try {
+      const { data } = await db.collection('financeClaims').where(cmd.and([
+        { teamId: access.TEAM_ID },
+        cmd.or([{ status: '等待核验' }, { status: cmd.exists(false), stage: 0, reviewState: 'review' }])
+      ])).orderBy('createdMs', 'desc').orderBy('_id', 'desc').field({ _id: true, category: true, createdMs: true }).limit(20).get();
+      return data.map(row => ({ id: row._id, financeClaimId: row._id, title: row.category || '报销申请',
+        type: '财务报销', statusLabel: '待核验', createdMs: row.createdMs }));
+    } catch (error) {
+      console.error('Finance todos unavailable:', error.errCode || error.code || 'FINANCE_TODOS_FAILED');
+      return [];
+    }
+  }
   async function dashboard(id, event = {}) {
     const actor = await authorize(id);
     let todos = [];
@@ -45,9 +59,11 @@ module.exports = function home(db, access, approvals, leave) {
     if (!access.allowed(await authorize(id), 'members.manage')) todos = [];
     const weekly = await weeklyTodos(db, id);
     const sharing = await sharingTodos(db, access, id);
-    await authorize(id);
     const leaveTodos = leave ? await leave.todos(id) : [];
-    return { ok: true, todos: todos.concat(leaveTodos, weekly, sharing), announcements: result.announcements.slice(0, 3), canManage: result.canManage };
+    const finance = (actor.roles || []).includes('finance_admin') ? await financeTodos() : [];
+    const current = await authorize(id);
+    return { ok: true, todos: todos.concat(leaveTodos, weekly, sharing, (current.roles || []).includes('finance_admin') ? finance : []),
+      announcements: result.announcements.slice(0, 3), canManage: result.canManage };
   }
   async function get(id, event) {
     await authorize(id);

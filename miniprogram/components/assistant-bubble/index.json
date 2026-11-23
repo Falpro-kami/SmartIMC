@@ -1,0 +1,4 @@
+{
+  "component": true,
+  "usingComponents": { "assistant-panel": "/components/assistant-panel/index" }
+}

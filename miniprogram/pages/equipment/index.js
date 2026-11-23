@@ -22,7 +22,11 @@ Page(require('../../utils/member-page')({
     this.loadRecords();
   },
 
-  onUnload() { this._unloaded = true; },
+  onHide() {
+    clearTimeout(this._filterTimer);
+    if (this.data.filterClosing || this.data.filterOpen) this.setData({ filterOpen: false, filterClosing: false });
+  },
+  onUnload() { this._unloaded = true; clearTimeout(this._filterTimer); },
 
   async loadRecords(force = false) {
     if (this._loading) return this._loading;
@@ -94,15 +98,22 @@ Page(require('../../utils/member-page')({
   },
 
   openFilter() {
-    this.setData({ filterOpen: true, draftStatus: this.data.status, draftLocation: this.data.location });
+    clearTimeout(this._filterTimer);
+    this.setData({ filterOpen: true, filterClosing: false, draftStatus: this.data.status, draftLocation: this.data.location });
   },
-  closeFilter() { this.setData({ filterOpen: false }); },
+  closeFilter() {
+    if (!this.data.filterOpen) return;
+    this.setData({ filterOpen: false, filterClosing: true });
+    this._filterTimer = setTimeout(() => this.setData({ filterClosing: false }), 150);
+  },
   stopTap() {},
   setDraftStatus(event) { this.setData({ draftStatus: event.currentTarget.dataset.value }); },
   setDraftLocation(event) { this.setData({ draftLocation: event.currentTarget.dataset.value }); },
   resetDraft() { this.setData({ draftStatus: '', draftLocation: '' }); },
   applyFilter() {
-    this.changeFilters({ status: this.data.draftStatus, location: this.data.draftLocation, filterOpen: false });
+    if (!this.data.filterOpen) return;
+    this.changeFilters({ status: this.data.draftStatus, location: this.data.draftLocation });
+    this.closeFilter();
   },
 
   onReachBottom() { this.loadMore(); },

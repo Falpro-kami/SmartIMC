@@ -1,0 +1,2 @@
+<assistant-panel wx:if="{{membershipAllowed}}" />
+<membership-gate wx:else />

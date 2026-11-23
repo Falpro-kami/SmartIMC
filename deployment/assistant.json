@@ -1,0 +1,14 @@
+{
+  "collections": [
+    {
+      "name": "assistantThreads",
+      "permission": "ADMINONLY",
+      "indexes": [{ "name": "assistant_owner_recent", "fields": { "ownerId": 1, "sortKey": -1 } }]
+    },
+    {
+      "name": "assistantTurns",
+      "permission": "ADMINONLY",
+      "indexes": [{ "name": "assistant_thread_sequence", "fields": { "threadId": 1, "sequence": -1 } }]
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 const weekly = require('../../services/weekly');
+const uploads = require('../../services/uploads');
 const formModel = require('../../utils/weekly-form');
 Component({
   properties: { schema: Object, answers: { type: Object, value: {} }, files: { type: Array, value: [] }, imageUrls: Object,
@@ -40,8 +41,8 @@ Component({
       if (ids.length >= field.maxCount) return;
       this.setData({ uploading: true, error: '' }); this.triggerEvent('uploading', { value: true });
       try {
-        const chosen = await wx.chooseMessageFile({ count: field.maxCount - ids.length, type: 'file', extension: ['doc', 'docx', 'pdf'] });
-        for (const file of chosen.tempFiles) {
+        const files = await uploads.chooseDocuments({ count: field.maxCount - ids.length, extensions: ['doc', 'docx', 'pdf'] });
+        for (const file of files) {
           if (file.size > field.maxSizeMB * 1024 * 1024) throw new Error('文件不能超过' + field.maxSizeMB + 'MB。');
           const uploaded = await weekly.upload(file, this.properties.periodId, field.id, 'attachment', this.properties.formKey);
           this._files = { ...this._files, [uploaded.id]: uploaded }; ids.push(uploaded.id);

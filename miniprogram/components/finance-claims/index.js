@@ -1,5 +1,6 @@
 const finance = require('../../services/finance');
 const access = require('../../services/access');
+const uploads = require('../../services/uploads');
 const today = () => finance.dateLabel(Date.now()).slice(0, 10);
 const emptyForm = () => ({ category: '', amount: '', description: '', ownerId: '', ownerName: '', files: [], kindIndex: 0,
   invoiceDate: '', confirmed: false, transportMode: '', origin: '', destination: '', wuhan: false, school: false, nonHub: false });
@@ -10,7 +11,7 @@ const transportChecks = [{ id: 'wuhan', label: '行程在武汉市内' }, { id: 
 Component({
   properties: { initialClaim: { type: String, value: '' } },
   data: { section: 'mine', mode: 'list', studentOnly: true, current: {}, stages: [], categories: [], categoryChoices: [], categoryIndex: 0, fileKinds: finance.fileKinds,
-    loading: true, busy: false, error: '', claims: [], groups: [], inboxGroups: [], queue: 'review', week: '', today: '', deskPickerEnd: '', deskWeekLabel: '', deskWeekRange: '', hasMore: false,
+    loading: true, appending: false, busy: false, error: '', claims: [], groups: [], inboxGroups: [], queue: 'review', week: '', today: '', deskPickerEnd: '', deskWeekLabel: '', deskWeekRange: '', hasMore: false,
     selection: [], selectedAmount: '0.00', reportCount: 0, detail: null, steps: [], progressStage: 0, form: emptyForm(), members: [],
     reason: '', returning: false, feishuEnabled: false, syncLabel: '', syncErrors: 0, progress: null,
     studentRules: [], studentFileKinds: {}, materialChoices: [], formRule: null, mealWarning: false, transportModes, transportChecks },
@@ -58,7 +59,7 @@ Component({
     },
     async initialize() {
       const epoch = this._epoch = (this._epoch || 0) + 1;
-      this.setData({ loading: true, error: '' });
+      this.setData({ loading: true, appending: false, error: '' });
       try {
         const data = await finance.call('list');
         if (this._detached || this._epoch !== epoch) return;
@@ -86,7 +87,7 @@ Component({
       const { section, week, queue, studentOnly, categories, categoryIndex } = this.data;
       if (section === 'desk') return this.loadDesk(week, more);
       const epoch = this._epoch = (this._epoch || 0) + 1;
-      this.setData({ loading: true, error: '' });
+      this.setData({ loading: true, appending: more, error: '' });
       try {
         const result = section === 'week' ? await finance.call('weekView', { week }) : await finance.call('list', {
           scope: section, queue, category: studentOnly && categoryIndex ? categories[categoryIndex - 1] : '', offset: more ? this._offset : 0
@@ -104,11 +105,11 @@ Component({
           syncErrors: result.syncErrors || 0, pendingSync: result.pendingSync || 0 });
       } catch (error) {
         if (!this._detached && this._epoch === epoch) this.setData({ error: error.message, claims: [], groups: [], inboxGroups: [], hasMore: false });
-      } finally { if (!this._detached && this._epoch === epoch) this.setData({ loading: false }); }
+      } finally { if (!this._detached && this._epoch === epoch) this.setData({ loading: false, appending: false }); }
     },
     async loadDesk(week, more) {
       const epoch = this._epoch = (this._epoch || 0) + 1;
-      this.setData({ loading: true, error: '' });
+      this.setData({ loading: true, appending: !!more, error: '' });
       try {
         const { claims: page, nextCursor, weekInfo } = await finance.call('deskWeek', { week, cursor: more ? this._deskCursor : undefined });
         if (this._detached || this._epoch !== epoch) return;
@@ -121,7 +122,7 @@ Component({
       } catch (error) {
         if (!this._detached && this._epoch === epoch) this.setData({ error: error.message,
           ...(more ? {} : { claims: [], groups: [], hasMore: false, deskWeekLabel: '提交周', deskWeekRange: week + ' 起', submittedCount: 0, paidCount: 0 }) });
-      } finally { if (!this._detached && this._epoch === epoch) this.setData({ loading: false }); }
+      } finally { if (!this._detached && this._epoch === epoch) this.setData({ loading: false, appending: false }); }
     },
     totals(claims, selected) {
       const selectedClaims = claims.filter(row => selected.has(row.id));
@@ -191,13 +192,13 @@ Component({
     async loadClaim(id) {
       this._claimId = id;
       const epoch = this._epoch = (this._epoch || 0) + 1;
-      this.setData({ loading: true, error: '', mode: 'detail' });
+      this.setData({ loading: true, appending: false, error: '', mode: 'detail' });
       try {
         const result = await finance.call('get', { claimId: id });
         if (!this._detached && epoch === this._epoch) this.renderClaim(result.claim);
       } catch (error) {
         if (!this._detached && epoch === this._epoch) this.setData({ error: error.message, detail: null });
-      } finally { if (!this._detached && epoch === this._epoch) this.setData({ loading: false }); }
+      } finally { if (!this._detached && epoch === this._epoch) this.setData({ loading: false, appending: false }); }
     },
     renderClaim(row) {
       this._claimId = row.id;
@@ -301,14 +302,14 @@ Component({
       await this.perform(async active => {
         let file;
         if (source === 'image') {
-          const selection = await wx.chooseMedia({ count: 1, mediaType: ['image'], sourceType: ['album'], sizeType: ['original'] });
-          const item = selection.tempFiles[0], info = await wx.getImageInfo({ src: item.tempFilePath });
+          const [item] = await uploads.chooseImages({ sourceType: ['album'], sizeType: ['original'] });
+          if (!item) return;
+          const info = await wx.getImageInfo({ src: item.path });
           const ext = info.type === 'jpeg' ? 'jpg' : info.type;
-          file = { path: item.tempFilePath, size: item.size, name: finance.fileLabel(kind) + '.' + ext };
+          file = { ...item, name: finance.fileLabel(kind) + '.' + ext };
         } else {
-          const extension = this.data.studentOnly && kind === 'invoice' ? ['pdf'] : ['pdf', 'jpg', 'jpeg', 'png'];
-          const selection = await wx.chooseMessageFile({ count: 1, type: 'file', extension });
-          file = selection.tempFiles[0];
+          const extensions = this.data.studentOnly && kind === 'invoice' ? ['pdf'] : ['pdf', 'jpg', 'jpeg', 'png'];
+          [file] = await uploads.chooseDocuments({ extensions });
         }
         if (!file) return;
         if (!active()) return;

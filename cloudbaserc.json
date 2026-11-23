@@ -11,6 +11,15 @@
       "installDependency": true
     },
     {
+      "name": "imcAssistant",
+      "runtime": "Nodejs22.21",
+      "handler": "index.main",
+      "memorySize": 512,
+      "timeout": 45,
+      "installDependency": false,
+      "triggers": [{ "name": "imc-knowledge-index", "type": "timer", "config": "0 */2 * * * * *" }]
+    },
+    {
       "name": "weeklySharing",
       "runtime": "Nodejs20.19",
       "handler": "index.main",

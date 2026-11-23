@@ -1,6 +1,7 @@
 const config = require('../config/cloud');
 const cache = require('./session-cache');
 const { cloudError } = require('./sharing-errors');
+const uploads = require('./uploads');
 async function call(action, data = {}) {
   if (!getApp().globalData.cloudReady) throw new Error('云开发尚未准备好，请重新打开小程序。');
   let response;
@@ -61,14 +62,15 @@ function sortTasks(tasks) {
 }
 async function upload(file, taskId, kind = 'document') {
   const prepared = await call('prepareUpload', { taskId, name: file.name, size: file.size, kind });
-  const uploaded = await wx.cloud.uploadFile({ cloudPath: prepared.cloudPath, filePath: file.path });
-  const result = await call('finishUpload', { fileId: prepared.id, fileID: uploaded.fileID });
+  const fileID = await uploads.upload(prepared.cloudPath, file.path);
+  const result = await call('finishUpload', { fileId: prepared.id, fileID });
   return fileView(result.file);
 }
 const fsCall = (method, data) => new Promise((resolve, reject) => wx.getFileSystemManager()[method]({ ...data, success: resolve, fail: reject }));
 async function chooseCover() {
-  const selected = await wx.chooseMedia({ count: 1, mediaType: ['image'], sourceType: ['album', 'camera'], sizeType: ['compressed'] });
-  let path = selected.tempFiles[0].tempFilePath;
+  const [file] = await uploads.chooseImages();
+  if (!file) throw Object.assign(new Error('未选择封面。'), { errMsg: 'cancel' });
+  let { path } = file;
   const info = await wx.getImageInfo({ src: path });
   const ext = info.type === 'png' ? 'png' : ['jpg', 'jpeg'].includes(info.type) ? 'jpg' : '';
   if (!ext) throw new Error('请选择 JPG 或 PNG 封面。');

@@ -276,6 +276,40 @@ test('student uploads a private PDF, gets a renamed receipt and can retry submis
   assert.equal((await call(student, 'get', { claimId: _id })).claim.stageLabel, '已制单');
 });
 
+test('submitted reimbursement opens from finance-only messages and home todos until verified', async () => {
+  const { call, upload, db } = fixture(undefined, true, true, true);
+  const messages = require('../cloudfunctions/memberAccess/messages')(db, access);
+  const home = require('../cloudfunctions/memberAccess/home')(db, access, { list: async () => ({ ok: true, requests: [] }) });
+  const business = require('../cloudfunctions/imcAssistant/business-sources')(db);
+  const category = '材料费', cents = 10000;
+  const initial = db.rows('teamSync')[0];
+  const fileIds = [await upload(student, 'invoice', '', undefined, { category, cents, ordinal: 1 })];
+  const { claim } = await call(student, 'submit', { category, cents, fileIds, invoiceDate: week, description: '实验耗材', requestId: request() });
+  const url = '/pages/module/index?id=finance&claim=' + claim.id;
+  const [receipt] = (await messages.list(student, {})).messages;
+  const [notice] = (await messages.list(officer, {})).messages;
+  assert.equal(db.rows('teamMessages').length, 2);
+  assert.notEqual(db.rows('teamSync')[0].home, initial.home);
+  assert.equal((await messages.open(student, { id: receipt.id })).url, url);
+  assert.equal((await messages.read(officer, { id: notice.id })).url, url);
+  for (const member of [student, peer, otherAdmin]) {
+    assert.equal((await messages.open(member, { id: notice.id })).code, 'FORBIDDEN');
+    assert.equal((await home.dashboard(member)).todos.some(row => row.financeClaimId), false);
+  }
+  assert.equal((await home.dashboard(officer)).todos[0].financeClaimId, claim.id);
+  const officerMember = { ...db.rows('teamMembers').find(row => row._id === officer) };
+  const [todo] = await business.lookup(officerMember, { source: 'todos' });
+  assert.equal(todo.url, url);
+  const { claim: detail } = await call(officer, 'get', { claimId: claim.id });
+  await call(officer, 'deskProgress', { claimId: claim.id, stage: 1, version: detail.progressVersion });
+  assert.equal((await home.dashboard(officer)).todos.some(row => row.financeClaimId), false);
+  assert.deepEqual(await business.lookup(officerMember, { source: 'todos' }), []);
+  db.put('teamMembers', officer, { teamId: 'IMC', status: 'active', roles: [] });
+  assert.equal((await messages.open(officer, { id: notice.id })).code, 'FORBIDDEN');
+  await assert.rejects(call(officer, 'get', { claimId: claim.id }), { businessCode: 'FORBIDDEN' });
+  assert.equal(await business.canReadCitation({ ...officerMember, roles: [] }, todo), false);
+});
+
 test('finance desk groups authorized claims by Beijing submission week with stable pages', async () => {
   const { call, db } = fixture(undefined, true, true, true);
   const id = number => 'fc_' + number.toString(16).padStart(32, '0');

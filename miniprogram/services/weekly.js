@@ -1,6 +1,7 @@
 const config = require('../config/cloud');
 const cache = require('./session-cache');
 const localCache = require('./local-cache');
+const uploads = require('./uploads');
 const READS = ['list', 'get', 'roster', 'configuration', 'team', 'templates'];
 const cacheKey = (action, data) => 'weekly:' + action + ':' + JSON.stringify(data);
 async function request(action, data = {}) {
@@ -71,8 +72,8 @@ function listLayout(periods = [], rights = {}, now = Date.now()) {
 }
 async function upload(file, periodId, fieldId = '', kind = 'attachment', formKey) {
   const prepared = await call('prepareUpload', { periodId, name: file.name, size: file.size, fieldId, kind, ...(formKey ? { formKey } : {}) });
-  const uploaded = await wx.cloud.uploadFile({ cloudPath: prepared.cloudPath, filePath: file.path });
-  const result = await call('finishUpload', { fileId: prepared.id, fileID: uploaded.fileID });
+  const fileID = await uploads.upload(prepared.cloudPath, file.path);
+  const result = await call('finishUpload', { fileId: prepared.id, fileID });
   return fileView(result.file);
 }
 const fsCall = (method, params) => new Promise((resolve, reject) => wx.getFileSystemManager()[method]({ ...params, success: resolve, fail: reject }));

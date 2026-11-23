@@ -4,9 +4,11 @@ const TABLE = 'adminBackups';
 const PREFIX = 'admin-backups/';
 const CHUNK = 128 * 1024;
 const LIMIT = 32 * 1024 * 1024;
-const PRIVATE_TABLES = new Set(['sharingTasks', 'sharingFiles', 'sharingAudit', 'challengeEvents', 'challengeTeams', 'challengeFiles', 'challengeClaims', 'challengeSettings', 'challengeAudit', 'leaveRequests', 'leaveAudit', 'leaveLocks']);
-const PRIVATE_PATH = /^(sharing|challenge)-(files|uploads)\//;
-const SCOPE_VERSION = 3;
+const PRIVATE_TABLES = new Set(['sharingTasks', 'sharingFiles', 'sharingAudit', 'challengeEvents', 'challengeTeams', 'challengeFiles', 'challengeClaims', 'challengeSettings', 'challengeAudit', 'leaveRequests', 'leaveAudit', 'leaveLocks', 'assistantThreads', 'assistantTurns', 'assistantQuota']);
+for (const name of ['knowledgeEntries', 'knowledgeVersions', 'knowledgeFiles', 'knowledgeChunks', 'knowledgeCredits', 'knowledgeSuggestions']) PRIVATE_TABLES.add(name);
+for (const name of ['financeClaims', 'financeFiles', 'financeWeeks', 'financeArchives', 'financeAudit']) PRIVATE_TABLES.add(name);
+const PRIVATE_PREFIXES = ['sharing', 'challenge', 'knowledge', 'finance', 'assistant'].flatMap(name => [name + '-files/', name + '-uploads/']).concat('assistant-images/');
+const SCOPE_VERSION = 5;
 function reject(code, message) { const error = new Error(message); error.businessCode = code; throw error; }
 function document(result) { return Array.isArray(result.data) ? result.data[0] : result.data; }
 function createService({ db, cloud, access, resources, envId, now = Date.now }) {
@@ -18,7 +20,9 @@ function createService({ db, cloud, access, resources, envId, now = Date.now }) 
   async function all(name) {
     const result = [];
     for (let offset = 0; ; offset += 100) {
-      const batch = await db.collection(name).orderBy('_id', 'asc').skip(offset).limit(100).get();
+      const table = db.collection(name);
+      const query = name === 'teamMessages' ? table.where({ kind: db.command.neq('finance') }) : table;
+      const batch = await query.orderBy('_id', 'asc').skip(offset).limit(100).get();
       result.push(...batch.data);
       if (Buffer.byteLength(format.json(result)) > LIMIT) reject('BACKUP_TOO_LARGE', '数据较大，请使用电脑备份工具。');
       if (batch.data.length < 100) return result;
@@ -75,7 +79,8 @@ function createService({ db, cloud, access, resources, envId, now = Date.now }) 
         if (name === 'teamSync') acl.safeRule = await api('DescribeSafeRule', { CollectionName: name });
         collections.push({ name, documents: JSON.parse(format.json(documents)), acl, indexes });
       }
-      const inventory = async () => (await manager.storage.listDirectoryFiles('')).filter(file => !file.Key.startsWith(PREFIX) && !PRIVATE_PATH.test(file.Key) && !file.Key.endsWith('/')).sort((a, b) => a.Key.localeCompare(b.Key));
+      const inventory = async () => (await manager.storage.listDirectoryFiles('')).filter(file => !file.Key.startsWith(PREFIX) &&
+        !PRIVATE_PREFIXES.some(prefix => file.Key.startsWith(prefix)) && !file.Key.endsWith('/')).sort((a, b) => a.Key.localeCompare(b.Key));
       const initial = await inventory();
       const files = [];
       let total = Buffer.byteLength(format.json(collections));
@@ -103,7 +108,8 @@ function createService({ db, cloud, access, resources, envId, now = Date.now }) 
       collections.forEach(collection => checkReferences(collection.documents));
       const storageRules = await api('DescribeStorageSafeRule', { Bucket: env.Storages[0].Bucket });
       const payload = { version: 1, envId, createdAt: started, collections, files, environment: env, storageRules,
-        scope: { version: SCOPE_VERSION, excludedCollections: Array.from(PRIVATE_TABLES), excludedStoragePrefixes: ['sharing-files/', 'sharing-uploads/', 'challenge-files/', 'challenge-uploads/'] } };
+        scope: { version: SCOPE_VERSION, excludedCollections: Array.from(PRIVATE_TABLES), excludedStoragePrefixes: PRIVATE_PREFIXES,
+          excludedMessageKinds: ['finance'] } };
       const encrypted = format.encode(payload, event.password);
       format.decode(encrypted, event.password);
       await authorize(id);
@@ -146,6 +152,11 @@ function createService({ db, cloud, access, resources, envId, now = Date.now }) 
   }
   return async (id, event) => {
     await authorize(id);
+    if (event.action === 'prepareImport') return require('./restore').prepare(id);
+    if (event.action === 'inspectImport' || event.action === 'applyImport') {
+      return require('./restore').restore({ actor: id, event, db, cloud, resources, envId, authorize,
+        scope: SCOPE_VERSION, privateTables: PRIVATE_TABLES, privatePrefixes: PRIVATE_PREFIXES });
+    }
     if (event.action === 'status') return status(id);
     if (event.action === 'create') return create(id, event);
     if (event.action === 'chunk') return chunk(id, event);

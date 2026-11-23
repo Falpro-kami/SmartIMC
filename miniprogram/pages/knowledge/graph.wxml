@@ -1,0 +1,68 @@
+<view wx:if="{{membershipAllowed}}" class="graph-page imc-theme">
+  <view class="graph-search">
+    <input value="{{query}}" bindinput="queryInput" bindconfirm="search" confirm-type="search" placeholder="搜索条目、云盘文件或关系" aria-label="搜索图谱" />
+    <button class="graph-button" bindtap="search" disabled="{{loading}}">搜索</button>
+  </view>
+  <view class="graph-stage">
+    <canvas type="2d" id="knowledge-network" class="graph-canvas" aria-label="知识关系网络，可拖动节点或平移画布" bindtouchstart="startTouch" catchtouchmove="moveTouch" bindtouchend="endTouch" bindtouchcancel="cancelTouch" />
+    <view wx:if="{{!count}}" class="graph-status">{{loading ? '正在读取图谱…' : error ? error : indexing ? '正在整理资料并提取关系…' : appliedQuery ? '未找到匹配关系' : '暂无图谱'}}</view>
+    <view wx:if="{{count}}" class="graph-zoom">
+      <button class="graph-button" data-factor="{{0.8}}" bindtap="zoom" aria-label="缩小">−</button>
+      <button class="graph-button" data-factor="{{1.25}}" bindtap="zoom" aria-label="放大">＋</button>
+      <button class="graph-button graph-reset" bindtap="resetView">复位</button>
+    </view>
+  </view>
+  <view class="graph-footer">
+    <text>{{count ? count + ' 个节点 · ' + edgeCount + ' 条关系' + (indexing ? ' · 更新中' : '') : ''}}</text>
+    <view class="graph-actions">
+      <button wx:if="{{page > 0}}" class="graph-button" bindtap="previous" disabled="{{loading}}">上一组</button>
+      <button wx:if="{{hasNext}}" class="graph-button" bindtap="next" disabled="{{loading}}">下一组</button>
+      <button wx:if="{{error}}" class="graph-button" bindtap="reload" disabled="{{loading}}">重试</button>
+    </view>
+  </view>
+  <view wx:if="{{count}}" class="graph-legend">
+    <text class="graph-kind graph-entry">知识条目</text>
+    <text class="graph-kind graph-file">云盘文件</text>
+    <text>点连线查看依据</text>
+  </view>
+  <view wx:if="{{selection}}" class="graph-details">
+    <view class="graph-selection-heading">
+      <text class="graph-selection-title">{{selection.title}}</text>
+      <button wx:if="{{selection.entity}}" class="graph-button" data-entity="{{selection.entity}}" bindtap="searchEntity" disabled="{{loading}}">查找关联</button>
+    </view>
+    <button wx:for="{{selection.sources}}" wx:key="key" data-id="{{item.id}}" bindtap="openSource" class="graph-source">
+      <text class="graph-source-title">{{item.title}} ›</text>
+      <text wx:if="{{item.location}}" class="graph-source-location">{{item.location}}</text>
+      <text wx:if="{{item.quote}}" class="graph-quote">{{item.quote}}</text>
+    </button>
+  </view>
+  <view wx:if="{{documents.length}}" class="graph-details">
+    <text class="graph-selection-title">资料关系</text>
+    <button wx:for="{{documents}}" wx:key="id" class="graph-source graph-document" bindtap="openRelations"
+      data-id="{{item.id}}" disabled="{{detailLoading}}">
+      <text class="graph-source-title">{{item.title}}</text>
+      <text class="graph-source-location">查看关系 ›</text>
+    </button>
+  </view>
+  <view wx:if="{{relationDetail}}" class="graph-details">
+    <view class="graph-selection-heading">
+      <text class="graph-selection-title">{{relationDetail.title}}</text>
+      <button class="graph-button" bindtap="closeRelations">收起</button>
+    </view>
+    <view wx:for="{{relationDetail.relations}}" wx:key="id" class="graph-source">
+      <text class="graph-source-title">{{item.from}} → {{item.relation}} → {{item.to}}</text>
+      <text wx:if="{{item.location}}" class="graph-source-location">{{item.location}}</text>
+      <text class="graph-quote" user-select>{{item.quote}}</text>
+    </view>
+    <text wx:if="{{!detailLoading && !detailError && !relationDetail.relations.length}}" class="graph-source-location">未提取到可验证的关系</text>
+    <text wx:if="{{detailLoading}}" class="graph-source-location">正在读取关系…</text>
+    <view wx:if="{{detailError}}" class="graph-actions">
+      <text class="graph-source-location">{{detailError}}</text><button class="graph-button" bindtap="retryRelations">重试</button>
+    </view>
+    <view wx:if="{{!detailLoading && !detailError}}" class="graph-actions">
+      <button wx:if="{{relationDetail.next}}" class="graph-button" bindtap="moreRelations">加载更多关系</button>
+      <button class="graph-button" data-id="{{relationDetail.id}}" bindtap="openSource">打开原资料</button>
+    </view>
+  </view>
+</view>
+<membership-gate wx:else />

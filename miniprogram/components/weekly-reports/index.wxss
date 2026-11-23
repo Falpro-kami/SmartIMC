@@ -1,3 +1,4 @@
+@import "../../styles/motion.wxss";
 @import "../../styles/controls.wxss";
 :host { display: block; }
 .weekly { color: #101b2b; font-size: 16px; line-height: 1.6; padding-bottom: env(safe-area-inset-bottom); }

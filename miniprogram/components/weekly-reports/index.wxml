@@ -16,11 +16,11 @@
     <button wx:if="{{mode !== 'list'}}" class="text-button" bindtap="backToList" disabled="{{busy}}">周报列表</button>
   </view>
   <view wx:if="{{mode === 'list' && canManage}}" class="toolbar-actions list-management"><button class="text-button" bindtap="manageTemplates" disabled="{{busy}}">表单模板</button><button class="text-button" bindtap="newPeriod" disabled="{{busy}}">发布周报</button></view>
-  <view wx:if="{{loading}}" class="empty">正在读取…</view>
+  <content-skeleton wx:if="{{loading && !(mode === 'list' && listGroups.length && appending)}}" layout="cards" label="正在读取内容" />
   <view wx:elif="{{error}}" class="error"><text>{{error}}</text><button class="secondary" bindtap="refresh">重试</button></view>
   <block wx:elif="{{mode === 'list'}}">
     <view wx:if="{{!listGroups.length}}" class="card empty">暂无周报周期</view>
-    <view wx:for="{{listGroups}}" wx:for-item="group" wx:key="id" class="period-group">
+    <view wx:for="{{listGroups}}" wx:for-item="group" wx:key="id" class="period-group motion-enter">
       <text wx:if="{{group.id !== 'current'}}" class="group-label">{{group.label}}</text>
       <view wx:for="{{group.rows}}" wx:key="id" class="card period-card {{item.current ? 'current-period' : 'history-period'}}">
         <view class="period-topline"><text class="meta">{{item.current ? '本期周报' : item.periodLabel}}</text><view class="period-status"><text wx:if="{{item.showOwnStatus}}" class="badge {{item.ownBadgeClass}}">{{item.statusLabel}}</text><button wx:if="{{canManage}}" class="more-button" data-id="{{item.id}}" bindtap="periodMenu" disabled="{{busy}}" aria-label="周报管理操作">•••</button></view></view>
@@ -32,7 +32,7 @@
         <view class="period-entry-actions {{item.current || item.planned ? 'prominent-actions' : ''}}"><button class="{{item.current || item.planned ? 'primary' : 'text-button'}}" data-id="{{item.id}}" bindtap="enterPeriod" disabled="{{busy}}">{{item.entryLabel}}</button><button wx:if="{{item.secondaryTeam}}" class="{{item.current || item.planned ? 'secondary' : 'text-button'}}" data-id="{{item.id}}" bindtap="teamFromList" disabled="{{busy}}">团队提交</button></view>
       </view>
     </view>
-    <button wx:if="{{hasMore}}" class="secondary wide" bindtap="loadMore">加载更多</button>
+    <button wx:if="{{hasMore}}" class="secondary wide" bindtap="loadMore" loading="{{appending}}" disabled="{{loading}}">加载更多</button>
   </block>
   <block wx:elif="{{mode === 'detail' && selected}}">
     <view class="card detail-summary {{own && !isLeader && selected.canEdit ? 'personal-edit-summary' : ''}}">

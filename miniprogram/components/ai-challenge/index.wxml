@@ -49,5 +49,5 @@
       </block>
     </block>
   </block>
-  <view wx:if="{{loading}}" class="state">正在读取…</view><view wx:if="{{error}}" class="error"><text>{{error}}</text><button bindtap="retry">重试</button></view><text wx:if="{{actionError}}" class="action-error">{{actionError}}</text><text wx:if="{{downloadId}}" class="hint">正在读取文件 {{progress}}%</text>
+  <content-skeleton wx:if="{{loading}}" layout="{{mode === 'list' && events.length ? 'progress' : 'rows'}}" label="正在读取内容" /><view wx:if="{{error}}" class="error"><text>{{error}}</text><button bindtap="retry">重试</button></view><text wx:if="{{actionError}}" class="action-error">{{actionError}}</text><text wx:if="{{downloadId}}" class="hint">正在读取文件 {{progress}}%</text>
 </view>

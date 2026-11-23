@@ -1,6 +1,7 @@
 const config = require('../config/cloud');
 const { newId, dateLabel, monday, removeLocal } = require('./sharing');
 const { cloudError } = require('./sharing-errors');
+const uploads = require('./uploads');
 
 const errorOptions = { service: '财务报销', prefix: 'FINANCE', contact: '小程序管理员', setup: '部署云服务' };
 
@@ -20,8 +21,8 @@ async function call(action, data = {}) {
 }
 async function upload(file, kind, claimId, naming) {
   const prepared = await call('prepare', { name: file.name, size: file.size, kind, claimId, ...naming });
-  const uploaded = await wx.cloud.uploadFile({ cloudPath: prepared.cloudPath, filePath: file.path });
-  const result = await call('finish', { fileId: prepared.id, fileID: uploaded.fileID });
+  const fileID = await uploads.upload(prepared.cloudPath, file.path);
+  const result = await call('finish', { fileId: prepared.id, fileID });
   return result.file;
 }
 const fs = (method, data) => new Promise((resolve, reject) => wx.getFileSystemManager()[method]({ ...data, success: resolve, fail: reject }));

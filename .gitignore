@@ -2,6 +2,7 @@
 node_modules/
 cloudfunctions/**/node_modules/
 cloudfunctions/**/package-lock.json
+!cloudfunctions/imcAssistant/package-lock.json
 *.log
 
 # Local configuration, credentials and private exports

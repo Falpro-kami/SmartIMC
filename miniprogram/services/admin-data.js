@@ -45,5 +45,28 @@ async function download(record, onProgress = () => {}) {
   }
 }
 async function create(password) { const result = await call({ action: 'create', password }); cache.invalidate('admin:'); return result; }
-module.exports = { peek: () => cache.peek('admin:status'), status: (force = false) => cache.load('admin:status', () => call({ action: 'status' }), 60000, force), create, download,
+async function importBackup(password, confirm, progress) {
+  const uploads = require('./uploads');
+  const [file] = await uploads.chooseDocuments({ count: 1, extensions: ['imcbak'] });
+  if (!file) return;
+  if (file.size > 64 * 1024 * 1024) throw new Error('备份文件超过 64 MB。');
+  const { cloudPath } = await call({ action: 'prepareImport' });
+  const fileID = await uploads.upload(cloudPath, file.path);
+  try {
+    const request = { cloudPath, password };
+    const plan = await call({ ...request, action: 'inspectImport' });
+    if (!await confirm(plan)) return;
+    let offset = 0, added = 0;
+    while (offset < plan.total) {
+      const result = await call({ ...request, sha256: plan.sha256, action: 'applyImport', offset });
+      if (result.total !== plan.total || !(result.next > offset && result.next <= plan.total)) throw new Error('导入进度校验失败。');
+      added += result.added;
+      offset = result.next;
+      progress(offset, plan.total);
+    }
+    cache.invalidate('admin:');
+    return { added, skipped: plan.total - added };
+  } finally { await wx.cloud.deleteFile({ fileList: [fileID] }).catch(() => {}); }
+}
+module.exports = { importBackup, peek: () => cache.peek('admin:status'), status: (force = false) => cache.load('admin:status', () => call({ action: 'status' }), 60000, force), create, download,
   expiryLabel, present, dateLabel };

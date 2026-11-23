@@ -2,6 +2,7 @@ const config = require('../config/cloud');
 const cache = require('./session-cache');
 const sharing = require('./sharing');
 const access = require('./access');
+const uploads = require('./uploads');
 async function call(action, data = {}) {
   if (!getApp().globalData.cloudReady) throw new Error('云开发尚未准备好，请重新打开小程序。');
   let response;
@@ -23,8 +24,8 @@ const teamView = row => ({ ...row, membersLabel: row.memberNames.join('、') || 
   work: row.work ? { ...row.work, file: sharing.fileView(row.work.file), uploadedLabel: dateLabel(row.work.uploadedMs) } : null });
 async function upload(file, eventId, kind) {
   const prepared = await call('prepareUpload', { eventId, kind, name: file.name, size: file.size });
-  const uploaded = await wx.cloud.uploadFile({ cloudPath: prepared.cloudPath, filePath: file.path });
-  return sharing.fileView((await call('finishUpload', { fileId: prepared.id, fileID: uploaded.fileID })).file);
+  const fileID = await uploads.upload(prepared.cloudPath, file.path);
+  return sharing.fileView((await call('finishUpload', { fileId: prepared.id, fileID })).file);
 }
 const fsCall = (method, data) => new Promise((resolve, reject) => wx.getFileSystemManager()[method]({ ...data, success: resolve, fail: reject }));
 async function download(eventId, file, groupId = '', progress) {
@@ -43,10 +44,11 @@ async function download(eventId, file, groupId = '', progress) {
 }
 async function chooseFile(kind) {
   if (kind === 'cover') return sharing.chooseCover();
-  const result = await wx.chooseMessageFile({ count: 1, type: 'file', extension: kind === 'scores' ? ['csv'] : ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx'] });
-  const file = result.tempFiles[0], max = kind === 'scores' ? 256 * 1024 : 20 * 1024 * 1024;
-  if (!file || file.size > max) throw new Error(kind === 'scores' ? 'CSV大小不超过256KB。' : '文件大小不超过20MB。');
-  return { path: file.path, name: file.name, size: file.size };
+  const [file] = await uploads.chooseDocuments({ extensions: kind === 'scores' ? ['csv'] : ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx'] });
+  if (!file) throw Object.assign(new Error('未选择文件。'), { errMsg: 'cancel' });
+  const max = kind === 'scores' ? 256 * 1024 : 20 * 1024 * 1024;
+  if (file.size > max) throw new Error(kind === 'scores' ? 'CSV大小不超过256KB。' : '文件大小不超过20MB。');
+  return file;
 }
 module.exports = { call, eventView, teamView, upload, download, chooseFile, dateLabel, newId: sharing.newId, removeLocal: sharing.removeLocal,
   identityScope: access.identityScope,

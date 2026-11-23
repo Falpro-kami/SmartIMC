@@ -2,7 +2,8 @@ const cache = require('./session-cache');
 const equipment = require('./equipment');
 const active = new Set(), temporary = new Set();
 let clearing = null;
-const knownFile = name => /^weekly-wf_[a-f0-9]{32}\.(?:pdf|docx?|png|jpe?g)$/i.test(name) || name === 'weekly-statistics.csv';
+const knownFile = name => /^weekly-wf_[a-f0-9]{32}\.(?:pdf|docx?|png|jpe?g)$/i.test(name) ||
+  /^knowledge-kf_[a-f0-9]{32}-[a-z0-9]{8}\.[a-z0-9]{1,16}$/i.test(name) || name === 'weekly-statistics.csv';
 const missingFile = error => /ENOENT|no such file|not found|文件不存在/i.test(error && (error.errMsg || error.message) || '');
 function root() {
   const value = wx.env && wx.env.USER_DATA_PATH;

@@ -1,0 +1,56 @@
+.assistant-overlay { position: fixed; z-index: 40; top: 0; left: 0; width: 0; height: 0; }
+.assistant-bubble {
+  position: fixed;
+  z-index: 19;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #e1e7f0;
+  border-radius: 24px;
+  background: #fff;
+  color: #2860cf;
+  box-shadow: 0 3px 9px rgba(35, 61, 105, .14);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  transition: left .16s ease-out, top .16s ease-out;
+}
+.assistant-bubble::after { border: 0; }
+.assistant-bubble.dragging { transition: none; }
+.assistant-bubble-pressed { opacity: .75; }
+.assistant-bubble-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 14px;
+  border: 1px solid currentColor;
+  border-radius: 7px;
+}
+.assistant-bubble-icon::after {
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  width: 4px;
+  height: 4px;
+  border-bottom: 1px solid currentColor;
+  border-left: 1px solid currentColor;
+  border-bottom-left-radius: 1px;
+  background: #fff;
+  transform: skew(-12deg, -14deg);
+  content: '';
+}
+.assistant-bubble-dots {
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: -4px 0 currentColor, 4px 0 currentColor;
+}

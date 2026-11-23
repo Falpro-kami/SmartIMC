@@ -1,0 +1,22 @@
+{
+  "collections": [
+    { "name": "knowledgeEntries", "indexes": [
+      { "name": "knowledge_latest", "fields": { "teamId": 1, "status": 1, "updatedMs": -1, "_id": -1 } },
+      { "name": "knowledge_jobs", "fields": { "teamId": 1, "status": 1, "indexStatus": 1, "indexMs": 1 } },
+      { "name": "knowledge_entry_tokens", "fields": { "tokens": 1 } },
+      { "name": "knowledge_graph_jobs", "fields": { "teamId": 1, "status": 1, "indexStatus": 1, "graphDue": 1, "updatedMs": 1 } },
+      { "name": "knowledge_resource_catalog", "fields": { "teamId": 1, "status": 1, "_id": 1 } },
+      { "name": "knowledge_drive_backfill", "fields": { "teamId": 1, "status": 1, "indexStatus": 1, "driveIndexSchema": 1 } }
+    ] },
+    { "name": "knowledgeVersions", "indexes": [{ "name": "knowledge_versions", "fields": { "entryId": 1, "revision": -1 } }] },
+    { "name": "knowledgeFiles", "indexes": [] },
+    { "name": "knowledgeChunks", "indexes": [
+      { "name": "knowledge_tokens", "fields": { "tokens": 1 } },
+      { "name": "knowledge_chunk_revision", "fields": { "entryId": 1, "revision": 1 } },
+      { "name": "knowledge_file_chunks", "fields": { "entryId": 1, "revision": 1, "fileIds": 1, "_id": 1 } }
+    ] },
+    { "name": "knowledgeCredits", "indexes": [{ "name": "knowledge_month", "fields": { "month": 1, "_id": 1 } }] },
+    { "name": "knowledgeSuggestions", "indexes": [{ "name": "knowledge_suggestions", "fields": { "entryId": 1, "status": 1, "_id": 1 } }] }
+  ],
+  "trigger": { "name": "imc-knowledge-index", "type": "timer", "config": "0 */2 * * * * *" }
+}

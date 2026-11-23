@@ -3,6 +3,7 @@
  * 工作台采用分区直达：办公协作、知识成长、团队服务，各应用只出现一次；分类标题纯文字，入口固定四列。
  */
 @import "styles/controls.wxss";
+@import "styles/motion.wxss";
 page { background: #f3f5f9; color: #101b2b; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", sans-serif; font-size: 16px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
 button, input, textarea { font-family: inherit; }
 button { box-sizing: border-box; font-weight: 400; }

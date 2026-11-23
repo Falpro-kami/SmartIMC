@@ -26,5 +26,5 @@
     <button wx:for="{{announcements}}" wx:key="id" class="announcement-card announcement-row" data-id="{{item.id}}" bindtap="selectAnnouncement"><view class="announcement-symbol"><imc-icon name="megaphone" tone="primary" size="{{20}}" background /></view><view class="announcement-info"><view class="announcement-title-line"><text wx:if="{{item.pinned}}" class="pinned-tag">置顶</text><text class="announcement-title">{{item.title}}</text></view><text class="announcement-meta">{{item.authorName}} · {{item.dateLabel}}</text></view><text class="announcement-arrow">›</text></button>
     <button wx:if="{{hasMore && !loading}}" class="secondary-action full-width" bindtap="loadMore">加载更多</button>
   </block>
-  <text wx:if="{{loading}}" class="announcement-state">正在读取…</text>
+  <content-skeleton wx:if="{{loading}}" layout="{{mode === 'list' && announcements.length ? 'progress' : 'rows'}}" label="正在读取内容" />
 </view>

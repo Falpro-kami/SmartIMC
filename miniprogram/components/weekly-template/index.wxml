@@ -1,6 +1,6 @@
 <view class="templates {{editing ? 'editing-template' : ''}}">
   <view class="heading"><text class="title">{{localTemplate ? '编辑表单' : editing ? '编辑模板' : '表单模板'}}</text><view class="heading-actions"><button wx:if="{{!editing}}" class="primary new-template" bindtap="newTemplate">新建模板</button><button wx:if="{{editing}}" class="link" bindtap="preview" disabled="{{busy}}">预览</button><button class="link" bindtap="back" disabled="{{busy}}">返回</button></view></view>
-  <view wx:if="{{loading}}" class="empty">正在读取…</view>
+  <content-skeleton wx:if="{{loading}}" layout="cards" label="正在读取内容" />
   <block wx:elif="{{!editing}}">
     <view wx:if="{{!templates.length}}" class="card empty">暂无模板</view>
     <view wx:for="{{templates}}" wx:key="id" class="card template-card"><view class="template-summary"><imc-icon name="file" tone="primary" size="{{26}}" background /><view class="template-copy"><text class="name">{{item.name}}</text><text class="template-meta">{{item.sectionCount}} 个分区 · {{item.fieldCount}} 个填写项</text></view></view><view class="actions"><button class="link" data-id="{{item.id}}" bindtap="edit">编辑</button><button class="link" data-id="{{item.id}}" bindtap="previewList">预览</button><button wx:if="{{choose}}" class="primary" data-id="{{item.id}}" bindtap="chooseTemplate">使用</button></view></view>

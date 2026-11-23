@@ -64,6 +64,6 @@
   </block>
   <view wx:if="{{error}}" class="leave-error"><text>{{error}}</text><button class="leave-secondary" bindtap="load">重试</button></view>
   <text wx:if="{{actionError}}" class="leave-error">{{actionError}}</text>
-  <text wx:if="{{loading && (mode === 'detail' && !detail || mode === 'list' && !rows.length)}}" class="leave-state">正在读取…</text>
+  <content-skeleton wx:if="{{loading && (mode === 'detail' && !detail || mode === 'list' && !rows.length)}}" label="正在读取内容" />
 </view>
 <membership-gate wx:else />

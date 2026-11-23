@@ -7,6 +7,7 @@ Component({
   properties: {
     title: { type: String, value: '' }
   },
+  observers: { 'roleTags, error, statusBarHeight, navHeight': function() { this.reportLayout(); } },
   data: {
     top: 32, statusBarHeight: 24, navHeight: 44, titleWidth: 120,
     identityWidth: 230, loading: true, error: '', name: '正在识别',
@@ -32,10 +33,23 @@ Component({
       this.loadProfile();
       this.startNotifications();
     },
+    ready() { this._ready = true; this.reportLayout(); },
     detached() { this._detached = true; this.stopNotifications(); if (this._unsubscribe) this._unsubscribe(); if (this._unsubscribeUnread) this._unsubscribeUnread(); if (this._unsubscribeChanges) this._unsubscribeChanges(); }
   },
-  pageLifetimes: { show() { this.loadProfile(); this.startNotifications(); }, hide() { this.closeDrawer(); this.stopNotifications(); } },
+  pageLifetimes: { show() { this.loadProfile(); this.startNotifications(); this.reportLayout(); },
+    hide() { this.closeDrawer(); this.stopNotifications(); }, resize() { this.reportLayout(); } },
   methods: {
+    reportLayout() {
+      if (!this._ready || this._detached || this._layoutQueued) return;
+      this._layoutQueued = true;
+      wx.nextTick(() => {
+        if (this._detached) return;
+        this.createSelectorQuery().select('.user-header').boundingClientRect(rect => {
+          this._layoutQueued = false;
+          if (rect?.bottom > 0 && !this._detached) this.triggerEvent('layout', { bottom: rect.bottom });
+        }).exec();
+      });
+    },
     renderUnread(value, count) {
       if (this._detached) return;
       const unreadCount = Number.isSafeInteger(count) && count >= 0 ? count : value ? Math.max(this.data.unreadCount || 0, 1) : 0;
@@ -78,10 +92,28 @@ Component({
     renderProfile(result) {
       if (this._detached) return;
       const profile = result.profile;
-      this.setData({ name: profile ? profile.name : '-',
-        avatar: profile && profile.avatarFileId || '',
+      const fileId = profile?.avatarFileId || '';
+      const changed = this._avatarFileId !== fileId;
+      this._avatarFileId = fileId;
+      const avatar = fileId ? profiles.cachedAvatar(fileId) : '';
+      const patch = { name: profile ? profile.name : '-',
         initials: profile ? Array.from(profile.name).slice(-2).join('') : '人',
-        loading: false, error: '' });
+        loading: false, error: '' };
+      if (changed || (avatar && this.data.avatar !== avatar)) patch.avatar = avatar;
+      this.setData(patch);
+      if (fileId && !this.data.avatar) this.loadAvatar(fileId);
+    },
+    async loadAvatar(fileId) {
+      if (this._avatarLoading === fileId) return;
+      this._avatarLoading = fileId;
+      try {
+        const path = await profiles.loadAvatar(fileId);
+        if (!this._detached && this._avatarFileId === fileId && this.data.avatar !== path) this.setData({ avatar: path });
+      } catch (_) {
+        if (!this._detached && this._avatarFileId === fileId && !this.data.avatar) this.setData({ avatar: fileId });
+      } finally {
+        if (this._avatarLoading === fileId) this._avatarLoading = '';
+      }
     },
     async loadProfile(force = false) {
       if (this._detached) return;
@@ -101,7 +133,17 @@ Component({
         fail() { wx.showToast({ title: '页面打开失败，请重试', icon: 'none' }); },
         complete: () => { this._navigating = false; } });
     },
-    avatarFailed() { this.setData({ avatar: '' }); },
+    avatarFailed(event) {
+      const failed = event.currentTarget.dataset.src;
+      if (failed !== this.data.avatar) return;
+      const fileId = this._avatarFileId;
+      this.setData({ avatar: '' });
+      if (!fileId || failed === fileId) return;
+      profiles.discardAvatar(fileId, failed);
+      if (this._recoveredAvatar === fileId) return;
+      this._recoveredAvatar = fileId;
+      this.loadAvatar(fileId);
+    },
     stopTap() {}
   }
 });

@@ -9,7 +9,7 @@ const GROUPS = [
   },
   {
     id: 'growth', title: '知识成长', tools: [
-      { id: 'knowledge', name: '团队知识库', icon: '/assets/workbench/knowledge.png', url: '/pages/module/index?id=knowledge' },
+      { id: 'knowledge', name: '团队知识库', icon: '/assets/workbench/knowledge.png', url: '/pages/knowledge/index' },
       { id: 'weekly-sharing', name: '每周分享', icon: '/assets/workbench/weekly-sharing.png', url: '/pages/module/index?id=weekly-sharing' },
       { id: 'ai-challenge', name: 'AI挑战赛', icon: '/assets/workbench/ai-challenge.png', url: '/pages/module/index?id=ai-challenge' }
     ]
@@ -23,9 +23,12 @@ const GROUPS = [
 ];
 const TOOLS = GROUPS.flatMap(group => group.tools);
 Page(require('../../utils/member-page')({
+  assistantHeaderLayout(event) { this.selectComponent('#assistant-bubble')?.setHeaderBottom(event.detail.bottom); },
   data: { applicationGroups: GROUPS },
 
+  onHide() { this.setData({ tabInView: false }); },
   onShow() {
+    this.setData({ tabInView: true });
     const tabBar = typeof this.getTabBar === 'function' && this.getTabBar();
     if (tabBar) tabBar.setData({ selected: 1 });
   },

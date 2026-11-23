@@ -1,4 +1,5 @@
 const weekly = require('../../services/weekly');
+const uploads = require('../../services/uploads');
 const empty = () => ({ ops: [{ insert: '\n' }] });
 const tools = [
   { icon: 'bullet', label: '无序列表', name: 'list', value: 'bullet' },
@@ -145,10 +146,11 @@ Component({
       this.triggerEvent('uploading', { value: true });
       this.setData({ uploading: true, error: '' });
       try {
-        const chosen = await wx.chooseMedia({ count: 1, mediaType: ['image'], sourceType: ['album', 'camera'], sizeType: ['compressed'] });
-        const file = chosen.tempFiles[0], info = await wx.getImageInfo({ src: file.tempFilePath });
+        const [file] = await uploads.chooseImages();
+        if (!file) return;
+        const info = await wx.getImageInfo({ src: file.path });
         if (!['jpg', 'jpeg', 'png'].includes(info.type) || file.size > 5 * 1024 * 1024) throw new Error('请选择5MB以内的 JPG 或 PNG 图片。');
-        const uploaded = await weekly.upload({ path: file.tempFilePath, size: file.size, name: 'image-' + Date.now() + '.' + info.type }, this.properties.periodId, this.properties.fieldId, 'image', this.properties.formKey);
+        const uploaded = await weekly.upload({ ...file, name: 'image-' + Date.now() + '.' + info.type }, this.properties.periodId, this.properties.fieldId, 'image', this.properties.formKey);
         const link = await weekly.call('imageURL', { fileId: uploaded.id });
         if (this._detached) return;
         this._localURLs = { ...this._localURLs, [uploaded.id]: link.url };

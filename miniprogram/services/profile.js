@@ -1,8 +1,32 @@
 const cloudConfig = require('../config/cloud');
+const uploads = require('./uploads');
 let state = null;
 let pending = null;
 let saving = false;
 const subscribers = new Set();
+const avatarDownloads = new Map();
+let avatarCache = null;
+
+function cachedAvatar(fileId) {
+  return avatarCache && avatarCache.fileId === fileId ? avatarCache.path : '';
+}
+
+function loadAvatar(fileId) {
+  const cached = cachedAvatar(fileId);
+  if (cached) return Promise.resolve(cached);
+  if (avatarDownloads.has(fileId)) return avatarDownloads.get(fileId);
+  const request = Promise.resolve().then(() => wx.cloud.downloadFile({ fileID: fileId })).then(({ tempFilePath }) => {
+    if (!tempFilePath) throw new Error('头像下载失败');
+    if (state?.profile?.avatarFileId === fileId) avatarCache = { fileId, path: tempFilePath };
+    return cachedAvatar(fileId) || tempFilePath;
+  }).finally(() => avatarDownloads.delete(fileId));
+  avatarDownloads.set(fileId, request);
+  return request;
+}
+
+function discardAvatar(fileId, path) {
+  if (cachedAvatar(fileId) === path) avatarCache = null;
+}
 
 function publish(next) {
   state = next;
@@ -45,12 +69,11 @@ async function save({ name, avatarPath = '' }) {
       const suffix = /\.(png|jpeg|jpg)(?:\?.*)?$/i.exec(avatarPath);
       const extension = suffix ? suffix[1].toLowerCase() : 'jpg';
       const cloudPath = current.avatarPrefix + Date.now() + '_' + Math.random().toString(36).slice(2, 10) + '.' + extension;
-      const upload = await wx.cloud.uploadFile({ cloudPath, filePath: avatarPath });
-      if (!upload.fileID) throw new Error('头像上传失败，请重试。');
-      avatarFileId = uploaded = upload.fileID;
+      avatarFileId = uploaded = await uploads.upload(cloudPath, avatarPath);
     }
     const result = await call({ action: 'save', name: trimmed, avatarFileId });
     committed = true;
+    if (uploaded && result.profile?.avatarFileId === uploaded) avatarCache = { fileId: uploaded, path: avatarPath };
     publish(result);
     return result;
   } catch (error) {
@@ -71,4 +94,4 @@ function subscribe(listener) {
   return () => subscribers.delete(listener);
 }
 
-module.exports = { load, save, subscribe };
+module.exports = { load, save, subscribe, cachedAvatar, loadAvatar, discardAvatar };

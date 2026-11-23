@@ -1,0 +1,11 @@
+<view class="placeholder layout-{{layout}}" aria-label="{{label}}" aria-role="text">
+  <view wx:if="{{layout === 'progress'}}" class="track" aria-hidden="true"><view class="runner" /></view>
+  <block wx:else>
+    <view wx:for="{{rows}}" wx:key="*this" class="row" aria-hidden="true">
+      <view wx:if="{{layout === 'people'}}" class="avatar" />
+      <view class="lines"><view class="line heading" /><view class="line summary" />
+        <view wx:if="{{layout === 'cards' || layout === 'detail'}}" class="line metadata" />
+      </view>
+    </view>
+  </block>
+</view>

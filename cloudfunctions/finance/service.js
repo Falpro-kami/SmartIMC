@@ -105,7 +105,7 @@ module.exports = function finance(db, storage, access, options = {}) {
     await tx.collection('teamMessages').doc(messageId).set({ data: {
       teamId: TEAM, recipientKey, kind: 'finance', subjectId: row._id, title, body, createdMs: clock(), state: 'open', readBy: []
     } });
-    const result = await tx.collection('teamSync').doc(TEAM).update({ data: { messages: randomUUID() } });
+    const result = await tx.collection('teamSync').doc(TEAM).update({ data: { messages: randomUUID(), home: randomUUID() } });
     if (result && (result.updated === 0 || result.stats && result.stats.updated === 0)) throw new Error('Sync metadata is not initialized');
   }
   async function update(tx, row, changes, actorId, action, updatedMs = clock()) {
@@ -259,8 +259,11 @@ module.exports = function finance(db, storage, access, options = {}) {
         weekStart: '', collectedWeek: monday(now), checkedMs: 0, paidMs: 0, createdMs: now, updatedMs: now, syncMs: 0, feishuId: '', syncError: '' };
       await claimRef(tx, newId).set({ data });
       for (const file of files) await fileRef(tx, file.id).update({ data: { usedBy: newId } });
-      if (studentOnly) await notice(tx, { ...data, _id: newId }, ownerId, '报销申请已提交', '材料已收到，可在财务报销中查看进度。');
-      else await notice(tx, { ...data, _id: newId }, 'role:finance_admin', '报销申请待核验', '收到一笔报销申请，请查看材料。');
+      const claim = { ...data, _id: newId };
+      if (studentOnly) await notice(tx, claim, ownerId, '报销申请已提交', '材料已收到，可在财务报销中查看进度。');
+      if (!studentOnly || financeDesk) {
+        await notice(tx, claim, 'role:finance_admin', '报销申请待核验', '收到一笔报销申请，请查看材料。');
+      }
     });
     return { claim: view(await claim(newId)) };
   }

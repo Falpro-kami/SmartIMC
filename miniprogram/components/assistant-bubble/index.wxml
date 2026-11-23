@@ -1,0 +1,11 @@
+<view wx:if="{{opened}}" class="assistant-overlay">
+  <assistant-panel id="floating-panel" floating="{{true}}" closing="{{closing}}" left-docked="{{leftDocked}}" header-bottom="{{headerBottom}}"
+    bind:panelready="panelReady" bind:collapse="collapsePanel" bind:attachmentpicker="attachmentPicker" />
+</view>
+<button wx:if="{{visible && !opened}}" class="assistant-bubble {{dragging ? 'dragging' : ''}}"
+  style="left: {{x}}px; top: {{y}}px; width: {{width}}px; height: {{height}}px;" aria-label="打开IMC助手" hover-class="assistant-bubble-pressed"
+  catchtap="openChat" bindtouchstart="startDrag" catchtouchmove="moveDrag"
+  bindtouchend="endDrag" bindtouchcancel="cancelDrag">
+  <view class="assistant-bubble-icon" aria-hidden="true"><view class="assistant-bubble-dots" /></view>
+  <text>IMC助手</text>
+</button>

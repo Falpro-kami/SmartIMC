@@ -1,13 +1,20 @@
 const home = require('../../services/home');
 Page(require('../../utils/member-page')({
+  assistantHeaderLayout(event) { this.selectComponent('#assistant-bubble')?.setHeaderBottom(event.detail.bottom); },
   data: { loading: true, error: '', todos: [], allTodos: [], expandedTodos: false, announcements: [], canManage: false },
   onShow() {
+    this.setData({ tabInView: true });
     const tabBar = typeof this.getTabBar === 'function' && this.getTabBar();
     if (tabBar) tabBar.setData({ selected: 0 });
     if (!this._unsubscribeLive && home.subscribe) this._unsubscribeLive = home.subscribe(() => this.loadHome(true, true));
     return this.loadHome();
   },
-  onHide() { if (this._unsubscribeLive) this._unsubscribeLive(); this._unsubscribeLive = null; this._epoch = (this._epoch || 0) + 1; },
+  onHide() {
+    if (!this._unloaded) this.setData({ tabInView: false });
+    if (this._unsubscribeLive) this._unsubscribeLive();
+    this._unsubscribeLive = null;
+    this._epoch = (this._epoch || 0) + 1;
+  },
   onUnload() { this._unloaded = true; this.onHide(); },
   async loadHome(force = false, quiet = false) {
     const epoch = this._epoch = (this._epoch || 0) + 1;
@@ -33,6 +40,7 @@ Page(require('../../utils/member-page')({
     else if (todo && /^wp_[a-f0-9]{32}$/.test(todo.periodId)) wx.navigateTo({ url: '/pages/module/index?id=weekly&period=' + todo.periodId });
     else if (todo && /^sh_20\d{6}$/.test(todo.sharingTaskId)) wx.navigateTo({ url: '/pages/module/index?id=weekly-sharing&task=' + todo.sharingTaskId });
     else if (todo && /^lv_[a-f0-9]{32}$/.test(todo.leaveId)) wx.navigateTo({ url: '/pages/leave/index?id=' + todo.leaveId });
+    else if (todo && /^fc_[a-f0-9]{32}$/.test(todo.financeClaimId)) wx.navigateTo({ url: '/pages/module/index?id=finance&claim=' + todo.financeClaimId });
   },
   toggleTodos() { const expandedTodos = !this.data.expandedTodos; this.setData({ expandedTodos, todos: expandedTodos ? this.data.allTodos : this.data.allTodos.slice(0, 5) }); },
   openApprovals() { wx.navigateTo({ url: '/pages/approvals/index?scope=pending' }); },

@@ -2,6 +2,7 @@ const access = require('../../services/access');
 const profiles = require('../../services/profile');
 const localCache = require('../../services/local-cache');
 const updates = require('../../services/updates');
+const assistantPreferences = require('../../services/assistant-preferences');
 const TITLES = { main: '设置与帮助', account: '账号信息', privacy: '隐私与授权', storage: '存储管理', help: '使用帮助', feedback: '意见反馈', about: '关于智慧IMC' };
 const UPDATE_LABELS = { checking: '正在获取更新状态', latest: '当前已是最新版本', downloading: '有新版本，正在下载', ready: '新版本已就绪', failed: '更新下载失败，请重新进入小程序', development: '开发版与体验版以编译或上传内容为准', unsupported: '当前环境暂不支持版本更新' };
 const AUTH_NAMES = { 'scope.camera': '相机', 'scope.record': '麦克风', 'scope.writePhotosAlbum': '保存到相册', 'scope.userLocation': '位置', 'scope.userFuzzyLocation': '大致位置', 'scope.userInfo': '个人信息', 'scope.address': '收货地址', 'scope.invoiceTitle': '发票抬头', 'scope.invoice': '发票', 'scope.bluetooth': '蓝牙', 'scope.addPhoneCalendar': '添加日历' };
@@ -27,7 +28,8 @@ Page(require('../../utils/member-page')({
   data: { view: 'main', versionLabel: '', updateStatus: 'checking', updateLabel: UPDATE_LABELS.checking,
     accountLoading: false, accountError: '', accountFields: [], accountCode: '',
     storageLoading: false, storageError: '', storageSize: '正在读取', storageCount: 0, activeDownloads: 0, clearing: false,
-    privacyLoading: false, privacyError: '', privacyContractAvailable: false, authRows: [], faqs: FAQS, openFaq: '', updating: false, exiting: false },
+    privacyLoading: false, privacyError: '', privacyContractAvailable: false, authRows: [], faqs: FAQS, openFaq: '', updating: false, exiting: false,
+    assistantBubbleVisible: true },
   onLoad(options = {}) {
     const view = Object.prototype.hasOwnProperty.call(TITLES, options.view) ? options.view : 'main';
     this.setData({ view });
@@ -35,6 +37,7 @@ Page(require('../../utils/member-page')({
   },
   onShow() {
     this._visible = true;
+    if (this.data.view === 'main') this.setData({ assistantBubbleVisible: assistantPreferences.current().visible });
     if (!this._unsubscribeUpdate) this._unsubscribeUpdate = updates.subscribe(value => {
       if (this._visible && !this._unloaded) this.setData({ versionLabel: value.versionLabel, updateStatus: value.status, updateLabel: UPDATE_LABELS[value.status] || UPDATE_LABELS.checking });
     });
@@ -44,6 +47,10 @@ Page(require('../../utils/member-page')({
   },
   onHide() { this._visible = false; if (this._unsubscribeUpdate) this._unsubscribeUpdate(); this._unsubscribeUpdate = null; },
   onUnload() { this._unloaded = true; this.onHide(); },
+  changeAssistantBubble(event) {
+    const { visible } = assistantPreferences.update({ visible: event.detail.value });
+    this.setData({ assistantBubbleVisible: visible });
+  },
   openView(event) {
     const view = event.currentTarget.dataset.view;
     if (!Object.prototype.hasOwnProperty.call(TITLES, view) || view === 'main' || this._navigating) return;

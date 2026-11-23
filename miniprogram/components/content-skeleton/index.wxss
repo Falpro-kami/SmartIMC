@@ -1,0 +1,23 @@
+.placeholder { pointer-events: none; }
+.row { display: flex; align-items: center; padding: 16px; background: #fff; }
+.row + .row { border-top: 1px solid #f0f2f5; }
+.row:first-child { border-radius: 12px 12px 0 0; }
+.row:last-child { border-radius: 0 0 12px 12px; }
+.layout-cards .row { margin: 8px 0; border: 0; border-radius: 12px; }
+.lines { flex: 1; min-width: 0; }
+.line, .avatar { border-radius: 4px; background: #e7ebf1; }
+.avatar { width: 38px; height: 38px; margin-right: 12px; border-radius: 50%; }
+.heading { width: 47%; height: 13px; }
+.row:nth-child(2) .heading { width: 61%; }
+.summary { width: 78%; height: 9px; margin-top: 11px; }
+.metadata { width: 32%; height: 9px; margin-top: 12px; }
+.layout-detail .row:first-child { padding-top: 30px; padding-bottom: 30px; }
+.layout-progress { position: relative; height: 0; }
+.track { position: absolute; top: 0; left: 10%; width: 80%; height: 2px; overflow: hidden; }
+.runner { width: 35%; height: 100%; background: #cad6e9; border-radius: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .lines, .avatar { animation: skeleton-breathe 1.6s ease-in-out .45s infinite alternate; }
+  .runner { animation: skeleton-progress 1.3s ease-in-out infinite alternate; }
+}
+@keyframes skeleton-breathe { from { opacity: 1; } to { opacity: .48; } }
+@keyframes skeleton-progress { from { transform: translateX(0); } to { transform: translateX(185%); } }

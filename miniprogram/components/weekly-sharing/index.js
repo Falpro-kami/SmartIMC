@@ -1,4 +1,5 @@
 const sharing = require('../../services/sharing');
+const uploads = require('../../services/uploads');
 Component({
   properties: { initialTask: { type: String, value: '' } },
   data: { mode: 'list', loading: true, busy: false, error: '', actionError: '', tasks: [], selected: null, canManage: false, isReviewer: false,
@@ -191,8 +192,8 @@ Component({
       if (this.data.busy || !this.data.selected || !this.data.selected.canUpload || this.data.files.length >= 5) return;
       this.setData({ busy: true, actionError: '' });
       try {
-        const chosen = await wx.chooseMessageFile({ count: 5 - this.data.files.length, type: 'file', extension: ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx'] });
-        for (const file of chosen.tempFiles) {
+        const chosen = await uploads.chooseDocuments({ count: 5 - this.data.files.length, extensions: ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx'] });
+        for (const file of chosen) {
           if (file.size > 20 * 1024 * 1024 || this.data.files.reduce((sum, row) => sum + row.size, file.size) > 50 * 1024 * 1024) throw new Error('单个文件不超过20MB，合计不超过50MB。');
           const uploaded = await sharing.upload(file, this.data.selected.id);
           if (this._detached) return;

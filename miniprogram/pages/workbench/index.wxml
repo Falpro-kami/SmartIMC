@@ -1,7 +1,7 @@
 <block wx:if="{{membershipAllowed}}">
 <view class="tab-page imc-theme">
-<user-header title="工作台" />
-<view class="workbench-page">
+<user-header title="工作台" bind:layout="assistantHeaderLayout" />
+<view class="workbench-page {{tabInView ? 'motion-enter' : ''}}">
   <view wx:for="{{applicationGroups}}" wx:for-item="group" wx:key="id" class="app-section">
     <text class="section-title">{{group.title}}</text>
     <view class="tools-grid">
@@ -22,5 +22,6 @@
   </view>
 </view>
 </view>
+<assistant-bubble id="assistant-bubble" />
 </block>
 <membership-gate wx:else />

@@ -31,16 +31,16 @@
     <text>{{error}}</text>
     <button wx:if="{{mode !== 'form' && !returning}}" bindtap="retry" disabled="{{busy}}">刷新</button>
   </view>
-  <view wx:if="{{loading}}" class="state">正在读取报销记录…</view>
+  <content-skeleton wx:if="{{loading && !appending}}" label="正在读取报销记录" />
   <view wx:if="{{busy && progress !== null}}" class="transfer">{{progress ? '下载中 ' + progress + '%' : '正在准备 ZIP…'}}</view>
 
-  <block wx:if="{{mode === 'list' && !loading}}">
+  <block wx:if="{{mode === 'list' && (!loading || appending)}}">
     <block wx:if="{{section === 'mine'}}">
       <picker wx:if="{{current.financeDesk}}" class="desk-category" range="{{categoryChoices}}" value="{{categoryIndex}}" bindchange="changeStudentCategory" disabled="{{busy}}">
         <view class="category-picker">{{categoryChoices[categoryIndex]}} <text>▾</text></view>
       </picker>
       <button wx:if="{{current.id && !error && (!studentOnly || studentRules.length)}}" class="primary" bindtap="startForm">提交报销</button>
-      <view wx:if="{{claims.length}}" class="card">
+      <view wx:if="{{claims.length}}" class="card motion-enter">
         <template wx:for="{{claims}}" wx:key="id" is="claimRow" data="{{row: item, student: studentOnly, showName: false}}" />
       </view>
       <view wx:elif="{{!error}}" class="state">{{studentOnly ? (categoryIndex ? '该类别暂无报销记录' : '暂无报销记录，登记后可在这里查看进度。') : '暂无报销申请'}}</view>
@@ -60,7 +60,7 @@
           <button class="secondary" bindtap="retry" disabled="{{busy}}">刷新</button>
         </view>
       </view>
-      <view wx:for="{{groups}}" wx:key="id" wx:for-item="person" class="card">
+      <view wx:for="{{groups}}" wx:key="id" wx:for-item="person" class="card motion-enter">
         <view class="group-title">
           <view class="claim-main"><text class="title">{{person.displayName}}</text>
             <text class="muted">{{person.claims.length}} 笔 · {{person.submitted}} 笔有发票</text>
@@ -114,7 +114,7 @@
         <button wx:if="{{claims.length}}" class="primary" bindtap="exportWeek" disabled="{{busy}}">导出本周完整材料 ZIP</button>
         <button wx:if="{{claims.length && current.finance && feishuEnabled}}" class="secondary" bindtap="syncWeek" disabled="{{busy}}">同步飞书进度</button>
       </view>
-      <view wx:for="{{groups}}" wx:key="id" wx:for-item="person" class="card">
+      <view wx:for="{{groups}}" wx:key="id" wx:for-item="person" class="card motion-enter">
         <view class="group-title"><text class="title">{{person.name}}</text><text class="muted">{{person.invoices}} 张 · ¥{{person.amount}}</text></view>
         <template wx:for="{{person.claims}}" wx:key="id" is="claimRow" data="{{row: item, showName: false}}" />
       </view>
@@ -128,7 +128,7 @@
         <text wx:if="{{hasMoreInbox}}" class="muted">另有更多收件，可在收件核验中查看。</text>
       </view>
     </block>
-    <button wx:if="{{hasMore}}" class="more" bindtap="more" disabled="{{busy}}">加载更多</button>
+    <button wx:if="{{hasMore}}" class="more" bindtap="more" disabled="{{busy || loading}}" loading="{{appending}}">加载更多</button>
   </block>
 
   <block wx:elif="{{mode === 'detail' && detail && !loading}}">
@@ -222,8 +222,8 @@
       <view wx:for="{{materialChoices}}" wx:key="id" class="material-item">
         <view class="group-title"><text class="claim-name">{{item.label}}</text><text class="muted">{{item.required ? '必交' : '可选'}}</text></view>
         <view wx:if="{{item.id !== 'invoice'}}" class="attachments">
-          <button wx:if="{{item.id !== 'photo'}}" class="secondary" data-source="chat" data-kind="{{item.id}}" bindtap="addFile"
-            disabled="{{busy || form.files.length >= 12}}">选聊天文件</button>
+          <button wx:if="{{item.id !== 'photo'}}" class="secondary" data-kind="{{item.id}}" bindtap="addFile"
+            disabled="{{busy || form.files.length >= 12}}">选择文件</button>
           <button class="secondary" data-source="image" data-kind="{{item.id}}" bindtap="addFile"
             disabled="{{busy || form.files.length >= 12}}">选相册图片</button>
         </view>
@@ -236,7 +236,7 @@
     <view class="student-form-footer">
       <text wx:if="{{error}}" class="error submit-error" role="alert">{{error}}</text>
       <view class="student-form-actions">
-        <button class="secondary" data-source="chat" data-kind="invoice" bindtap="addFile" disabled="{{busy}}">{{materialChoices[0].files.length ? '更换 PDF 发票' : '上传 PDF 发票'}}</button>
+        <button class="secondary" data-kind="invoice" bindtap="addFile" disabled="{{busy}}">{{materialChoices[0].files.length ? '更换 PDF 发票' : '上传 PDF 发票'}}</button>
         <button class="primary" bindtap="submit" disabled="{{busy}}" loading="{{busy}}">提交申请</button>
       </view>
     </view>
@@ -275,7 +275,7 @@
         <view class="pick">{{fileKinds[form.kindIndex].label}} <text>选择材料类型 ›</text></view>
       </picker>
       <view class="attachments">
-        <button class="secondary" data-source="chat" bindtap="addFile" disabled="{{busy || form.files.length >= 12}}">选聊天文件</button>
+        <button class="secondary" bindtap="addFile" disabled="{{busy || form.files.length >= 12}}">选择文件</button>
         <button class="secondary" data-source="image" bindtap="addFile" disabled="{{busy || form.files.length >= 12}}">选相册图片</button>
       </view>
       <view wx:for="{{form.files}}" wx:key="id" class="claim-row">

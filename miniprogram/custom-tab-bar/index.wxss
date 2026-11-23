@@ -28,3 +28,8 @@
 .tab-icon-wrap { display: flex; width: 47px; height: 31px; align-items: center; justify-content: center; border-radius: 10px; }
 .tab-selected .tab-icon-wrap { background: #edf2ff; }
 .tab-selected .tab-icon, .tab-selected .tab-label { color: #2860cf; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .tab-icon-wrap { transition: background-color 140ms ease-out, transform 100ms ease-out; }
+  .tab-pressed .tab-icon-wrap { transform: scale(.94); }
+}

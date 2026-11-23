@@ -1,6 +1,6 @@
 <block wx:if="{{membershipAllowed}}">
-<view class="tab-page imc-theme"><user-header title="我的" />
-  <view class="account-panel">
+<view class="tab-page imc-theme"><user-header title="我的" bind:layout="assistantHeaderLayout" />
+  <view class="account-panel {{tabInView ? 'motion-enter' : ''}}">
     <button class="manage-link standalone" bindtap="openProfile"><view class="entry-label"><imc-icon name="user" tone="muted" size="{{20}}" /><text>个人资料</text></view><text class="arrow">›</text></button>
     <view class="profile-section">
       <view class="panel-heading"><text>我的事务</text></view>
@@ -18,5 +18,6 @@
     <button class="manage-link standalone" bindtap="openSettings"><view class="entry-label"><imc-icon name="settings" tone="muted" size="{{20}}" /><text>设置与帮助</text></view><text class="arrow">›</text></button>
   </view>
 </view>
+<assistant-bubble id="assistant-bubble" />
 </block>
 <membership-gate wx:else />

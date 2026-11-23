@@ -6,9 +6,12 @@ const PERSONAL_ENTRIES = [
   { id: 'my-favorites', title: '我的收藏', icon: 'star' }
 ];
 Page(require('../../utils/member-page')({
+  assistantHeaderLayout(event) { this.selectComponent('#assistant-bubble')?.setHeaderBottom(event.detail.bottom); },
   data: { loading: true, error: '', status: '', statusLabel: '', roleText: '', canManage: false, applying: false,
     personalEntries: PERSONAL_ENTRIES, expiryLabel: '-', expiryWarning: false },
+  onHide() { this.setData({ tabInView: false }); },
   onShow() {
+    this.setData({ tabInView: true });
     const tabBar = typeof this.getTabBar === 'function' && this.getTabBar();
     if (tabBar) tabBar.setData({ selected: 2 });
     this.loadAccess();

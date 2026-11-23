@@ -1,4 +1,5 @@
 const weekly = require('../../services/weekly');
+const uploads = require('../../services/uploads');
 const formModel = require('../../utils/weekly-form');
 const profiles = require('../../services/profile');
 Component({
@@ -132,7 +133,7 @@ Component({
       const epoch = this._epoch = (this._epoch || 0) + 1;
       const cached = !more && weekly.peek && weekly.peek('list', { offset: 0 });
       if (cached && (!quiet || !this.data.periods.length)) { this._offset = cached.nextOffset; this.update({ ...this.rights(cached), periods: cached.periods.map(weekly.periodView), hasMore: cached.hasMore }); }
-      this.update({ mode: 'list', loading: quiet ? false : !cached && (!this.data.periods.length || more), error: '', actionError: '' });
+      this.update({ mode: 'list', appending: more, loading: more || (!quiet && !cached && !this.data.periods.length), error: '', actionError: '' });
       try {
         let result = await weekly.call('list', { offset: more ? this._offset : 0 }, force);
         if (quiet && !more) {
@@ -151,7 +152,7 @@ Component({
           this._initialized = true;
         }
       } catch (error) { if (epoch === this._epoch && (!quiet || ['MEMBERSHIP_REQUIRED', 'FORBIDDEN'].includes(error.code))) this.update({ error: error.message, periods: [], canManage: false }); }
-      finally { if (epoch === this._epoch) this.update({ loading: false }); }
+      finally { if (epoch === this._epoch) this.update({ loading: false, appending: false }); }
     },
     rights(r) { return { isLeader: r.isLeader === true, canManage: !!r.canManage, canReadTeam: !!r.canReadTeam, canRemind: !!r.canRemind, canExport: !!r.canExport }; },
     loadMore() { return this.loadList(true); },
@@ -210,10 +211,10 @@ Component({
       if (this.data.files.length >= 5) { this.update({ actionError: '最多上传5个文件。' }); return; }
       this._choosing = true;
       try {
-        const chosen = await wx.chooseMessageFile({ count: 5 - this.data.files.length, type: 'file', extension: ['doc', 'docx', 'pdf'] });
+        const chosen = await uploads.chooseDocuments({ count: 5 - this.data.files.length, extensions: ['doc', 'docx', 'pdf'] });
         if (this._detached) return;
         this.update({ busy: true, actionError: '', saveState: '正在上传…' });
-        for (const file of chosen.tempFiles) {
+        for (const file of chosen) {
           if (file.size > 5 * 1024 * 1024 || !/\.(pdf|docx?)$/i.test(file.name || '')) throw new Error('支持 Word、PDF 文档，单个文件不超过5MB。');
           if (this.data.files.reduce((n, f) => n + f.size, 0) + file.size > 10 * 1024 * 1024) throw new Error('每份周报附件合计不超过10MB。');
           const periodId = this.data.selected.id, revision = this.data.report ? this.data.report.revision : 0;
