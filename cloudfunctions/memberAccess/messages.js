@@ -15,25 +15,77 @@ module.exports = function messages(db, access) {
     return { teamId: access.TEAM_ID, recipientKey: db.command.in(recipients),
       ...(unreadOnly ? { readBy: db.command.nin([id]) } : {}) };
   }
+  // Filter personal deletions after the recipient query; older messages can have
+  // a deletion marker without a corresponding read marker.
+  async function unreadRows(id, member, limit, before) {
+    const where = filter(id, member, true);
+    if (before !== undefined) where.createdMs = db.command.lte(before);
+    const rows = [];
+    for (let offset = 0; rows.length < limit; offset += 100) {
+      const { data } = await db.collection(collection).where(where).orderBy('_id', 'asc').skip(offset)
+        .field({ _id: true, deletedBy: true }).limit(100).get();
+      for (const row of data) {
+        if (!row.deletedBy?.includes(id)) rows.push(row);
+        if (rows.length === limit) break;
+      }
+      if (data.length < 100) break;
+    }
+    return rows;
+  }
   async function state(id, member) {
-    const result = await db.collection(collection).where(filter(id, member, true)).field({ _id: true }).limit(100).get();
-    const unreadCount = result.data.length;
+    const unreadCount = (await unreadRows(id, member, 100)).length;
     return { hasUnread: unreadCount > 0, unreadCount };
   }
   async function unread(id, member) { return (await state(id, member)).hasUnread; }
-  function visible(message, id, member) {
+  async function optionalState(id, member, action) {
+    try {
+      const current = member || await access.readMember(db, id);
+      return access.allowed(current, 'equipment.read') ? await state(id, current) : { hasUnread: false, unreadCount: 0 };
+    }
+    catch (error) {
+      console.warn('Member unread count unavailable', action, error.errCode || error.code || error.name);
+      return {};
+    }
+  }
+  function addressedTo(message, id, member) {
     return message && message.teamId === access.TEAM_ID && (message.recipientKey === id ||
       Array.isArray(message.recipientKey) && message.recipientKey.includes(id) ||
       message.recipientKey === 'role:super_admin' && access.allowed(member, 'members.manage') ||
       message.recipientKey === 'role:sharing_reviewer' && sharingPolicy.reviewer(member) ||
       message.recipientKey === 'role:finance_admin' && (member.roles || []).includes('finance_admin'));
   }
+  function visible(message, id, member) {
+    return addressedTo(message, id, member) && !message.deletedBy?.includes(id);
+  }
+  async function remove(id, event) {
+    const ids = event.ids;
+    if (!Array.isArray(ids) || !ids.length || ids.length > 40 || new Set(ids).size !== ids.length ||
+        ids.some(value => typeof value !== 'string' || !/^msg_[a-f0-9]{32}$/.test(value))) {
+      return { ok: false, code: 'INVALID_INPUT', message: '请选择有效的消息。' };
+    }
+    const result = await db.runTransaction(async tx => {
+      const member = document(await tx.collection('teamMembers').doc(id).get());
+      if (!access.allowed(member, 'equipment.read')) return { ok: false, code: 'MEMBERSHIP_REQUIRED', message: '当前账号无法访问消息。' };
+      const refs = ids.map(value => tx.collection(collection).doc(value));
+      const rows = await Promise.all(refs.map(async ref => document(await ref.get())));
+      if (rows.some(row => !addressedTo(row, id, member))) return { ok: false, code: 'FORBIDDEN', message: '部分消息已不可访问，请刷新后重试。' };
+      const changed = refs.filter((_, i) => !rows[i].deletedBy?.includes(id));
+      for (const ref of changed) await ref.update({ data: { deletedBy: db.command.addToSet(id), readBy: db.command.addToSet(id) } });
+      if (changed.length) await sync.bump(tx, ['messages']);
+      return { ok: true };
+    });
+    const response = result?.result || result;
+    if (!response.ok) return response;
+    // Deletion is already committed. A failing follow-up read must not turn it
+    // into a failed deletion or cause the client to resubmit the batch.
+    return { ok: true, ...await optionalState(id, null, 'deleteMessages') };
+  }
   async function readAll(id, event) {
     const now = Date.now(), readBeforeMs = event.readBeforeMs === undefined ? now : event.readBeforeMs;
     if (!Number.isSafeInteger(readBeforeMs) || readBeforeMs < 0 || readBeforeMs > now) return { ok: false, code: 'INVALID_INPUT', message: '消息参数不正确。' };
     const member = await access.readMember(db, id);
     if (!access.allowed(member, 'equipment.read')) return { ok: false, code: 'MEMBERSHIP_REQUIRED', message: '通过 IMC 成员审核后才能访问。' };
-    const rows = (await db.collection(collection).where({ ...filter(id, member, true), createdMs: db.command.lte(readBeforeMs) }).field({ _id: true }).limit(40).get()).data;
+    const rows = await unreadRows(id, member, 40, readBeforeMs);
     const result = await db.runTransaction(async transaction => {
       const current = document(await transaction.collection('teamMembers').doc(id).get());
       if (!access.allowed(current, 'equipment.read')) return { ok: false, code: 'MEMBERSHIP_REQUIRED', message: '通过 IMC 成员审核后才能访问。' };
@@ -47,11 +99,13 @@ module.exports = function messages(db, access) {
     if (!response.ok) return response;
     const current = await access.readMember(db, id);
     if (!access.allowed(current, 'equipment.read')) return { ok: false, code: 'MEMBERSHIP_REQUIRED', message: '通过 IMC 成员审核后才能访问。' };
-    const remaining = await db.collection(collection).where({ ...filter(id, current, true), createdMs: db.command.lte(readBeforeMs) }).field({ _id: true }).limit(1).get();
-    return { ok: true, readBeforeMs, readIds: response.readIds, hasMore: remaining.data.length > 0, ...await state(id, current) };
+    const remaining = await unreadRows(id, current, 1, readBeforeMs);
+    return { ok: true, readBeforeMs, readIds: response.readIds, hasMore: remaining.length > 0, ...await state(id, current) };
   }
   function present(message, id) {
-    return { id: message._id, title: message.title, body: message.body,
+    const body = message.kind === 'member_change' && typeof message.body === 'string'
+      ? message.body.replace(/超级管理员/g, '系统管理员') : message.body;
+    return { id: message._id, title: message.title, body,
       createdMs: message.createdMs, read: (message.readBy || []).includes(id),
       resolved: message.state === 'resolved' };
   }
@@ -59,11 +113,22 @@ module.exports = function messages(db, access) {
     const offset = event.offset === undefined ? 0 : event.offset;
     if (!Number.isSafeInteger(offset) || offset < 0) return { ok: false, code: 'INVALID_INPUT', message: '分页参数不正确。' };
     const member = await access.readMember(db, id);
-    const result = await db.collection(collection).where(filter(id, member))
-      .orderBy('createdMs', 'desc').orderBy('_id', 'desc').skip(offset).limit(51).get();
-    const rows = result.data.slice(0, 50);
-    return { ok: true, messages: rows.map(row => present(row, id)), nextOffset: offset + rows.length, hasMore: result.data.length > 50,
-      ...await state(id, member) };
+    const rows = [];
+    let nextOffset = offset, hasMore = false;
+    while (!hasMore) {
+      const { data } = await db.collection(collection).where(filter(id, member))
+        .orderBy('createdMs', 'desc').orderBy('_id', 'desc').skip(nextOffset).limit(100).get();
+      for (const row of data) {
+        if (!row.deletedBy?.includes(id)) {
+          if (rows.length === 50) { hasMore = true; break; }
+          rows.push(row);
+        }
+        nextOffset++;
+      }
+      if (data.length < 100) break;
+    }
+    return { ok: true, messages: rows.map(row => present(row, id)), nextOffset, hasMore,
+      ...await optionalState(id, member, 'messages') };
   }
   async function read(id, event, markRead = true) {
     if (typeof event.id !== 'string' || !/^msg_[a-f0-9]{32}$/.test(event.id)) return { ok: false, code: 'INVALID_INPUT', message: '消息参数不正确。' };
@@ -109,10 +174,7 @@ module.exports = function messages(db, access) {
     });
     // wx-server-sdk resolves the callback value directly; accept node-sdk's result wrapper as well.
     const response = result && result.result || result;
-    if (response.ok && markRead) {
-      const member = await access.readMember(db, id);
-      Object.assign(response, access.allowed(member, 'equipment.read') ? await state(id, member) : { hasUnread: false, unreadCount: 0 });
-    }
+    if (response.ok && markRead) Object.assign(response, await optionalState(id, null, 'readMessage'));
     return response;
   }
   function applicationId(id, cycle = 0) { return key('application:' + id + (cycle ? ':' + cycle : '')); }
@@ -138,6 +200,6 @@ module.exports = function messages(db, access) {
     await transaction.collection(collection).doc(_id).set({ data });
     await sync.bump(transaction, ['messages']);
   }
-  return { unread, state, list, read, readAll, open: (id, event) => read(id, event, false), applicationData, changeData, put,
+  return { unread, state, optionalState, list, read, readAll, remove, open: (id, event) => read(id, event, false), applicationData, changeData, put,
     applicationId };
 };

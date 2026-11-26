@@ -150,3 +150,7 @@ button[disabled] { opacity: .5; }
 
 .personal-edit-summary { border: 0; background: transparent; padding: 0; margin-bottom: 18px; }
 .personal-edit-summary .section-title { font-size: 20px; line-height: 30px; }
+
+.timing-counts { display: flex; gap: 12rpx; margin: 16rpx 0; }
+.timing-counts .secondary { flex: 1; margin: 0; padding: 8rpx 0; }
+.timing-counts .selected-count { color: #2459aa; background: #eaf1ff; }

@@ -222,10 +222,8 @@
       <view wx:for="{{materialChoices}}" wx:key="id" class="material-item">
         <view class="group-title"><text class="claim-name">{{item.label}}</text><text class="muted">{{item.required ? '必交' : '可选'}}</text></view>
         <view wx:if="{{item.id !== 'invoice'}}" class="attachments">
-          <button wx:if="{{item.id !== 'photo'}}" class="secondary" data-kind="{{item.id}}" bindtap="addFile"
+          <button class="secondary" data-kind="{{item.id}}" bindtap="addFile"
             disabled="{{busy || form.files.length >= 12}}">选择文件</button>
-          <button class="secondary" data-source="image" data-kind="{{item.id}}" bindtap="addFile"
-            disabled="{{busy || form.files.length >= 12}}">选相册图片</button>
         </view>
         <view wx:for="{{item.files}}" wx:for-item="file" wx:key="id" class="claim-row">
           <text class="claim-main muted">{{file.name}}</text>
@@ -276,7 +274,6 @@
       </picker>
       <view class="attachments">
         <button class="secondary" bindtap="addFile" disabled="{{busy || form.files.length >= 12}}">选择文件</button>
-        <button class="secondary" data-source="image" bindtap="addFile" disabled="{{busy || form.files.length >= 12}}">选相册图片</button>
       </view>
       <view wx:for="{{form.files}}" wx:key="id" class="claim-row">
         <view class="claim-main"><text class="claim-name">{{item.kindLabel}}</text><text class="muted">{{item.name}}</text></view>

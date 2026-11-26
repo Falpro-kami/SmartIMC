@@ -131,7 +131,9 @@ async function requestModel(phase, budgetMs, invoke, canRetry = () => true) {
       const [businessCode, message] = timeout || status === 408
         ? ['ASSISTANT_TIMEOUT', '生成回复超时，请重试。']
         : unavailable ? ['ASSISTANT_BUSY', '模型服务暂时繁忙，请稍后重试。']
-          : [401, 402, 403].includes(status) ? ['ASSISTANT_PROVIDER_UNAVAILABLE', '模型服务暂时不可用，请联系管理员。']
+          : status === 401 ? ['ASSISTANT_PROVIDER_AUTH', 'DeepSeek 密钥认证失败，请联系系统管理员更新密钥。']
+          : status === 402 ? ['ASSISTANT_PROVIDER_BALANCE', 'DeepSeek API 账户余额不足，请联系系统管理员充值。']
+          : status === 403 ? ['ASSISTANT_PROVIDER_FORBIDDEN', 'DeepSeek 拒绝了本次访问，请联系系统管理员检查模型访问权限。']
             : invalidOutput ? ['ASSISTANT_INVALID_RESPONSE', '模型未能返回完整回复，请重试。']
             : ['ASSISTANT_FAILED', 'IMC助手暂时无法回复，请稍后重试。'];
       throw Object.assign(new Error(message, { cause: error }), { businessCode, providerPhase: phase, providerStatus: status });

@@ -15,6 +15,13 @@ page { background: #ffffff; }
 .message-row { margin: 0; border-bottom: 1px solid #e9edf2; }
 .message-summary { width: 100%; display: block; margin: 0; padding: 17px 0; border-radius: 0; background: transparent; text-align: left; line-height: 1.55; }
 .message-summary-main { min-width: 0; }
+.selection-tools { display: flex; align-items: center; gap: 12px; }
+.selection-count { font-size: 12px; color: #526279; }
+.delete-action { color: #b43b43; }
+.selectable-summary { display: flex; align-items: center; gap: 10px; }
+.selectable-summary .message-summary-main { flex: 1; }
+.selection-box { flex-shrink: 0; width: 18px; height: 18px; border: 1px solid #a6b1c0; border-radius: 5px; text-align: center; font-size: 14px; line-height: 18px; }
+.selection-box.checked { border-color: #2860cf; background: #2860cf; color: white; }
 .message-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .message-title-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .message-title { min-width: 0; font-size: 15px; line-height: 23px; font-weight: 600; color: #172332; overflow-wrap: anywhere; }

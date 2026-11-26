@@ -1,3 +1,4 @@
+const weeklyTitle = require('../utils/weekly-title');
 const config = require('../config/cloud');
 const cache = require('./session-cache');
 const localCache = require('./local-cache');
@@ -36,19 +37,17 @@ function dateLabel(ms) {
 }
 const statusLabel = status => ({ unsubmitted: '未提交', draft: '草稿', submitted: '已提交', exempt: '免交', outside: '无需提交' }[status] || '-');
 const fileView = f => ({ ...f, sizeLabel: f.size < 1024 * 1024 ? Math.ceil(f.size / 1024) + ' KB' : (f.size / 1024 / 1024).toFixed(1) + ' MB' });
-function periodTitle(p, now = Date.now()) {
-  const year = new Date(now + 8 * 3600000).toISOString().slice(0, 4);
-  const short = value => /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? (value.slice(0, 4) === year ? '' : value.slice(0, 4) + '年') + Number(value.slice(5, 7)) + '月' + Number(value.slice(8, 10)) + '日' : value || '-';
-  const standard = p.title === p.startDate + ' 至 ' + p.endDate + ' 周报';
-  return { displayTitle: standard ? short(p.startDate) + '—' + short(p.endDate) : p.title, showDateRange: !standard };
+function periodTitle(p) {
+  const title = weeklyTitle(p.startDate, p.title);
+  return { title, displayTitle: title, showDateRange: true };
 }
-const periodView = p => ({ ...p, ...periodTitle(p), deadlineLabel: dateLabel(p.deadlineMs), publishLabel: dateLabel(p.publishAtMs), statusLabel: p.status === 'scheduled' ? '待发布' : p.status === 'cancelled' ? '已取消' : statusLabel(p.ownStatus),
+const periodView = p => ({ ...p, ...periodTitle(p), deadlineLabel: dateLabel(p.deadlineMs), missingLabel: dateLabel(p.missingAtMs), publishLabel: dateLabel(p.publishAtMs), statusLabel: p.status === 'scheduled' ? '待发布' : p.status === 'cancelled' ? '已取消' : p.timingLabel || statusLabel(p.ownStatus),
   periodLabel: { scheduled: '待发布', cancelled: '已取消发布', open: '开放中', closed: '已关闭', archived: '已归档', deleted: '已删除' }[p.status] || '-' });
 function listEntry(p, rights = {}) {
   const planned = ['scheduled', 'cancelled'].includes(p.status);
   if (planned && rights.canManage) return { action: 'settings', label: '周期设置' };
   if (rights.isLeader && rights.canReadTeam) return { action: 'team', label: '查看团队提交' };
-  if (!rights.isLeader && p.canEdit) return { action: 'detail', label: p.ownStatus === 'submitted' ? '修改周报' : p.ownStatus === 'draft' ? '继续填写' : '填写周报' };
+  if (!rights.isLeader && p.canEdit) return { action: 'detail', label: p.ownStatus === 'submitted' ? '修改周报' : p.timing === 'missing' ? '补交周报' : p.ownStatus === 'draft' ? '继续填写' : '填写周报' };
   if (rights.canReadTeam && p.ownStatus === 'outside') return { action: 'team', label: '查看团队提交' };
   return { action: 'detail', label: p.ownStatus === 'submitted' ? '查看周报' : '查看详情' };
 }
@@ -61,7 +60,7 @@ function listLayout(periods = [], rights = {}, now = Date.now()) {
     const current = p.status === 'open' && !p.supersededBy && p.startDate <= today && p.endDate >= today;
     const upcoming = p.status === 'open' && !p.supersededBy && p.startDate > today;
     const entry = listEntry(p, rights), group = groups[planned ? 1 : current ? 0 : upcoming ? 2 : 3];
-    group.rows.push({ ...p, ...periodTitle(p, now), entryLabel: entry.label, entryAction: entry.action,
+    group.rows.push({ ...p, ...periodTitle(p), entryLabel: entry.label, entryAction: entry.action,
       secondaryTeam: !!rights.canReadTeam && !planned && entry.action !== 'team',
       showOwnStatus: !rights.isLeader && !planned,
       ownBadgeClass: p.ownStatus === 'submitted' ? 'success' : p.canEdit ? 'accent-badge' : '',
@@ -105,6 +104,22 @@ async function download(fileId, versionId) {
     }
   });
 }
+async function exportWord(period, owner, selected) {
+  const { version, schema } = await call('getVersion', { versionId: selected.id });
+  if (!schema && version.files.length === 1 && ['doc', 'docx'].includes(version.files[0].ext))
+    return download(version.files[0].id, selected.id);
+  const data = await require('../utils/weekly-word')({ period, owner, version, schema, dateLabel: selected.dateLabel,
+    async loadImage(file) {
+      const { filePath } = await download(file.id, selected.id);
+      const [bytes, dimensions] = await Promise.all([fsCall('readFile', { filePath }), wx.getImageInfo({ src: filePath })]);
+      return { data: bytes.data, width: dimensions.width, height: dimensions.height };
+    } });
+  const filePath = wx.env.USER_DATA_PATH + '/周报-' + period.startDate + '-第' + selected.version + '次-' + selected.id + '.docx';
+  return localCache.withFile(filePath, async () => {
+    await fsCall('writeFile', { filePath, data });
+    return { filePath, ext: 'docx' };
+  });
+}
 async function exportStats(periodId) {
   const result = await call('exportStats', { periodId });
   const filePath = wx.env.USER_DATA_PATH + '/weekly-statistics.csv';
@@ -113,4 +128,4 @@ async function exportStats(periodId) {
     return { filePath, fileName: result.name };
   });
 }
-module.exports = { call, subscribe: listener => cache.subscribe('weekly', listener), peek: (action, data = {}) => cache.peek(cacheKey(action, data)), upload, download, exportStats, newId, dateLabel, statusLabel, fileView, periodView, listEntry, listLayout };
+module.exports = { call, subscribe: listener => cache.subscribe('weekly', listener), peek: (action, data = {}) => cache.peek(cacheKey(action, data)), upload, download, exportWord, exportStats, newId, dateLabel, statusLabel, fileView, periodView, listEntry, listLayout };

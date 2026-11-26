@@ -1,4 +1,6 @@
+const weeklyTitle = require('./weekly-title');
 const k = require('./knowledge-data');
+const { timing, timingLabel } = require('./weekly-timing');
 
 const roles = actor => actor.roles || [];
 const is = (actor, ...allowed) => allowed.some(role => roles(actor).includes(role));
@@ -76,7 +78,7 @@ module.exports = function business(db) {
   async function weekly(actor, q) {
     const rows = await read('weeklyPeriods', { ...team, status: db.command.in(['open', 'closed', 'archived']) }, 'startDate', 60);
     const today = k.beijing().slice(0, 10);
-    const periods = rows.filter(row => (!q.from || row.endDate >= q.from) && (!q.to || row.startDate <= q.to));
+    const periods = rows.map(row => ({ ...row, title: weeklyTitle(row.startDate, row.title) })).filter(row => (!q.from || row.endDate >= q.from) && (!q.to || row.startDate <= q.to));
     const available = !q.from && !q.to && !q.query ? [...periods.filter(row => row.startDate <= today && row.endDate >= today), ...periods] : periods;
     const picked = select([...new Map(available.map(row => [row._id, row])).values()], q.includeText ? '' : q.query, row => `${row.title} ${row.startDate} ${row.endDate}`, q.includeText ? 3 : 4);
     const results = [];
@@ -85,13 +87,23 @@ module.exports = function business(db) {
       const roster = hasTeam ? period.roster : period.roster.filter(row => row.id === actor._id);
       const reports = new Map((await k.all(db, 'weeklyReports', { ...team, periodId: period._id, ...(!hasTeam ? { ownerId: actor._id } : {}) }))
         .map(row => [row.ownerId, row]));
-      const statuses = roster.map(person => ({ person, report: reports.get(person.id), state: person.exempt ? 'exempt' : reports.get(person.id)?.status || 'unsubmitted' }));
+      const now = Date.now();
+      const statuses = roster.map(person => ({ person, report: reports.get(person.id), timing: timing(period, person, reports.get(person.id), now),
+        state: person.exempt ? 'exempt' : reports.get(person.id)?.status || 'unsubmitted' }));
       const names = state => statuses.filter(item => state.includes(item.state)).map(item => item.person.name);
       const link = moduleUrl('weekly', `&period=${period._id}${hasTeam ? '&view=team' : ''}`);
       const data = { 周期: `${period.startDate} 至 ${period.endDate}`, 截止: dateLabel(period.deadlineMs),
+        ...(period.missingAtMs ? { 晚交起算: dateLabel(period.deadlineMs), 缺交起算: dateLabel(period.missingAtMs) } : {}),
         ...(hasTeam ? { 应交: statuses.filter(row => row.state !== 'exempt').length, 已交人数: names(['submitted']).length,
           已交: names(['submitted']), 未提交: names(['unsubmitted', 'draft']), 其中草稿: names(['draft']), 免交: names(['exempt']) } :
-          { 本人状态: statuses.length ? stateLabels[statuses[0].state] : '不在本期应交名单', ...(q.scope === 'team' ? { 范围: '当前账号仅可查看本人周报' } : {}) }) };
+          { 本人状态: statuses.length ? (period.missingAtMs && timingLabel(statuses[0].timing, statuses[0].state === 'submitted')) || stateLabels[statuses[0].state] : '不在本期应交名单', ...(q.scope === 'team' ? { 范围: '当前账号仅可查看本人周报' } : {}) }) };
+      if (hasTeam && period.missingAtMs) {
+        for (const [key, label] of [['onTime', '按时提交'], ['late', '晚交'], ['missing', '缺交']]) {
+          data[label] = statuses.filter(item => item.timing === key).map(item => item.person.name);
+          data[label + '人数'] = data[label].length;
+        }
+        data.缺交后已补交 = statuses.filter(item => item.timing === 'missing' && item.state === 'submitted').map(item => item.person.name);
+      }
       results.push(ref('weekly', period._id, period.title, link, data, { scope: hasTeam ? 'team' : 'mine', updatedMs: Date.now() }));
       if (q.includeText) for (const { person, report, text } of select(statuses.filter(item => item.state === 'submitted')
         .map(item => ({ ...item, text: answers(period.schema, item.report.answers).slice(0, 1800) })), q.query, item => `${item.person.name} ${item.text}`, 20)) {
@@ -227,7 +239,7 @@ module.exports = function business(db) {
       row.startDate <= today && (row.allowLateSubmit || row.deadlineMs >= now) && row.roster.some(person => person.id === actor._id && !person.exempt));
     const ids = periods.map(row => row._id);
     const submitted = new Set(ids.length ? (await read('weeklyReports', { ...team, ownerId: actor._id, status: 'submitted', periodId: db.command.in(ids) }, null)).map(row => row.periodId) : []);
-    const rows = periods.filter(row => !submitted.has(row._id)).map(row => ref('weekly', row._id, row.title,
+    const rows = periods.filter(row => !submitted.has(row._id)).map(row => ref('weekly', row._id, weeklyTitle(row.startDate, row.title),
       moduleUrl('weekly', `&period=${row._id}`), { 待办: '提交周报', 截止: dateLabel(row.deadlineMs) }, { scope: 'mine' }));
     const duties = (await read('sharingTasks', team, 'weekStart', 60)).filter(row => !row.archived && row.startMs <= now && now < row.endMs &&
       (row.assigneeIds || [row.assigneeId]).includes(actor._id) && (!row.submission || row.submission.state === 'rejected' && row.submission.ownerId === actor._id));
@@ -238,7 +250,7 @@ module.exports = function business(db) {
 
   async function messages(actor, q) {
     const keys = messageKeys(actor);
-    const rows = (await read('teamMessages', { ...team, recipientKey: db.command.in(keys) }, 'createdMs', 80)).filter(row =>
+    const rows = (await read('teamMessages', { ...team, recipientKey: db.command.in(keys), deletedBy: db.command.nin([actor._id]) }, 'createdMs', 80)).filter(row =>
       within(k.beijing(row.createdMs).slice(0, 10), q) && (!q.pendingOnly || !row.readBy?.includes(actor._id)));
     return select(rows, q.query, row => row.title || '', 10).map(row => ref('message', row._id, row.title, '/pages/messages/index',
       { 标题: row.title, 时间: dateLabel(row.createdMs), 已读: !!row.readBy?.includes(actor._id) }));
@@ -256,7 +268,7 @@ module.exports = function business(db) {
 
   async function profile(actor) {
     const row = await get('userProfiles', actor._id);
-    const names = { leader: '领导', academic_admin: '学术管理员', finance_admin: '财务管理员', five_s_admin: '5S管理员', weekly_admin: '周报管理员', super_admin: '超级管理员' };
+    const names = { leader: '领导', academic_admin: '学术管理员', finance_admin: '财务管理员', five_s_admin: '5S管理员', weekly_admin: '周报管理员', super_admin: '系统管理员' };
     return [ref('profile', 'mine', '个人资料', '/pages/profile/edit', { 姓名: row?.name || '', 角色: roles(actor).map(role => names[role]).filter(Boolean) })];
   }
 
@@ -315,7 +327,7 @@ module.exports = function business(db) {
     if (source.kind === 'message') {
       const row = await get('teamMessages', source.id);
       const keys = Array.isArray(row?.recipientKey) ? row.recipientKey : [row?.recipientKey];
-      return row?.teamId === k.TEAM && messageKeys(actor).some(key => keys.includes(key));
+      return row?.teamId === k.TEAM && !row.deletedBy?.includes(actor._id) && messageKeys(actor).some(key => keys.includes(key));
     }
     return false;
   }

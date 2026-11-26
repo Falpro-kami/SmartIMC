@@ -14,17 +14,7 @@ async function call(action, data = {}) {
   return response.result;
 }
 
-async function selectFiles(count, photos, drive = false) {
-  if (photos) {
-    const files = await uploads.chooseImages({ count });
-    return Promise.all(files.map(async file => {
-      const { path } = file;
-      const { type } = await api('getImageInfo', { src: path });
-      const ext = type === 'png' ? 'png' : ['jpeg', 'jpg'].includes(type) ? 'jpg' : '';
-      if (!ext) throw new Error('请选择 JPG 或 PNG 图片。');
-      return { name: `图片-${Date.now()}.${ext}`, size: file.size, path };
-    }));
-  }
+function selectFiles(count, drive = false) {
   return uploads.chooseDocuments({ count, extensions: drive ? undefined : EXTENSIONS });
 }
 
@@ -71,4 +61,4 @@ const fileView = file => ({ ...file, sizeLabel: file.size >= 1048576 ? `${(file.
   indexLabel: { indexed: '正文可检索', partial: '部分内容可检索', failed: '正文提取失败', pending: '等待提取',
     attachment: file.fileInfoIndexed ? '仅文件信息可检索' : file.drive ? '云盘文件' : '仅附件预览' }[file.indexState] || '' });
 
-module.exports = { ROOT, CATEGORIES, call, date, selectFiles, upload, download, fileView, fs, api };
+module.exports = { ROOT, CATEGORIES, EXTENSIONS, call, date, selectFiles, upload, download, fileView, fs, api };

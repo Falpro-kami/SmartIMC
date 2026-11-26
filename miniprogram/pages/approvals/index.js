@@ -9,18 +9,15 @@ function dateLabel(value) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 Page(require('../../utils/member-page')({
-  data: { loading: true, error: '', requests: [], canReviewMembers: false, canReviewSharing: false, canReviewLeave: false,
-    source: 'members', sources: [{ id: 'members', label: '成员入组' }, { id: 'sharing', label: '每周分享' }, { id: 'leave', label: '请假' }],
+  data: { loading: true, error: '', requests: [], canReviewMembers: false,
     activeTab: 'mine', emptyText: EMPTY.mine,
     tabs: [{ id: 'mine', label: '我的申请' }, { id: 'pending', label: '待我审批' }, { id: 'done', label: '我已审批' }] },
   onLoad(options = {}) {
     if (this.data.tabs.some(tab => tab.id === options.scope)) this.setData({ activeTab: options.scope, emptyText: EMPTY[options.scope] });
-    if (this.data.sources.some(source => source.id === options.source)) this.setData({ source: options.source });
   },
   onShow() {
-    if (!this._unsubscribeLive && access.subscribeChanges) this._unsubscribeLive = access.subscribeChanges('approvals', () => {
-      this._views = {};
-      this.loadApprovals(true, true);
+    if (!this._unsubscribeLive && access.subscribeChanges) this._unsubscribeLive = access.subscribeChanges('home', () => {
+      this.loadApprovals();
     });
     return this.loadApprovals();
   },
@@ -32,50 +29,48 @@ Page(require('../../utils/member-page')({
     this.setData({ activeTab: tab, emptyText: EMPTY[tab] });
     return this.loadApprovals();
   },
-  switchSource(event) {
-    const source = event.currentTarget.dataset.id;
-    if (!this.data.sources.some(item => item.id === source) || source === this.data.source) return;
-    this.setData({ source, requests: [] });
-    return this.loadApprovals();
-  },
-  async loadApprovals(force = false, quiet = false) {
+  async loadApprovals() {
     const epoch = this._epoch = (this._epoch || 0) + 1;
     const tab = this.data.activeTab;
-    const source = this.data.source, viewKey = source + ':' + tab;
-    const currentRequest = () => !this._unloaded && this._epoch === epoch;
-    this._views = this._views || {};
-    const first = access.peek && access.peek('approvals', { scope: tab, offset: 0, source });
-    const view = this._views[viewKey] || (first && !first.hasMore ? first.requests.map(row => ({ ...row, dateLabel: dateLabel(row.createdMs) })) : null);
-    if (!quiet) this.setData({ loading: !view, error: '', requests: view || [], canReviewMembers: false });
+    const active = () => !this._unloaded && epoch === this._epoch;
+    this.setData({ loading: true, requests: [], error: '' });
     try {
-      const current = await access.get();
-      if (!currentRequest()) return;
-      const canReviewMembers = access.can(current.member, 'members.manage');
-      const canReviewSharing = !!current.member && current.member.status === 'active' && current.member.id === sharingConfig.reviewerId && (current.member.roles || []).includes('academic_admin');
-      const canReviewLeave = !!current.member && current.member.status === 'active' && (current.member.roles || []).includes('leader');
-      this.setData({ canReviewMembers, canReviewSharing, canReviewLeave });
-      if (tab !== 'mine' && !(source === 'leave' ? canReviewLeave : source === 'sharing' ? canReviewSharing : canReviewMembers)) { delete this._views[viewKey]; this.setData({ requests: [] }); return; }
-      const requests = new Map();
-      let offset = 0;
-      let hasMore = true;
-      while (hasMore) {
-        const result = await access.approvals(tab, offset, force, source);
-        if (!currentRequest()) return;
-        if (!Array.isArray(result.requests) || !Number.isSafeInteger(result.nextOffset) ||
-          result.nextOffset < offset || (result.hasMore && result.nextOffset <= offset)) {
-          throw new Error('申请与审批读取失败，请重试。');
+      const { member } = await access.get();
+      if (!active()) return;
+      const roles = member?.roles || [];
+      const canReviewMembers = access.can(member, 'members.manage');
+      const sources = [];
+      if (tab === 'mine' || canReviewMembers) sources.push('members');
+      if (tab === 'mine' || roles.includes('leader')) sources.push('leave');
+      if (tab === 'mine' || roles.includes('academic_admin') && member.id === sharingConfig.reviewerId) sources.push('sharing');
+      if (tab === 'mine' || roles.includes('finance_admin')) sources.push('finance');
+      if (tab === 'mine') sources.push('weekly');
+      if (sources.includes('sharing')) sources.push('challenge');
+      const lists = await Promise.all(sources.map(async source => {
+        const rows = [];
+        let offset = 0;
+        while (active()) {
+          const page = await access.approvals(tab, offset, true, source);
+          for (const row of page.requests) rows.push({ ...row, key: source + ':' + row.id, dateLabel: dateLabel(row.createdMs) });
+          if (!page.hasMore) break;
+          if (!Number.isSafeInteger(page.nextOffset) || page.nextOffset <= offset) throw new Error('审批列表分页异常，请重试。');
+          offset = page.nextOffset;
         }
-        for (const request of result.requests) requests.set(request.id, { ...request, dateLabel: dateLabel(request.createdMs) });
-        offset = result.nextOffset;
-        hasMore = result.hasMore === true;
+        return rows;
+      }));
+      if (active()) {
+        const rows = new Map(lists.flat().map(row => [row.key, row]));
+        this.setData({ canReviewMembers, requests: [...rows.values()].sort((a,b) => b.createdMs - a.createdMs || a.key.localeCompare(b.key)) });
       }
-      this._views[viewKey] = Array.from(requests.values());
-      this.setData({ error: '', requests: this._views[viewKey] });
-    } catch (error) { if (currentRequest() && (!quiet || ['MEMBERSHIP_REQUIRED', 'FORBIDDEN'].includes(error.code))) { delete this._views[viewKey]; this.setData({ error: error.message, requests: [], canReviewMembers: false, canReviewSharing: false }); } }
-    finally { if (currentRequest()) this.setData({ loading: false }); }
+    } catch (error) {
+      if (active()) this.setData({ error: error.message, requests: [] });
+    } finally { if (active()) this.setData({ loading: false }); }
   },
   openApproval(event) {
-    const request = this.data.requests.find(item => item.id === event.currentTarget.dataset.id);
+    const request = this.data.requests.find(item => item.key === event.currentTarget.dataset.id);
+    if (request?.financeClaimId) return wx.navigateTo({ url: '/pages/module/index?id=finance&claim=' + encodeURIComponent(request.financeClaimId) });
+    if (request?.periodId) return wx.navigateTo({ url: '/pages/module/index?id=weekly&period=' + encodeURIComponent(request.periodId) });
+    if (request?.eventId) return wx.navigateTo({ url: '/pages/module/index?id=ai-challenge&event=' + encodeURIComponent(request.eventId) });
     if (request && /^lv_[a-f0-9]{32}$/.test(request.leaveId || '')) {
       wx.navigateTo({ url: '/pages/leave/index?id=' + request.leaveId }); return;
     }

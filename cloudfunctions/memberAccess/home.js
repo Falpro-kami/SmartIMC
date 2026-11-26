@@ -8,7 +8,7 @@ module.exports = function home(db, access, approvals, leave) {
   async function authorize(id, manage = false, store = db) {
     const member = document(await store.collection('teamMembers').doc(id).get());
     if (!member || member.teamId !== access.TEAM_ID || member.status !== 'active') reject('MEMBERSHIP_REQUIRED', '通过 IMC 成员审核后才能查看团队内容。');
-    if (manage && !access.allowed(member, 'announcements.manage')) reject('FORBIDDEN', '仅超级管理员可以管理团队公告。');
+    if (manage && !access.allowed(member, 'announcements.manage')) reject('FORBIDDEN', '仅系统管理员可以管理团队公告。');
     return member;
   }
   function present(row, body = false) {

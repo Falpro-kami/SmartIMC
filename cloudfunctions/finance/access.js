@@ -8,7 +8,7 @@ const ROLES = [
   { value: 'finance_admin', label: '财务管理员' },
   { value: 'weekly_admin', label: '周报管理员' },
   { value: 'sharing_reviewer', label: '分享审批人（高创）' },
-  { value: 'super_admin', label: '超级管理员' }
+  { value: 'super_admin', label: '系统管理员' }
 ];
 const BASE_PERMISSIONS = ['equipment.read', 'equipment.request.own', 'weekly.submit.own',
   'weekly.read.own', 'finance.submit.own', 'finance.read.own', 'activities.read', 'activities.join', 'academic.read', 'sharing.read', 'sharing.submit.own'];

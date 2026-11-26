@@ -16,10 +16,10 @@ function document(result) { return Array.isArray(result.data) ? result.data[0] :
 async function self(id) {
   const member = await access.readMember(db, id);
   return { ok: true, accountCode: id, member: access.present(member), roleOptions: access.allowed(member, 'equipment.read') ? access.ROLES : [],
-    ...(access.allowed(member, 'equipment.read') ? await messages.state(id, member) : { hasUnread: false, unreadCount: 0 }) };
+    ...(access.allowed(member, 'equipment.read') ? await messages.optionalState(id, member, 'get') : { hasUnread: false, unreadCount: 0 }) };
 }
 
-exports.main = async (event = {}) => {
+exports.main = async (event = {}, context = {}) => {
   const id = access.identity(cloud.getWXContext());
   if (!id) return { ok: false, code: 'AUTH_REQUIRED', message: '请从 IMC 小程序中操作。' };
   try {
@@ -45,6 +45,7 @@ exports.main = async (event = {}) => {
     if (event.action === 'workbenchUsage') return await workbench.get(id);
     if (event.action === 'recordToolOpen') return await workbench.record(id, event);
     if (event.action === 'messages') return await messages.list(id, event);
+    if (event.action === 'deleteMessages') return await messages.remove(id, event);
     if (event.action === 'readMessage') return await messages.read(id, event);
     if (event.action === 'readAllMessages') return await messages.readAll(id, event);
     if (event.action === 'openMessage') return await messages.open(id, event);
@@ -101,7 +102,7 @@ exports.main = async (event = {}) => {
       return await self(id);
     }
     const actor = await access.readMember(db, id);
-    if (!access.allowed(actor, 'members.manage')) reject('FORBIDDEN', '仅超级管理员可以管理成员和权限。');
+    if (!access.allowed(actor, 'members.manage')) reject('FORBIDDEN', '仅系统管理员可以管理成员和权限。');
     if (event.action === 'member') {
       if (typeof event.id !== 'string' || !/^user_[a-f0-9]{32}$/.test(event.id)) reject('INVALID_INPUT', '成员参数不正确。');
       const member = await access.readMember(db, event.id);
@@ -151,7 +152,7 @@ exports.main = async (event = {}) => {
       } : {};
       if (event.status === 'active' && event.roles.includes('super_admin')) superIds.add(event.id);
       else superIds.delete(event.id);
-      if (!superIds.size) reject('LAST_SUPER_ADMIN', '至少需要保留一名启用中的超级管理员。');
+      if (!superIds.size) reject('LAST_SUPER_ADMIN', '至少需要保留一名启用中的系统管理员。');
       await targetRef.update({ data: { roles: event.roles, status: event.status,
         revision: event.revision + 1, updatedAt: db.serverDate(), updatedBy: id } });
       await sync.membership(transaction, target, event.status);
@@ -169,7 +170,9 @@ exports.main = async (event = {}) => {
     return { ok: true };
   } catch (error) {
     if (error.businessCode) return { ok: false, code: error.businessCode, message: error.message };
-    console.error('Member access failed:', error.errCode || error.code || 'ACCESS_FAILED');
+    console.error('Member access failed:', String(event.action || '').slice(0, 40), error.errCode || error.code || error.name, context.requestId || '');
+    const messageErrors = { messages: '消息列表读取失败，请刷新重试。', deleteMessages: '消息删除请求失败，请刷新列表后重试。' };
+    if (Object.hasOwn(messageErrors, event.action)) return { ok: false, code: 'MESSAGE_SERVICE_FAILED', message: messageErrors[event.action] };
     return { ok: false, code: 'ACCESS_FAILED', message: '成员服务暂时不可用，请稍后重试。' };
   }
 };

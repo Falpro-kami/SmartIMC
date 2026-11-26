@@ -12,7 +12,7 @@ module.exports = (db, access) => async function sharingApprovals(id, event) {
   const member = await access.readMember(db, id);
   if (!policy.active(member) || scope !== 'mine' && !policy.reviewer(member)) return { ok: false, code: 'FORBIDDEN', message: '分享审批权限已变化。' };
   const rows = result.data.slice(0, 50);
-  return { ok: true, requests: rows.map(row => {
+  return { ok: true, requests: rows.filter(row => scope !== 'pending' || !row.archived && row.submission?.ownerId !== id).map(row => {
     const state = done ? row.action : row.reviewState;
     return { id: row._id, sharingTaskId: done ? row.taskId : row._id,
       title: done ? '每周分享 · 第' + row.version + '次提交' : row.weekStart + ' 每周分享', type: '每周分享',

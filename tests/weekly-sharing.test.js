@@ -132,7 +132,7 @@ function seedScopedWeeks(f) {
       assigneeId: i === 0 || i === 15 ? OWNER : OTHER, assigneeIds: [i === 0 || i === 15 ? OWNER : OTHER] });
   }
 }
-test('非高创排班在数据库分页前限制为本周、下周及本人全部周次，超级管理员也不例外', async () => {
+test('非高创排班在数据库分页前限制为本周、下周及本人全部周次，系统管理员也不例外', async () => {
   const f = fixture(); await f.schedule(); seedScopedWeeks(f);
   const own = await f.call(OWNER, 'list', {});
   assert.equal(own.tasks.length, 3); assert.equal(own.hasMore, false);
@@ -419,7 +419,7 @@ test('仅高创可导入14周排班，缺少账号保留待绑定且重复导入
   assert.equal(repeated.created, 0); assert.equal(repeated.skipped, 14);
   assert.equal(f.db.rows('sharingTasks').length, 14);
 });
-test('高创绑定在同一事务中保留超级管理员配置、补齐审计并刷新权限', async () => {
+test('高创绑定在同一事务中保留系统管理员配置、补齐审计并刷新权限', async () => {
   const f = fixture(), bind = require('../cloudfunctions/weeklySharing/reviewer-binding');
   f.db.put('teamSecurity', 'IMC', { superAdminIds: [SUPER] });
   await forbidden(bind(f.db, SUPER));

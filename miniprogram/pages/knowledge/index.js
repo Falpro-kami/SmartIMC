@@ -7,6 +7,7 @@ function searchFrom(value) {
 }
 const emptyForm = () => ({ title: '', summary: '', category: '', files: [] });
 const filters = [{ name: '全部', value: '' }, ...knowledge.CATEGORIES.map(name => ({ name, value: name }))];
+const articleCategories = knowledge.CATEGORIES.filter(name => name !== '团队云盘');
 const months = Array.from({ length: 24 }, (_, i) => {
   const now = new Date(Date.now() + 8 * 3600000);
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)).toISOString().slice(0, 7);
@@ -26,8 +27,9 @@ const processingPending = entry => ['extracting', 'vectorizing'].includes(entry.
   ['pending', 'updating'].includes(entry.graphStatus);
 
 Page(require('../../utils/member-page')({
-  data: { mode: 'list', scope: 'all', query: '', searched: '', category: '', categories: knowledge.CATEGORIES, filters,
-    entries: [], entry: null, form: emptyForm(), loading: false, saving: false, uploading: false, downloading: '', error: '', more: false,
+  data: { mode: 'list', scope: 'all', query: '', searched: '', category: '', categories: articleCategories, filters, driveFiles: [],
+    entries: [], entry: null, form: emptyForm(), attachmentFormats: knowledge.EXTENSIONS.join('、').toUpperCase(),
+    loading: false, saving: false, uploading: false, downloading: '', error: '', more: false,
     months, month: months[0], ranking: [], points: 0, own: [], versions: [], selectedVersion: null, suggestions: [], fileText: '', fileTitle: '', sourceFields: [] },
   onLoad(options = {}) {
     const requested = options.mode;
@@ -37,7 +39,7 @@ Page(require('../../utils/member-page')({
     const mode = ['create', 'trash', 'rank'].includes(requested) ? requested : id ? ['edit', 'versions', 'suggestions', 'finance'].includes(requested) ? requested : 'detail' : 'list';
     const query = mode === 'list' ? searchFrom(options.query) : '';
     const requestedCategory = searchFrom(options.category);
-    const category = mode === 'create' && knowledge.CATEGORIES.includes(requestedCategory) ? requestedCategory : '';
+    const category = mode === 'create' && articleCategories.includes(requestedCategory) ? requestedCategory : '';
     this.setData({ mode, query, searched: query, ...(category ? { 'form.category': category } : {}) });
     wx.setNavigationBarTitle({ title: titleFor[mode] });
   },
@@ -62,7 +64,13 @@ Page(require('../../utils/member-page')({
     const current = () => !this._unloaded && this._token === token;
     this.setData({ loading: true, error: '' });
     try {
-      if (mode === 'list' || mode === 'trash') {
+      if (mode === 'list' && this.data.category === '团队云盘') {
+        const result = await knowledge.call('driveList', { query: this.data.searched, offset });
+        if (!current()) return;
+        this._offset = result.nextOffset;
+        const files = result.files.map(knowledge.fileView);
+        this.setData({ driveFiles: more ? this.data.driveFiles.concat(files) : files, more: result.more });
+      } else if (mode === 'list' || mode === 'trash') {
         const result = await knowledge.call('list', { view: mode === 'trash' ? 'trash' : this.data.scope, query: this.data.searched, category: this.data.category, offset });
         if (!current()) return;
         this._offset = result.nextOffset;
@@ -89,7 +97,8 @@ Page(require('../../utils/member-page')({
         const { entry } = await knowledge.call('detail', { id: this._id });
         if (!current()) return;
         entry.files = entry.files.map(knowledge.fileView);
-        const categories = knowledge.CATEGORIES.includes(entry.category) ? knowledge.CATEGORIES : [...knowledge.CATEGORIES, entry.category];
+        const categories = entry.category === '团队云盘' ? [entry.category] :
+          articleCategories.includes(entry.category) ? articleCategories : [...articleCategories, entry.category];
         this.setData({ entry, entryUpdated: knowledge.date(entry.updatedMs).slice(0, 10), ...(mode === 'edit' ? { form: { ...entry }, categories } : {}) });
         if (mode === 'detail' && processingPending(entry)) {
           this._indexTimer = setTimeout(() => this.refreshDetailStatus(entry.revision), 20000);
@@ -147,11 +156,11 @@ Page(require('../../utils/member-page')({
   refresh() { this.load(); },
   loadMore() { if (!this.data.loading) this.load(true); },
   queryInput(event) { this.setData({ query: event.detail.value }); },
-  search() { this.setData({ searched: this.data.query.trim(), entries: [], more: false }); return this.load(); },
+  search() { this.setData({ searched: this.data.query.trim(), entries: [], driveFiles: [], more: false }); return this.load(); },
   chooseFilter(event) {
     const category = event.currentTarget.dataset.category || '';
     if (category === this.data.category && this.data.scope === 'all') return;
-    this.setData({ category, scope: 'all', entries: [], more: false });
+    this.setData({ category, scope: 'all', entries: [], driveFiles: [], more: false });
     return this.load();
   },
   chooseMonth(event) { this.setData({ month: months[Number(event.detail.value)] }); this.load(); },
@@ -198,7 +207,7 @@ Page(require('../../utils/member-page')({
   chooseCategory(event) { this.setData({ 'form.category': this.data.categories[Number(event.detail.value)] }); },
   async moveEntry(event) {
     const entry = this.data.entry;
-    const category = knowledge.CATEGORIES[Number(event.detail.value)];
+    const category = this.data.categories[Number(event.detail.value)];
     if (!entry?.canEdit || !category || category === entry.category || this.data.saving) return;
     this.setData({ saving: true });
     try {
@@ -208,14 +217,37 @@ Page(require('../../utils/member-page')({
     } catch (error) { showError(error); }
     finally { if (!this._unloaded) this.setData({ saving: false }); }
   },
-  async addFiles(event) {
+  async uploadDriveFiles() {
+    if (this.data.uploading || this.data.category !== '团队云盘') return;
+    this.setData({ uploading: true });
+    let saved = 0;
+    try {
+      const selected = await knowledge.selectFiles(9, true);
+      for (const file of selected) {
+        const uploaded = await knowledge.upload(file, true);
+        await knowledge.call('publishDriveFile', { fileId: uploaded.id });
+        saved++;
+      }
+      if (saved && !this._unloaded) wx.showToast({ title: `已上传 ${saved} 个文件`, icon: 'success' });
+    } catch (error) {
+      if (!this._unloaded && !/cancel/i.test(error.errMsg || error.message || '')) {
+        showError(saved ? new Error(`已上传 ${saved} 个，后续文件上传失败`) : error);
+      }
+    } finally {
+      if (!this._unloaded) {
+        this.setData({ uploading: false });
+        if (saved) await this.load();
+      }
+    }
+  },
+  async addFiles() {
     if (this.data.uploading || this.data.saving) return;
     const count = 6 - this.data.form.files.length;
     if (!count) { showError(new Error('每条知识最多附6个文件。')); return; }
     this.setData({ uploading: true });
     try {
-      const drive = event.currentTarget.dataset.drive === true;
-      const selected = await knowledge.selectFiles(count, event.currentTarget.dataset.photos === true, drive);
+      const drive = this.data.form.category === '团队云盘';
+      const selected = await knowledge.selectFiles(count, drive);
       for (const file of selected) {
         const uploaded = knowledge.fileView(await knowledge.upload(file, drive));
         if (this._unloaded) return;
@@ -279,13 +311,16 @@ Page(require('../../utils/member-page')({
   },
   previewFile(event) { return this.openFile(event.currentTarget.dataset.id, false); },
   downloadFile(event) { return this.openFile(event.currentTarget.dataset.id, true); },
-  async openFile(id, download) {
+  downloadDriveFile(event) {
+    const file = this.data.driveFiles.find(item => item.key === event.currentTarget.dataset.key);
+    if (file) return this.openFile(file.id, true, file, file.entryId);
+  },
+  async openFile(id, download, file = this.data.entry?.files.find(item => item.id === id), entryId = this._id) {
     if (this.data.downloading) return;
-    const file = this.data.entry?.files.find(item => item.id === id);
     if (!file) return;
     this.setData({ downloading: file.id });
     try {
-      const path = await knowledge.download(this._id, file);
+      const path = await knowledge.download(entryId, file);
       if (this._unloaded || !this._memberActive) { await knowledge.fs('unlink', { filePath: path }); return; }
       (this._downloads ||= new Set()).add(path);
       if (download || file.drive) {

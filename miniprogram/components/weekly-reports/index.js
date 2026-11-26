@@ -1,7 +1,27 @@
+const weeklyTitle = require('../../utils/weekly-title');
 const weekly = require('../../services/weekly');
 const uploads = require('../../services/uploads');
 const formModel = require('../../utils/weekly-form');
 const profiles = require('../../services/profile');
+function scheduledChange(form, field, value) {
+  const next = { ...form, [field]: value };
+  const stamp = (day, time) => Date.parse(day + 'T' + time + ':00+08:00');
+  const delta = stamp(next.publishDate, next.publishTime) - stamp(form.publishDate, form.publishTime);
+  const shifted = {};
+  for (const key of ['deadline', 'missing']) {
+    const label = weekly.dateLabel(stamp(form[key + 'Date'], form[key + 'Time']) + delta);
+    shifted['form.' + key + 'Date'] = label.slice(0, 10);
+    shifted['form.' + key + 'Time'] = label.slice(11);
+  }
+  if (field === 'publishDate') {
+    const start = weekly.dateLabel(stamp(form.startDate, '00:00') + delta).slice(0, 10);
+    const end = weekly.dateLabel(stamp(form.endDate, '00:00') + delta).slice(0, 10);
+    shifted['form.startDate'] = start;
+    shifted['form.endDate'] = end;
+    shifted['form.title'] = weeklyTitle(start);
+  }
+  return shifted;
+}
 Component({
   properties: { initialPeriod: { type: String, value: '' }, initialView: { type: String, value: 'detail' }, initialOwner: { type: String, value: '' }, initialTemplate: String, chooseTemplate: Boolean },
   data: { mode: 'list', loading: true, busy: false, previewing: false, error: '', actionError: '', saveState: '', periods: [], listGroups: [], hasMore: false,
@@ -102,7 +122,7 @@ Component({
       this._visible = true;
       if (!this._unsubscribeLive && weekly.subscribe) this._unsubscribeLive = weekly.subscribe(() => { this._livePending = true; this.refreshLive(); });
     },
-    stopLive() { this._visible = false; if (this._unsubscribeLive) this._unsubscribeLive(); this._unsubscribeLive = null; },
+    stopLive() { this._visible = false; clearTimeout(this._timingTimer); if (this._unsubscribeLive) this._unsubscribeLive(); this._unsubscribeLive = null; },
     async refreshLive() {
       if (!this._livePending || this._initializing || this._liveLoading || this._detached || !this._unsubscribeLive || this.data.loading || this.data.busy || this._previewing || this._choosing || this._nativeFile || this._unsaved || this._formDirty || this._formPending || this._formSave || this.data.mode === 'form') return;
       this._livePending = false;
@@ -302,7 +322,7 @@ Component({
       if (channel && channel.on) channel.on(name, this._previewListener);
     },
     async previewSubmission() {
-      if (this.data.busy || this._navigating || this._detached || this.data.formUploading || this._previewing || !this.data.own || this.data.isLeader || !this.data.selected) return;
+      if (this.data.busy || this._navigating || this._detached || this.data.formUploading || this._previewing || !this.data.own || !this.data.selected || this.data.isLeader && !(this.data.selected.required && this.data.selected.missingAtMs)) return;
       this._previewing = true;
       this.update({ previewing: true });
       clearTimeout(this._draftTimer);
@@ -365,6 +385,18 @@ Component({
       channel.emit('weeklyTemplateSelected', e.detail);
       return this.closeTemplates();
     },
+    async exportWord(e) {
+      const version = this.data.versions.find(row => row.id === e.currentTarget.dataset.id);
+      if (!this.data.own || !version || this.data.busy) return;
+      this._nativeFile = true;
+      this.update({ busy: true, actionError: '' });
+      try {
+        const file = await weekly.exportWord(this.data.selected, this.data.ownerName, version);
+        if (!this._detached) await wx.openDocument({ filePath: file.filePath, fileType: file.ext, showMenu: true });
+      } catch (error) {
+        if (!/cancel/i.test(error.errMsg || '')) this.update({ actionError: error.message || '导出失败，请重新尝试。' });
+      } finally { this._nativeFile = false; this.update({ busy: false }); }
+    },
     async useFile(e) {
       if (this.data.busy) return;
       this._nativeFile = true;
@@ -393,8 +425,15 @@ Component({
       } catch (error) { if (epoch === this._epoch && (!quiet || ['MEMBERSHIP_REQUIRED', 'FORBIDDEN'].includes(error.code))) this.update({ error: error.message }); }
       finally { if (epoch === this._epoch) this.update({ loading: false }); }
     },
-    acceptTeam(result) { const previous = new Map(this.data.rows.map(r => [r.id, r])); const rows = result.rows.map(r => { const old = previous.get(r.id); return { ...r, ...(old && old.version === r.version && old.status === r.status ? { expanded: old.expanded || false, detail: old.detail || null } : {}), statusLabel: weekly.statusLabel(r.status), dateLabel: weekly.dateLabel(r.submittedMs) }; });
-      this.update({ selected: weekly.periodView(result.period), rows, total: result.total, submitted: result.submitted }); this.applyFilter(); },
+    acceptTeam(result) { const previous = new Map(this.data.rows.map(r => [r.id, r])); const rows = result.rows.map(r => { const old = previous.get(r.id); return { ...r, ...(old && old.version === r.version && old.status === r.status ? { expanded: old.expanded || false, detail: old.detail || null } : {}), statusLabel: r.timingLabel || weekly.statusLabel(r.status), dateLabel: weekly.dateLabel(r.submittedMs) }; });
+      this.update({ selected: weekly.periodView(result.period), rows, total: result.total, counts: result.counts || null, submitted: result.submitted }); this.applyFilter();
+      clearTimeout(this._timingTimer);
+      const now = Date.now();
+      const next = [result.period.deadlineMs, result.period.missingAtMs].find(ms => ms > now);
+      if (this._visible && result.period.missingAtMs && next) this._timingTimer = setTimeout(() => {
+        if (this._visible && this.data.mode === 'team') this.loadTeam(true, true);
+      }, Math.min(next - now + 100, 2147483647));
+    },
     async toggleTeamContent(e) {
       const row = this.data.rows.find(r => r.id === e.currentTarget.dataset.id);
       if (!row || row.status !== 'submitted' || this.data.busy) return;
@@ -407,7 +446,7 @@ Component({
       finally { this.update({ busy: false }); }
     },
     setFilter(e) { this.update({ filter: e.currentTarget.dataset.value }); this.applyFilter(); },
-    applyFilter() { this.update({ filteredRows: this.data.rows.filter(r => this.data.filter === 'all' || (this.data.filter === 'pending' ? ['draft', 'unsubmitted'].includes(r.status) : r.status === this.data.filter)) }); },
+    applyFilter() { this.update({ filteredRows: this.data.rows.filter(r => this.data.filter === 'all' || (this.data.filter === 'pending' ? ['draft', 'unsubmitted'].includes(r.status) : r.status === this.data.filter || r.timing === this.data.filter)) }); },
     openTeamReport(e) { const row = this.data.rows.find(r => r.id === e.currentTarget.dataset.id); if (row && row.status === 'submitted' && this.data.selected && this.data.canReadTeam) return this.navigateWeekly(this.data.selected.id, 'detail', row.id); },
     async remind() {
       if (this.data.busy || !this.data.canRemind) return;
@@ -466,7 +505,9 @@ Component({
           if (this._detached || epoch !== this._epoch) return;
           const p = result.period, deadline = weekly.dateLabel(p.deadlineMs);
           const publish = weekly.dateLabel(p.publishAtMs);
-          form = { ...p, scheduled: p.status === 'scheduled', canSchedule: ['scheduled', 'cancelled'].includes(p.status), publishDate: p.publishAtMs ? publish.slice(0, 10) : new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10), publishTime: p.publishAtMs ? publish.slice(11) : '18:00',
+          form = { ...p, title: weeklyTitle(p.startDate, p.title), scheduled: p.status === 'scheduled', canSchedule: ['scheduled', 'cancelled'].includes(p.status), publishDate: p.publishAtMs ? publish.slice(0, 10) : new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10), publishTime: p.publishAtMs ? publish.slice(11) : '18:00',
+            dual: !!p.missingAtMs, missingDate: weekly.dateLabel(p.missingAtMs || p.deadlineMs + 86400000).slice(0, 10),
+            missingTime: weekly.dateLabel(p.missingAtMs || p.deadlineMs + 86400000).slice(11),
             deadlineDate: deadline.slice(0, 10), deadlineTime: deadline.slice(11), statusIndex: Math.max(0, ['open', 'closed', 'archived'].indexOf(p.status)) };
           const known = new Set(roster.members.map(m => m.id));
           roster.members.push(...p.roster.filter(m => !known.has(m.id)));
@@ -474,9 +515,10 @@ Component({
           const today = new Date(Date.now() + 8 * 3600000);
           const monday = today.getTime() - ((today.getUTCDay() + 6) % 7) * 86400000;
           const date = new Date(monday).toISOString().slice(0, 10), end = new Date(monday + 6 * 86400000).toISOString().slice(0, 10);
-          form = { id: weekly.newId('wp'), revision: 0, title: date + ' 至 ' + end + ' 周报', startDate: date, endDate: end, deadlineDate: end,
+          form = { id: weekly.newId('wp'), revision: 0, title: weeklyTitle(date), startDate: date, endDate: end, deadlineDate: end,
+            dual: true, missingDate: new Date(monday + 7 * 86400000).toISOString().slice(0, 10), missingTime: '18:00',
             schema: formModel.defaults(), templateName: '默认表单',
-            deadlineTime: '18:00', status: 'open', statusIndex: 0, scheduled: false, canSchedule: true, publishDate: today.toISOString().slice(0, 10),
+            deadlineTime: '18:00', status: 'open', statusIndex: 0, scheduled: false, repeatWeekly: false, canSchedule: true, publishDate: new Date(today.getTime() + 10 * 60000).toISOString().slice(0, 10),
             publishTime: new Date(today.getTime() + 10 * 60000).toISOString().slice(11, 16), allowLateSubmit: true, allowLateEdit: false, roster: [] };
         }
         const members = roster.members.map(m => { const selected = form.roster.find(r => r.id === m.id); return { ...m, selected: existing ? !!selected : true, exempt: selected && selected.exempt || '' }; });
@@ -485,7 +527,12 @@ Component({
       } catch (error) { this.update({ loading: false, actionError: error.message, ...(!this._initialized ? { error: error.message } : {}) }); }
       finally { this.update({ busy: false }); }
     },
-    formInput(e) { const field = e.currentTarget.dataset.field; if (['title', 'startDate', 'endDate', 'deadlineDate', 'deadlineTime', 'publishDate', 'publishTime', 'allowLateSubmit', 'allowLateEdit'].includes(field)) this.update({ ['form.' + field]: e.detail.value }); },
+    formInput(e) {
+      const field = e.currentTarget.dataset.field, value = e.detail.value;
+      if (!['startDate', 'endDate', 'deadlineDate', 'deadlineTime', 'missingDate', 'missingTime', 'publishDate', 'publishTime', 'allowLateSubmit', 'allowLateEdit', 'dual', 'repeatWeekly'].includes(field)) return;
+      const shift = this.data.form.scheduled && ['publishDate', 'publishTime'].includes(field);
+      this.update({ ...(shift ? scheduledChange(this.data.form, field, value) : {}), ...(field === 'startDate' ? { 'form.title': weeklyTitle(value) } : {}), ['form.' + field]: value });
+    },
     scheduleInput(e) { this.update({ 'form.scheduled': e.detail.value, 'form.status': e.detail.value ? 'scheduled' : 'open' }); },
     statusInput(e) { const index = Number(e.detail.value); if (index >= 0 && index < 3) this.update({ 'form.statusIndex': index, 'form.status': ['open', 'closed', 'archived'][index] }); },
     searchMembers(e) { this.update({ memberQuery: e.detail.value }); this.filterMembers(); },
@@ -494,7 +541,7 @@ Component({
     exemptionInput(e) { const id = e.currentTarget.dataset.id; this.update({ members: this.data.members.map(m => m.id === id ? { ...m, exempt: e.detail.value } : m) }); this.filterMembers(); },
     async cancelScheduled() {
       if (this.data.busy || !this.data.form || this.data.form.status !== 'scheduled') return;
-      const result = await wx.showModal({ title: '取消定时发布', content: '确定取消这份周报的定时发布？', confirmText: '取消发布', confirmColor: '#ad4037' });
+      const result = await wx.showModal({ title: '取消定时发布', content: this.data.form.repeatWeekly ? '取消本期及后续每周发布？已发布的周报会保留。' : '确定取消这份周报的定时发布？', confirmText: '取消发布', confirmColor: '#ad4037' });
       if (result.confirm) return this.savePeriod('cancelled');
     },
     async savePeriod(override) {
@@ -502,9 +549,12 @@ Component({
       const f = this.data.form;
       this.update({ busy: true, actionError: '' });
       try {
+        if (f.dual && f.missingDate + 'T' + f.missingTime <= f.deadlineDate + 'T' + f.deadlineTime) throw new Error('缺交时间必须晚于晚交时间。');
         const payload = { id: f.id, revision: f.revision, title: f.title, startDate: f.startDate, endDate: f.endDate,
+          ...(f.dual ? { missingAt: f.missingDate + 'T' + f.missingTime } : {}),
           deadline: f.deadlineDate + 'T' + f.deadlineTime, status: override === 'cancelled' ? 'cancelled' : f.status, allowLateSubmit: f.allowLateSubmit, allowLateEdit: f.allowLateEdit,
           publishAt: f.scheduled ? f.publishDate + 'T' + f.publishTime : '',
+          repeatWeekly: f.scheduled && override !== 'cancelled' && !!f.repeatWeekly,
           schema: f.schema || null, templateName: f.templateName || '',
           roster: this.data.members.filter(m => m.selected).map(m => ({ id: m.id, exempt: m.exempt })) };
         let result;

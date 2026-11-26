@@ -47,7 +47,7 @@ test('备份导出后导入，校验密码、来源、权限，补回缺失附�
   assert.equal(objects.get('a.txt').toString(), '备份附件');
   assert.deepEqual(db.rows('records').map(row => row.title || row.date.getTime()), ['新值', 12345]);
 });
-test('超级管理员备份排除财务记录、发票、通知和其他私密业务数据', async () => {
+test('系统管理员备份排除财务记录、发票、通知和其他私密业务数据', async () => {
   const db = createDatabase({ teamMembers: { [ID]: { teamId: 'IMC', status: 'active', roles: ['super_admin'] } },
     publicData: { one: { title: '普通数据' } }, challengeFiles: { secret: { name: '私密作品' } }, sharingTasks: { hidden: { title: '未审批分享' } },
     leaveRequests: { hidden: { reason: '私密事由' } }, leaveAudit: { hidden: { note: '私密审批意见' } }, leaveLocks: { hidden: { version: 'lock' } },

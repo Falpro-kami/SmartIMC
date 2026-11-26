@@ -11,7 +11,7 @@ Page(require('../../utils/member-page')({
     this.setData({ loading: !cached && !this.data.members.length, error: '', editor: null });
     try {
       const current = await access.get();
-      if (!access.can(current.member, 'members.manage')) throw new Error('仅超级管理员可以访问成员与权限。');
+      if (!access.can(current.member, 'members.manage')) throw new Error('仅系统管理员可以访问成员与权限。');
       const result = await access.list(0);
       if (this._unloaded) return;
       this._offset = result.nextOffset;

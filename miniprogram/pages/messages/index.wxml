@@ -1,17 +1,26 @@
 <block wx:if="{{membershipAllowed}}">
   <view class="messages-page imc-theme">
     <view class="messages-toolbar">
-      <view class="message-filters">
+      <view wx:if="{{selecting}}" class="selection-tools">
+        <button class="mark-read" bindtap="toggleAllVisible" disabled="{{deleting || !visibleMessages.length}}">{{allSelected ? '取消全选' : hasMore ? '全选已加载' : '全选'}}</button>
+        <text class="selection-count">已选 {{selectedCount}} 条</text>
+      </view>
+      <view wx:else class="message-filters">
         <button class="filter-button {{filter === 'all' ? 'filter-active' : ''}}" data-filter="all" bindtap="changeFilter" aria-label="{{filter === 'all' ? '全部消息，已选中' : '全部消息'}}">全部<text wx:if="{{allCountLabel}}" class="filter-count">{{allCountLabel}}</text></button>
         <button class="filter-button {{filter === 'unread' ? 'filter-active' : ''}}" data-filter="unread" bindtap="changeFilter" aria-label="{{filter === 'unread' ? '未读消息，已选中' : '未读消息'}}">未读<text wx:if="{{unreadLabel}}" class="filter-count">{{unreadLabel}}</text></button>
       </view>
-      <button class="mark-read mark-all" bindtap="markAllRead" loading="{{readingAll}}" disabled="{{!hasUnread || readingAll || readingId}}">全部已读</button>
+      <view class="selection-tools">
+        <button wx:if="{{selecting}}" class="mark-read delete-action" bindtap="deleteSelected" loading="{{deleting}}" disabled="{{!selectedCount || deleting}}">删除</button>
+        <button wx:else class="mark-read mark-all" bindtap="markAllRead" loading="{{readingAll}}" disabled="{{!hasUnread || readingAll || readingId}}">全部已读</button>
+        <button wx:if="{{selecting || visibleMessages.length}}" class="mark-read" bindtap="toggleSelection" disabled="{{deleting || readingAll || readingId}}">{{selecting ? '取消' : '选择'}}</button>
+      </view>
     </view>
     <content-skeleton id="inbox-placeholder" wx:if="{{loading}}" label="正在读取消息" />
     <view wx:if="{{error}}" class="error"><text>{{error}}</text><button bindtap="retryMessages">重试</button></view>
     <view wx:if="{{!loading && !error && !visibleMessages.length && (!hasMore || (filter === 'unread' && !hasUnread))}}" class="state">{{filter === 'unread' ? '暂无未读消息' : '暂无消息'}}</view>
     <view wx:for="{{visibleMessages}}" wx:key="id" class="message-row {{index < 6 ? 'motion-enter' : ''}} {{item.read ? 'message-read' : ''}}">
-      <button class="message-summary" data-id="{{item.id}}" bindtap="toggleMessage" aria-expanded="{{item.expanded}}" aria-label="{{(item.expanded ? '收起' : '展开') + item.title + (item.read ? '，已读' : '，未读')}}">
+      <button class="message-summary {{selecting ? 'selectable-summary' : ''}}" data-id="{{item.id}}" bindtap="toggleMessage" aria-expanded="{{item.expanded}}" aria-label="{{(selecting ? (item.selected ? '已选择，' : '未选择，') : item.expanded ? '收起' : '展开') + item.title + (item.read ? '，已读' : '，未读')}}">
+        <view wx:if="{{selecting}}" aria-hidden="true" class="selection-box {{item.selected ? 'checked' : ''}}">{{item.selected ? '✓' : ''}}</view>
         <view class="message-summary-main">
           <view class="message-heading">
             <view class="message-title-group"><text class="message-title">{{item.title}}</text><view wx:if="{{!item.read}}" class="unread-dot" /></view>

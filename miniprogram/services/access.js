@@ -31,8 +31,9 @@ function get(force = false) {
       const nextScope = JSON.stringify([result.accountCode, result.member && result.member.status, result.member && result.member.revision, result.member && result.member.roles]);
       const changed = scope && scope !== nextScope;
       if (changed) cache.clear();
-      scope = nextScope; identity = { ...result, hasUnread: version !== unreadVersion && unread !== null ? unread : result.hasUnread, unreadCount: version !== unreadVersion && unreadCount !== null ? unreadCount : result.unreadCount };
-      if (version === unreadVersion) publishUnread(result.hasUnread === true, result.unreadCount);
+      const keepUnread = !changed && (version !== unreadVersion || typeof result.hasUnread !== 'boolean');
+      scope = nextScope; identity = { ...result, hasUnread: keepUnread && unread !== null ? unread : result.hasUnread, unreadCount: keepUnread && unreadCount !== null ? unreadCount : result.unreadCount };
+      if (version === unreadVersion && typeof result.hasUnread === 'boolean') publishUnread(result.hasUnread, result.unreadCount);
       if (changed && cache.publish) cache.publish(['members']);
     }
     return result;
@@ -44,9 +45,12 @@ async function mutate(data) {
   const result = await call(data);
   identityEpoch++;
   unreadVersion++;
-  identity = data.action === 'apply' ? result : null;
-  const reading = ['readMessage', 'readAllMessages'].includes(data.action);
-  if (reading) cache.invalidate('access:messages'); else cache.clear();
+  const reading = ['readMessage', 'readAllMessages', 'deleteMessages'].includes(data.action);
+  if (reading) cache.invalidate('access:messages');
+  else {
+    identity = data.action === 'apply' ? result : null;
+    cache.clear();
+  }
   if (typeof result.hasUnread === 'boolean') publishUnread(result.hasUnread, result.unreadCount);
   else unreadAt = 0;
   if (cache.publish) cache.publish(reading ? ['messages'] : ['home', 'messages', 'approvals', 'members', 'weekly']);
@@ -99,6 +103,7 @@ module.exports = { get, refreshIdentity, identityScope: () => scope, apply: () =
     if (epoch === identityEpoch && version === unreadVersion && typeof result.hasUnread === 'boolean') publishUnread(result.hasUnread, result.unreadCount);
     return result; },
   readMessage: id => mutate({ action: 'readMessage', id }),
+  deleteMessages: ids => mutate({ action: 'deleteMessages', ids }),
   readAllMessages: readBeforeMs => mutate({ action: 'readAllMessages', ...(readBeforeMs === undefined ? {} : { readBeforeMs }) }),
   openMessage: id => call({ action: 'openMessage', id }),
   list: (offset, force) => read('list', { offset }, force),

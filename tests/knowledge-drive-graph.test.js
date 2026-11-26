@@ -7,6 +7,37 @@ const createVisualIndex = require('../cloudfunctions/imcAssistant/knowledge-visu
 const fileId = n => 'kf_' + String(n).padStart(32, '0');
 const entryId = n => 'kb_' + String(n).padStart(32, '0');
 const member = { teamId: 'IMC', status: 'active', roles: [] };
+
+test('团队云盘只返回本空间发布的文件，普通条目和附件不会混入', async () => {
+  const name = '财务报销流程.pdf';
+  const regular = { id: fileId(1), name, size: 42, ext: 'pdf', drive: true };
+  const uploaded = { ...regular, id: fileId(2), name: '经费表.xlsx', ext: 'xlsx' };
+  const entry = { ...row('财务报销流程', [regular]), category: '制度与流程' };
+  const db = database({ teamMembers: { me: member }, knowledgeEntries: { [entryId(1)]: entry },
+    knowledgeFiles: { [uploaded.id]: { ...uploaded, status: 'ready', sha256: 'example', ownerId: 'me' } } });
+  const service = knowledge(db, {});
+  const call = (action, event = {}) => service.dispatch('me', action, event);
+  assert.deepEqual((await call('driveList')).files, []);
+  await call('publishDriveFile', { fileId: uploaded.id });
+  assert.deepEqual((await call('driveList')).files.map(file => file.name), [uploaded.name]);
+  assert.deepEqual((await call('driveList', { query: '报销' })).files, []);
+  assert.deepEqual((await call('list')).entries.map(item => item.title), [entry.title]);
+  await assert.rejects(call('list', { category: '未知分区' }), { businessCode: 'INVALID_CATEGORY' });
+});
+
+test('知识库选择微信聊天来源后，文档和图片可一起选', async t => {
+  const calls = [];
+  const previous = global.wx;
+  t.after(() => { if (previous === undefined) delete global.wx; else global.wx = previous; });
+  global.wx = { showActionSheet(options) { assert.ok(options.itemList.includes('手机相册')); options.success({ tapIndex: 0 }); },
+    chooseMessageFile(options) {
+      calls.push(options.type);
+      options.success({ tempFiles: ['a.pdf', 'b.png'].map(name => ({ path: '/' + name, size: 128, name })) });
+    } };
+  const { selectFiles } = require('../miniprogram/services/knowledge');
+  for (const drive of [true, false]) assert.deepEqual((await selectFiles(4, drive)).map(file => file.name), ['a.pdf', 'b.png']);
+  assert.deepEqual(calls, ['all', 'all']);
+});
 const row = (title, files = []) => ({ teamId: 'IMC', status: 'published', ownerId: 'me', category: '工具与代码', updatedMs: 1,
   revision: 1, summary: title, title, plain: '', files, tags: [], tokens: [], indexStatus: 'indexed', indexAttempts: 0 });
 

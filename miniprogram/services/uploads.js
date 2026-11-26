@@ -2,17 +2,32 @@ const invoke = (name, options) => new Promise((resolve, reject) => {
   wx[name]({ ...options, success: resolve, fail: reject });
 });
 
-async function chooseDocuments({ count = 1, extensions }) {
-  let method = 'chooseMessageFile';
-  if (typeof wx.chooseExternalFile === 'function') {
-    const { tapIndex } = await invoke('showActionSheet', { itemList: ['从本机文件选择', '从微信聊天选择'] });
-    if (tapIndex === 0) method = 'chooseExternalFile';
+const imageExtensions = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'heic'];
+function desktop() {
+  const platform = wx.getDeviceInfo?.().platform || wx.getSystemInfoSync?.().platform || '';
+  return ['windows', 'mac', 'linux', 'devtools'].includes(platform.toLowerCase());
+}
+async function chooseDocuments({ count = 1, extensions } = {}) {
+  const external = typeof wx.chooseExternalFile === 'function' && (!wx.canIUse || wx.canIUse('chooseExternalFile'));
+  const images = !extensions || extensions.some(ext => imageExtensions.includes(ext));
+  let source = external ? 'disk' : 'chat';
+  if (!desktop()) {
+    const sources = [['chat', '微信聊天'], ...(images ? [['album', '手机相册']] : []), ...(external ? [['disk', '手机文件']] : [])];
+    source = sources.length === 1 ? sources[0][0] : sources[(await invoke('showActionSheet', { itemList: sources.map(item => item[1]) })).tapIndex][0];
   }
-  const options = { count, type: !extensions && method === 'chooseMessageFile' ? 'all' : 'file', ...(extensions ? { extension: extensions } : {}) };
-  const { tempFiles = [] } = await invoke(method, options).catch(error => {
-    if (method !== 'chooseExternalFile' || !/not supported|not implemented|function not exist|api not found/i.test(error?.errMsg || '')) throw error;
-    return invoke('chooseMessageFile', { ...options, type: extensions ? 'file' : 'all' });
-  });
+  let tempFiles;
+  if (source === 'album') {
+    const picked = await chooseImages({ count: Math.min(count, 9), sourceType: ['album'], sizeType: ['original'] });
+    tempFiles = await Promise.all(picked.map(async (file, index) => {
+      const info = await invoke('getImageInfo', { src: file.path });
+      const ext = info.type === 'jpeg' ? 'jpg' : info.type;
+      return { ...file, name: '图片-' + Date.now() + '-' + (index + 1) + '.' + ext };
+    }));
+  } else {
+    const options = { count, type: images ? 'all' : 'file', ...(!images && extensions ? { extension: extensions } : {}) };
+    const method = source === 'disk' ? 'chooseExternalFile' : 'chooseMessageFile';
+    ({ tempFiles = [] } = await invoke(method, options));
+  }
   return tempFiles.slice(0, count).map(file => {
     const path = file.path || file.tempFilePath;
     const name = file.name;

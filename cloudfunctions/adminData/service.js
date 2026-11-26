@@ -14,7 +14,7 @@ function document(result) { return Array.isArray(result.data) ? result.data[0] :
 function createService({ db, cloud, access, resources, envId, now = Date.now }) {
   async function authorize(id, database = db) {
     const member = await access.readMember(database, id);
-    if (!member || member.teamId !== access.TEAM_ID || member.status !== 'active' || !member.roles.includes('super_admin')) reject('FORBIDDEN', '仅超级管理员可以管理备份和到期提醒。');
+    if (!member || member.teamId !== access.TEAM_ID || member.status !== 'active' || !member.roles.includes('super_admin')) reject('FORBIDDEN', '仅系统管理员可以管理备份和到期提醒。');
     return member;
   }
   async function all(name) {

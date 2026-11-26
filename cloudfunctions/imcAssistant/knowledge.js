@@ -213,17 +213,47 @@ module.exports = function knowledge(db, cloud, makeEmbedding) {
 
   async function list(actor, event) {
     const offset = offsetOf(event.offset), query = k.clean(event.query, 160);
-    const category = k.CATEGORIES.includes(event.category) ? event.category : '';
+    const category = event.category || '';
+    if (category && !k.CATEGORIES.includes(category)) k.reject('INVALID_CATEGORY', '资料分类不存在。');
+    const ordinary = category || db.command.neq('团队云盘');
     if (query && event.view !== 'trash') {
-      const hits = await ranked(query, category, 120);
+      const hits = await ranked(query, ordinary, 120);
       const results = [...new Map(hits.map(hit => [hit.row._id, hit.row])).values()]
-        .filter(row => event.view !== 'mine' || row.ownerId === actor._id);
+        .filter(row => (category ? row.category === category : row.category !== '团队云盘') &&
+          (event.view !== 'mine' || row.ownerId === actor._id));
       return { entries: await listEntries(results.slice(offset, offset + PAGE), actor), nextOffset: offset + PAGE, more: results.length > offset + PAGE };
     }
-    const filter = { teamId: k.TEAM, status: event.view === 'trash' ? 'trashed' : 'published', ...(category ? { category } : {}),
+    const filter = { teamId: k.TEAM, status: event.view === 'trash' ? 'trashed' : 'published', ...(event.view === 'trash' ? {} : { category: ordinary }),
       ...(event.view === 'mine' || event.view === 'trash' && !k.maintain(actor) ? { ownerId: actor._id } : {}) };
     const { data } = await db.collection(store.entries).where(filter).orderBy('updatedMs', 'desc').orderBy('_id', 'desc').skip(offset).limit(PAGE + 1).get();
     return { entries: await listEntries(data.slice(0, PAGE), actor), nextOffset: offset + PAGE, more: data.length > PAGE };
+  }
+
+  async function driveList(_actor, event) {
+    const query = k.clean(event.query, 160).toLowerCase();
+    const files = [];
+    let offset = offsetOf(event.offset);
+    let more;
+    do {
+      const { data } = await db.collection(store.entries).where({ teamId: k.TEAM, status: 'published', category: '团队云盘' })
+        .orderBy('updatedMs', 'desc').orderBy('_id', 'desc').skip(offset).limit(PAGE + 1)
+        .field({ _id: true, files: true, updatedMs: true }).get();
+      const batch = data.slice(0, PAGE);
+      for (const row of batch) for (const file of row.files || []) {
+        if (!query || k.clean(file.name, 160).toLowerCase().includes(query)) {
+          files.push({ ...file, entryId: row._id, key: row._id + '/' + file.id, updatedMs: row.updatedMs });
+        }
+      }
+      offset += batch.length;
+      more = data.length > PAGE;
+    } while (more && !files.length);
+    return { files, nextOffset: offset, more };
+  }
+
+  async function publishDriveFile(actor, event) {
+    const file = k.fileId(event.fileId) && await k.read(db, store.files, event.fileId);
+    if (!file?.drive || file.ownerId !== actor._id || file.status !== 'ready') noEdit();
+    return save(actor, { title: file.name, summary: file.name, category: '团队云盘', fileIds: [file._id], collaborative: true }, true);
   }
 
   async function detail(actor, event) {
@@ -255,7 +285,7 @@ module.exports = function knowledge(db, cloud, makeEmbedding) {
       points, kind, month: k.beijing(row.updatedMs).slice(0, 7), createdMs: row.updatedMs } });
   }
 
-  async function save(actor, event) {
+  async function save(actor, event, driveUpload = false) {
     const values = input(event);
     const id = event.id || 'kb_' + k.hash(randomUUID());
     if (!k.entryId(id)) missing();
@@ -270,6 +300,9 @@ module.exports = function knowledge(db, cloud, makeEmbedding) {
       }
       if (!k.CATEGORIES.includes(values.category) && (!previous || previous.category !== values.category)) {
         k.reject('INVALID_ENTRY', '请选择资料分类。');
+      }
+      if (!driveUpload && (previous?.category === '团队云盘') !== (values.category === '团队云盘')) {
+        k.reject('INVALID_ENTRY', '请在团队云盘中上传文件。');
       }
       const selected = [];
       const fingerprints = [];
@@ -472,7 +505,7 @@ module.exports = function knowledge(db, cloud, makeEmbedding) {
     return { ok: true, processed: data.length };
   }
 
-  const actions = { list, detail, processingStatus, save, versions, suggest, suggestions, decide, leaderboard, graph: graph.list, graphDetails: graph.details,
+  const actions = { list, driveList, publishDriveFile, detail, processingStatus, save, versions, suggest, suggestions, decide, leaderboard, graph: graph.list, graphDetails: graph.details,
     trash: (actor, event) => change(actor, event, 'trash'), restore: (actor, event) => change(actor, event, 'restore'),
     rollback: (actor, event) => change(actor, event, 'rollback'), prepare: files.prepare, finish: files.finish, download: files.download };
   async function dispatch(id, action, event) {

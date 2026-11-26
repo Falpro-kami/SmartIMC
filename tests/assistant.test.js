@@ -237,6 +237,12 @@ test('模型暂时繁忙时在本轮内重试，已输出的回复出现故障�
   await assert.rejects(module.exports.reply('test', messages, chunk => partial.push(chunk)), { businessCode: 'ASSISTANT_BUSY' });
   assert.deepEqual(partial, ['已输出']);
   assert.equal(streams, 2);
+  for (const [status, code] of [[401, 'AUTH'], [402, 'BALANCE'], [403, 'FORBIDDEN']]) {
+    let calls = 0;
+    agent.stream = async function* () { calls++; throw Object.assign(new Error('Provider rejected request'), { status }); };
+    await assert.rejects(module.exports.reply('test', messages, () => {}), { businessCode: 'ASSISTANT_PROVIDER_' + code, providerStatus: status });
+    assert.equal(calls, 1);
+  }
 });
 
 test('删除清理整条历史，不影响其他对话，迟到的回复和重试无法恢复已删除对话', async () => {

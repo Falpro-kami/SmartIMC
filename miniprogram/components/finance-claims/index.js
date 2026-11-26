@@ -296,21 +296,13 @@ Component({
     inputReason(event) { this.setData({ reason: event.detail.value }); },
     toggleReturn() { this.setData({ returning: !this.data.returning, error: '' }); },
     async addFile(event) {
-      const { source, kind: studentKind } = event.currentTarget.dataset;
+      const { kind: studentKind } = event.currentTarget.dataset;
       const kind = this.data.studentOnly ? studentKind : this.data.fileKinds[this.data.form.kindIndex].id;
       const claimId = this.data.formKind === 'supplement' ? this.data.detail.id : '';
       await this.perform(async active => {
-        let file;
-        if (source === 'image') {
-          const [item] = await uploads.chooseImages({ sourceType: ['album'], sizeType: ['original'] });
-          if (!item) return;
-          const info = await wx.getImageInfo({ src: item.path });
-          const ext = info.type === 'jpeg' ? 'jpg' : info.type;
-          file = { ...item, name: finance.fileLabel(kind) + '.' + ext };
-        } else {
-          const extensions = this.data.studentOnly && kind === 'invoice' ? ['pdf'] : ['pdf', 'jpg', 'jpeg', 'png'];
-          [file] = await uploads.chooseDocuments({ extensions });
-        }
+        const extensions = this.data.studentOnly && kind === 'invoice' ? ['pdf'] :
+          kind === 'photo' ? ['jpg', 'jpeg', 'png'] : ['pdf', 'jpg', 'jpeg', 'png'];
+        const [file] = await uploads.chooseDocuments({ extensions });
         if (!file) return;
         if (!active()) return;
         if (this.data.studentOnly) {

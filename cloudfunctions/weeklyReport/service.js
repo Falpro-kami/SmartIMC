@@ -1,6 +1,8 @@
+const weeklyTitle = require('./weekly-title');
 const { createHash, randomUUID } = require('node:crypto');
 const sync = require('./sync');
 const form = require('./form');
+const { timing, timingLabel } = require('./weekly-timing');
 const TEAM = 'IMC';
 const PREFIX = 'cloud://well-leopon-d5glrufc6e4fd4413.7765-well-leopon-d5glrufc6e4fd4413-1516940081/';
 const FILE_LIMIT = 5 * 1024 * 1024, TOTAL_LIMIT = 10 * 1024 * 1024, COUNT_LIMIT = 5;
@@ -14,6 +16,11 @@ function dateMs(date) {
   if (typeof date !== 'string' || !/^20\d{2}-\d{2}-\d{2}$/.test(date)) return NaN;
   const value = Date.parse(date + 'T00:00:00+08:00');
   return Number.isFinite(value) && new Date(value + 8 * 3600000).toISOString().slice(0, 10) === date ? value : NaN;
+}
+function localTime(value) {
+  if (typeof value !== 'string' || !/^20\d{2}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) ||
+      !Number.isFinite(dateMs(value.slice(0, 10)))) return NaN;
+  return Date.parse(value + ':00+08:00');
 }
 function signature(bytes, ext) {
   if (ext === 'pdf') return bytes.subarray(0, 5).toString() === '%PDF-';
@@ -48,7 +55,7 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
     if (!validId(id, 'wp')) reject('INVALID_INPUT', '周报周期参数不正确。');
     const row = await read(store, 'weeklyPeriods', id);
     if (!row || row.teamId !== TEAM) reject('NOT_FOUND', '周报周期不存在。');
-    return row;
+    return { ...row, title: weeklyTitle(row.startDate, row.title) };
   }
   const target = (p, id) => p.roster.find(row => row.id === id);
   const unpublished = p => ['scheduled', 'cancelled'].includes(p.status) || p.status === 'deleted' && ['scheduled', 'cancelled'].includes(p.deletedFromStatus);
@@ -64,9 +71,11 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
     if (!person || person.exempt) reject('NOT_REQUIRED', '本周期无需你提交周报。');
     if (p.status === 'deleted') reject('CLOSED', '该周报已删除，原内容已保留。');
     if (p.supersededBy) reject('CLOSED', '这版周报已被修订，原内容已保留，请打开新版填写。');
-    if (p.status !== 'open') reject('CLOSED', p.status === 'archived' ? '该周期已归档。' : '该周期已关闭。');
+    const makeup = report?.status !== 'submitted' && timing(p, person, report, clock()) === 'missing';
+    if (p.status !== 'open' && !makeup) reject('CLOSED', p.status === 'archived' ? '该周期已归档。' : '该周期已关闭。');
     if (clock() < dateMs(p.startDate)) reject('NOT_STARTED', '本周期尚未开始。');
-    if (clock() > p.deadlineMs && !(report && report.status === 'submitted' ? p.allowLateEdit : p.allowLateSubmit)) reject('DEADLINE', '已超过提交截止时间。');
+    const pastDeadline = p.missingAtMs ? clock() >= p.deadlineMs : clock() > p.deadlineMs;
+    if (pastDeadline && !(report?.status === 'submitted' ? p.allowLateEdit : p.missingAtMs || p.allowLateSubmit)) reject('DEADLINE', '已超过提交截止时间。');
   }
   const fileView = f => ({ id: f.id || f._id, name: f.name, size: f.size, ext: f.ext });
   const reportView = r => r ? { id: r._id, status: r.status, revision: r.revision, files: (r.draftFiles || r.files || []).map(fileView),
@@ -75,11 +84,14 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
     submittedMs: r.submittedMs || 0, firstSubmittedMs: r.firstSubmittedMs || 0, updatedMs: r.updatedMs, late: r.late === true } : null;
   function periodView(p, id, report) {
     const person = target(p, id);
+    const bucket = timing(p, person, report, clock());
     let canEdit = true;
     try { editable(p, id, report); } catch (_) { canEdit = false; }
-    return { id: p._id, title: p.title, startDate: p.startDate, endDate: p.endDate, deadlineMs: p.deadlineMs,
+    return { id: p._id, title: weeklyTitle(p.startDate, p.title), startDate: p.startDate, endDate: p.endDate, deadlineMs: p.deadlineMs,
       status: p.status, revision: p.revision, allowLateSubmit: p.allowLateSubmit, allowLateEdit: p.allowLateEdit,
-      publishAtMs: p.publishAtMs || 0, publishError: p.publishError || '',
+      missingAtMs: p.missingAtMs || 0, timing: bucket,
+      timingLabel: p.missingAtMs ? timingLabel(bucket, report?.status === 'submitted') : '',
+      publishAtMs: p.publishAtMs || 0, publishError: p.publishError || '', repeatWeekly: p.status === 'scheduled' && p.repeatWeekly === true,
       schema: p.schema || null, templateName: p.templateName || '', formKey: formKey(p),
       edition: p.edition || 1, previousPeriodId: p.previousPeriodId || '', supersededBy: p.supersededBy || '',
       required: !!person && !person.exempt, exemption: person && person.exempt || '', canEdit,
@@ -111,7 +123,7 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
     const visible = r && ownerId !== id ? { ...r, draftFiles: r.files, draftAnswers: r.answers || {}, draftSelectedFields: r.selectedFields || null, hasChanges: false } : r;
     const imageURLs = await imageLinks(visible && (visible.draftFiles || visible.files) || []);
     const actor = await authorize(id, ownerId === id ? 'weekly.read.own' : 'weekly.read.team');
-    return { ok: true, period: periodView(p, id, r), report: reportView(visible), own: ownerId === id, ...rights(actor),
+    return { ok: true, period: periodView(p, ownerId, r), report: reportView(visible), own: ownerId === id, ...rights(actor),
       imageURLs, ownerName: (target(p, ownerId) || {}).name || '-', versions: versions.map(v => ({ id: v._id, version: v.version, submittedMs: v.submittedMs, late: v.late, files: p.schema ? [] : v.files.map(fileView) })) };
   }
   async function imageLinks(files) {
@@ -187,12 +199,13 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
   }
   async function savePeriod(id, e) {
     await authorize(id, 'weekly.manage');
-    const title = typeof e.title === 'string' ? e.title.trim() : '';
-    const deadlineMs = typeof e.deadline === 'string' && /^20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(e.deadline) ? Date.parse(e.deadline + ':00+08:00') : NaN;
-    const publishAtMs = e.status === 'scheduled' && typeof e.publishAt === 'string' && /^20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(e.publishAt) ? Date.parse(e.publishAt + ':00+08:00') : 0;
-    if (!validId(e.id, 'wp') || !Number.isSafeInteger(e.revision) || e.revision < 0 || !title || title.length > 60 || /[\r\n\u0000-\u001f]/.test(title) ||
+    const title = weeklyTitle(e.startDate);
+    const deadlineMs = localTime(e.deadline);
+    const publishAtMs = e.status === 'scheduled' ? localTime(e.publishAt) : 0;
+    if (!validId(e.id, 'wp') || !Number.isSafeInteger(e.revision) || e.revision < 0 ||
       !Number.isFinite(dateMs(e.startDate)) || !Number.isFinite(dateMs(e.endDate)) || e.endDate < e.startDate || !Number.isFinite(deadlineMs) || !Number.isFinite(dateMs((e.deadline || '').slice(0, 10))) || deadlineMs < dateMs(e.startDate) ||
       !['scheduled', 'cancelled', 'open', 'closed', 'archived'].includes(e.status) || (e.status === 'scheduled' && (!publishAtMs || !Number.isFinite(dateMs(e.publishAt.slice(0, 10))) || publishAtMs <= clock() || publishAtMs >= deadlineMs)) || typeof e.allowLateSubmit !== 'boolean' || typeof e.allowLateEdit !== 'boolean' ||
+      (e.repeatWeekly !== undefined && typeof e.repeatWeekly !== 'boolean') ||
       !Array.isArray(e.roster) || !e.roster.length || e.roster.length > 300 || new Set(e.roster.map(r => r.id)).size !== e.roster.length ||
       e.roster.some(r => !validId(r.id, 'user') || typeof r.exempt !== 'string' || r.exempt.length > 80)) reject('INVALID_INPUT', '请检查周期名称、日期、截止时间和应交成员。');
     const active = await roster(id), names = new Map(active.members.map(m => [m.id, m.name]));
@@ -205,6 +218,8 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
       if (previous && previous.status === 'deleted') reject('DELETED', '该周报已删除，无法继续修改。');
       if (previous && previous.supersededBy) reject('SUPERSEDED', '这版周报已被修订，请打开新版设置。');
       if ((previous ? previous.revision : 0) !== e.revision) reject('CONFLICT', '周期已更新，请重新打开后编辑。');
+      const missingMs = e.missingAt === undefined ? previous?.missingAtMs || 0 : localTime(e.missingAt);
+      if (!Number.isFinite(missingMs) || missingMs && missingMs <= deadlineMs) reject('INVALID_INPUT', '缺交时间必须晚于晚交时间。');
       if (!previous && !['open', 'scheduled'].includes(e.status)) reject('INVALID_INPUT', '请选择立即发布或定时发布。');
       if (previous && !['scheduled', 'cancelled'].includes(previous.status) && ['scheduled', 'cancelled'].includes(e.status)) reject('INVALID_INPUT', '已发布的周期不能改回定时发布。');
       const oldNames = new Map((previous ? previous.roster : []).map(r => [r.id, r.name]));
@@ -221,7 +236,8 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
       if (revise && (previous.edition || 1) >= 100) reject('VERSION_LIMIT', '本期修订已达100版。');
       const changes = [];
       if (previous) {
-        for (const [key, label] of [['title', '周报名称'], ['startDate', '开始日期'], ['endDate', '结束日期'], ['deadlineMs', '截止时间'], ['allowLateSubmit', '逾期补交规则'], ['allowLateEdit', '逾期修改规则'], ['status', '周期状态']]) {
+        if ((previous.missingAtMs || 0) !== missingMs) changes.push('缺交时间');
+        for (const [key, label] of [['startDate', '开始日期'], ['endDate', '结束日期'], ['deadlineMs', '截止时间'], ['allowLateSubmit', '逾期补交规则'], ['allowLateEdit', '逾期修改规则'], ['status', '周期状态']]) {
           const value = key === 'deadlineMs' ? deadlineMs : e[key]; if (previous[key] !== value) changes.push(label);
         }
         const rosterValue = rows => rows.map(r => [r.id, r.exempt]).sort((a, b) => a[0].localeCompare(b[0]));
@@ -230,8 +246,9 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
       }
       const p = { _id: e.id, teamId: TEAM, title, startDate: e.startDate, endDate: e.endDate, deadlineMs, status: e.status,
         schema, templateName: typeof e.templateName === 'string' ? e.templateName.slice(0, 60) : previous && previous.templateName || '',
-        allowLateSubmit: e.allowLateSubmit, allowLateEdit: e.allowLateEdit, roster: selected,
-        publishAtMs, publishError: '', publishedMs: ['scheduled', 'cancelled'].includes(e.status) ? 0 : previous && previous.publishedMs || clock(),
+        missingAtMs: missingMs, allowLateSubmit: missingMs ? true : e.allowLateSubmit, allowLateEdit: e.allowLateEdit, roster: selected,
+        publishAtMs, repeatWeekly: e.status === 'scheduled' && (e.repeatWeekly ?? (previous?.repeatWeekly === true)),
+        publishError: '', publishedMs: ['scheduled', 'cancelled'].includes(e.status) ? 0 : previous && previous.publishedMs || clock(),
         edition: previous && previous.edition || 1, rootPeriodId: previous && previous.rootPeriodId || e.id, previousPeriodId: previous && previous.previousPeriodId || '',
         hasActivity: !!(activity || previous && previous.hasActivity), schemaRevision: (previous && previous.schemaRevision || 1) + (schemaChanged ? 1 : 0),
         revision: e.revision + 1, createdMs: previous ? previous.createdMs : clock(), updatedMs: clock(), updatedBy: id };
@@ -355,8 +372,8 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
         draftAnswers: content ? content.values : {}, answers: submit && content ? content.values : r && r.answers || {},
         draftSelectedFields: content ? content.selectedFields : [], selectedFields: submit && content ? content.selectedFields : r && r.selectedFields || null,
         hasChanges: !submit && !!(r && r.status === 'submitted') && changed,
-        submittedMs: submit ? now : r && r.submittedMs || 0, firstSubmittedMs: r && r.firstSubmittedMs || (submit ? now : 0),
-        late: submit ? now > p.deadlineMs : r && r.late || false, createdMs: r ? r.createdMs : now, updatedMs: now,
+        submittedMs: submit ? now : r && r.submittedMs || 0, firstSubmittedMs: r?.firstSubmittedMs || r?.submittedMs || (submit ? now : 0),
+        late: submit ? (p.missingAtMs ? (r?.firstSubmittedMs || r?.submittedMs || now) >= p.deadlineMs : now > p.deadlineMs) : r?.late || false, createdMs: r ? r.createdMs : now, updatedMs: now,
         lastSubmitRequest: submit ? e.requestId : r && r.lastSubmitRequest || '', lastDraftRequest: submit ? r && r.lastDraftRequest || '' : e.requestId };
       if (submit) {
         await tx.collection('weeklyVersions').doc(hash('wv_', rid + ':' + version)).set({ data: { teamId: TEAM, reportId: rid, periodId: p._id,
@@ -374,14 +391,18 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
     const p = await period(db, e.periodId), reports = await all('weeklyReports', { teamId: TEAM, periodId: p._id });
     if (unpublished(p) && !access.allowed(actor, 'weekly.manage')) reject('NOT_FOUND', '周报周期尚未发布。');
     const map = new Map(reports.map(r => [r.ownerId, r]));
+    const now = clock();
     const rows = p.roster.map(person => {
       const r = map.get(person.id);
+      const bucket = timing(p, person, r, now);
       return { id: person.id, name: person.name, exemption: person.exempt, status: person.exempt ? 'exempt' : r ? r.status : 'unsubmitted',
+        timing: bucket, timingLabel: p.missingAtMs ? timingLabel(bucket, r?.status === 'submitted') : '',
         submittedMs: r && r.submittedMs || 0, firstSubmittedMs: r && r.firstSubmittedMs || 0, late: r && r.late === true, version: r && r.version || 0,
         files: r && r.status === 'submitted' ? r.files.map(fileView) : [] };
     });
     await authorize(id, permission);
     return { ok: true, period: periodView(p, id), rows, total: rows.filter(r => r.status !== 'exempt').length,
+      counts: Object.fromEntries(['onTime', 'late', 'missing'].map(key => [key, rows.filter(r => r.timing === key).length])),
       submitted: rows.filter(r => r.status === 'submitted').length };
   }
   async function remind(id, e) {
@@ -446,9 +467,10 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
   async function exportStats(id, e) {
     const result = await team(id, e, 'weekly.export');
     const labels = { submitted: '已提交', draft: '草稿', unsubmitted: '未提交', exempt: '免交' };
-    const lines = [['姓名', '状态', '最后提交时间（北京时间）', '提交版本', '逾期', '免交原因', '已提交文件']];
-    for (const r of result.rows) lines.push([r.name, labels[r.status], r.submittedMs ? new Date(r.submittedMs + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ') : '',
-      r.version || '', r.late ? '是' : '', r.exemption, r.files.map(f => f.name).join('；')]);
+    const lines = [['姓名', '状态', '最后提交时间（北京时间）', '提交版本', '逾期', '免交原因', '已提交文件', '首次提交时间（北京时间）']];
+    for (const r of result.rows) lines.push([r.name, r.timingLabel || labels[r.status], r.submittedMs ? new Date(r.submittedMs + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ') : '',
+      r.version || '', ['late', 'missing'].includes(r.timing) && r.status === 'submitted' ? '是' : '', r.exemption, r.files.map(f => f.name).join('；'),
+      r.firstSubmittedMs ? new Date(r.firstSubmittedMs + 28800000).toISOString().slice(0, 16).replace('T', ' ') : '']);
     return { ok: true, name: '周报提交统计-' + result.period.startDate + '.csv', csv: '\uFEFF' + lines.map(row => row.map(csvCell).join(',')).join('\r\n') };
   }
   const actions = { list, get, roster, configuration, savePeriod, deletePeriod, prepareUpload: prepare, finishUpload: finish, saveDraft,

@@ -19,7 +19,7 @@ Page(require('../../utils/member-page')({
   data: {
     loading: true, loadingMore: false, error: '', moreError: '', messages: [], visibleMessages: [],
     filter: 'all', allCountLabel: '', unreadCount: 0, unreadLabel: '', hasMore: false, hasUnread: false,
-    readingAll: false, readingId: ''
+    readingAll: false, readingId: '', selecting: false, selectedCount: 0, deleting: false, allSelected: false
   },
   onShow() {
     this._visible = true;
@@ -55,7 +55,7 @@ Page(require('../../utils/member-page')({
       return { ...message, body, ...labels(message.createdMs, now),
         summary: body.split(/\r?\n/).map(line => line.trim()).find(Boolean) || '暂无正文',
         read: message.read || !!(this._locallyRead && this._locallyRead.has(message.id)),
-        expanded: this._expandedId === message.id,
+        expanded: this._expandedId === message.id, selected: !!this._selected?.has(message.id),
         targetAvailable: !!(target && target.url), targetLoading: !!(target && target.loading), targetError: !!(target && target.error) };
     });
   },
@@ -63,11 +63,15 @@ Page(require('../../utils/member-page')({
     if (this._unloaded) return;
     const next = { ...this.data, ...patch }, messages = this.present(next.messages);
     const unreadCount = Math.max(this._unreadCount || 0, messages.filter(message => !message.read).length);
-    this.setData({ ...patch, messages, visibleMessages: next.filter === 'unread' ? messages.filter(message => !message.read) : messages,
+    const visibleMessages = next.filter === 'unread' ? messages.filter(message => !message.read) : messages;
+    if (this._selected?.size) this._selected = new Set(visibleMessages.filter(row => row.selected).map(row => row.id));
+    const selectedCount = this._selected?.size || 0;
+    this.setData({ ...patch, messages, visibleMessages, selectedCount, allSelected: selectedCount > 0 && selectedCount === visibleMessages.length,
       unreadCount, unreadLabel: unreadCount ? unreadCount > 99 ? '99+' : String(unreadCount) : '',
       hasUnread: unreadCount > 0, allCountLabel: this._loaded ? `${messages.length}${next.hasMore ? '+' : ''}` : '' });
   },
   changeFilter(event) {
+    if (this.data.selecting) return;
     const filter = event.currentTarget.dataset.filter;
     if (!['all', 'unread'].includes(filter) || filter === this.data.filter) return;
     this.updateView({ filter });
@@ -76,9 +80,65 @@ Page(require('../../utils/member-page')({
   toggleMessage(event) {
     const id = event.currentTarget.dataset.id;
     if (!this.data.messages.some(message => message.id === id)) return;
+    if (this.data.selecting) {
+      if (this.data.deleting) return;
+      if (this._selected.has(id)) this._selected.delete(id);
+      else this._selected.add(id);
+      return this.updateView();
+    }
     this._expandedId = this._expandedId === id ? '' : id;
     this.updateView();
     if (this._expandedId === id) return this.resolveTarget(id);
+  },
+  toggleSelection() {
+    if (this._reading || this.data.deleting) return;
+    this._selected = new Set();
+    this._expandedId = '';
+    this.updateView({ selecting: !this.data.selecting });
+  },
+  toggleAllVisible() {
+    if (!this.data.selecting || this.data.deleting) return;
+    this._selected = new Set(this.data.allSelected ? [] : this.data.visibleMessages.map(row => row.id));
+    this.updateView();
+  },
+  async deleteSelected() {
+    if (!this.data.selecting || this._reading || this.data.deleting || !this._selected?.size) return;
+    const ids = [...this._selected];
+    this.setData({ deleting: true });
+    let confirmed = false;
+    try {
+      const choice = await wx.showModal({ title: '删除所选消息', content: '从你的消息列表删除这 ' + ids.length + ' 条消息？相关业务记录会保留。',
+        confirmText: '删除', confirmColor: '#b43b43' });
+      if (!choice.confirm || !this._visible || this._unloaded) return;
+      confirmed = true;
+      this._reading = true;
+      this._epoch = (this._epoch || 0) + 1;
+      this._loading = false;
+      for (let i = 0; i < ids.length; i += 40) {
+        const batch = ids.slice(i, i + 40);
+        const result = await access.deleteMessages(batch);
+        if (this._unloaded) return;
+        const removed = new Set(batch);
+        for (const id of batch) {
+          this._selected.delete(id);
+          this._targets?.delete(id);
+        }
+        const messages = this.data.messages.filter(row => !removed.has(row.id));
+        this._offset = messages.length;
+        this.receiveUnread(result);
+        this.updateView({ messages });
+      }
+      this.updateView({ selecting: false });
+      wx.showToast({ title: '已删除所选消息', icon: 'success' });
+    } catch (error) {
+      if (!this._unloaded) wx.showToast({ title: error.message || '删除失败，请重试', icon: 'none' });
+    } finally {
+      if (confirmed) this._reading = false;
+      if (!this._unloaded) {
+        this.setData({ deleting: false });
+        if (confirmed) { this._refreshAgain = false; this.loadMessages(true); }
+      }
+    }
   },
   async resolveTarget(id) {
     if (!this._visible || this._unloaded || !this.data.messages.some(message => message.id === id)) return;
