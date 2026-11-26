@@ -15,8 +15,13 @@ function reject(code, message) { const error = new Error(message); error.busines
 function document(result) { return Array.isArray(result.data) ? result.data[0] : result.data; }
 async function self(id) {
   const member = await access.readMember(db, id);
-  return { ok: true, accountCode: id, member: access.present(member), roleOptions: access.allowed(member, 'equipment.read') ? access.ROLES : [],
-    ...(access.allowed(member, 'equipment.read') ? await messages.optionalState(id, member, 'get') : { hasUnread: false, unreadCount: 0 }) };
+  const active = access.allowed(member, 'equipment.read');
+  const result = { ok: true, accountCode: id, member: access.present(member), roleOptions: active ? access.ROLES : [] };
+  if (!active) return { ...result, hasUnread: false, unreadCount: 0 };
+  // The badge is optional. Only the membership lookup above decides admission.
+  try { Object.assign(result, await messages.state(id, member)); }
+  catch (error) { console.warn('Member unread count unavailable', 'get', error.errCode || error.code || error.name); }
+  return result;
 }
 
 exports.main = async (event = {}, context = {}) => {

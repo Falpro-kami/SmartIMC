@@ -5,6 +5,41 @@ const access = require('../cloudfunctions/memberAccess/access');
 const createMessages = require('../cloudfunctions/memberAccess/messages');
 const id = n => 'msg_' + n.toString(16).padStart(32, '0');
 
+test('启动时未读查询失败仍返回已验证身份，成员查询失败则不能放行', async () => {
+  const filename = require.resolve('../cloudfunctions/memberAccess/index');
+  const load = require('node:module').createRequire(filename);
+  const context = { APPID: access.APP_ID, OPENID: 'startup-test' };
+  const account = access.identity(context);
+  const member = { _id: account, teamId: 'IMC', status: 'active', roles: [] };
+  const db = database({ teamMembers: { [account]: member } });
+  const cloud = { init() {}, database: () => db, getWXContext: () => context };
+  const entry = {};
+  require('node:vm').runInNewContext(require('node:fs').readFileSync(filename, 'utf8'), {
+    exports: entry, require: name => name === 'wx-server-sdk' ? cloud : load(name), console: { warn() {}, error() {} }
+  });
+  let failed = 'teamMessages';
+  const collection = db.collection.bind(db);
+  db.collection = name => { if (name === failed) throw new Error('query unavailable'); return collection(name); };
+  const result = await entry.main({ action: 'get' });
+  assert.equal(result.ok, true);
+  assert.equal(result.member.status, 'active');
+  assert.equal(Object.hasOwn(result, 'unreadCount'), false);
+  failed = 'teamMembers';
+  assert.equal((await entry.main({ action: 'get' })).ok, false);
+});
+
+test('学术管理员能查看、打开和删除自己的挑战赛撤销审批通知', async () => {
+  const member = { teamId: 'IMC', status: 'active', roles: [] };
+  const eventId = 'ce_' + 'a'.repeat(32);
+  const db = database({ teamSync: { IMC: {} }, teamMembers: { a: { ...member, roles: ['academic_admin'] }, b: member },
+    teamMessages: { [id(1)]: { teamId: 'IMC', kind: 'challenge', subjectId: eventId, recipientKey: 'role:academic_admin', createdMs: 1 } } });
+  const inbox = createMessages(db, access);
+  assert.equal((await inbox.list('a', {})).messages.length, 1);
+  assert.equal((await inbox.open('a', { id: id(1) })).url, '/pages/module/index?id=ai-challenge&event=' + eventId + '&view=cancellations');
+  assert.equal((await inbox.remove('b', { ids: [id(1)] })).code, 'FORBIDDEN');
+  assert.equal((await inbox.remove('a', { ids: [id(1)] })).ok, true);
+});
+
 test('连续的历史删除记录不会漏掉下一页或早期未读消息', async () => {
   const member = { teamId: 'IMC', status: 'active', roles: [] };
   const entries = Array.from({ length: 175 }, (_, n) => [id(n), {
