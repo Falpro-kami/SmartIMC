@@ -6,15 +6,10 @@ const sync = require('./sync');
 const { reject } = p;
 const PREFIX = 'cloud://well-leopon-d5glrufc6e4fd4413.7765-well-leopon-d5glrufc6e4fd4413-1516940081/';
 const LIMIT = 20 * 1024 * 1024;
-const EXT = ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx'];
+const formats = require('./challenge-formats');
 const doc = result => Array.isArray(result.data) ? result.data[0] : result.data;
 const revision = value => Number.isSafeInteger(value) && value >= 0;
 const requestId = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
-function signature(bytes, ext) {
-  if (ext === 'pdf') return bytes.subarray(0, 5).toString() === '%PDF-';
-  if (['docx', 'pptx', 'xlsx', 'zip'].includes(ext)) return bytes.subarray(0, 4).equals(Buffer.from('504b0304', 'hex'));
-  return bytes.subarray(0, 8).equals(Buffer.from('d0cf11e0a1b11ae1', 'hex'));
-}
 module.exports = function challenge(db, cloud, access, clock = Date.now, storage = require('./storage')(cloud)) {
   const read = async (store, table, id) => doc(await store.collection(table).doc(id).get());
   async function actor(id, store = db, management = false) {
@@ -39,32 +34,47 @@ module.exports = function challenge(db, cloud, access, clock = Date.now, storage
   function eventView(row, member, config) {
     return { id: row._id, name: row.name, startMs: row.startMs, endMs: row.endMs, phase: p.phase(row, clock()),
       revision: row.revision, cover: p.fileView(row.cover), intro: p.fileView(row.intro), groupCount: row.groupCount || 0, workCount: row.workCount || 0,
-      canManage: p.manage(member), canReview: p.review(member, config), canRegister: clock() < row.endMs,
+      canApproveCancellation: p.cancellationReviewer(member), canManage: p.manage(member), canReview: p.review(member, config), canRegister: clock() < row.endMs,
       results: clock() >= row.endMs && row.results ? { revision: row.results.revision, headers: row.results.headers,
         entries: row.results.entries.map(({ groupName, score, rank, values }) => ({ groupName, score, rank, values })),
         file: p.fileView(row.results.file), publishedMs: row.results.publishedMs } : null };
   }
-  function teamView(team, id, row) {
+  function teamView(team, member, row) {
+    const id = member._id;
+    const state = p.registrationState(team), cancellationPending = team.cancellation?.state === 'pending';
     return { id: team._id, name: team.name, leaderId: team.leaderId, leaderName: team.leaderName,
       participantIds: team.participantIds, memberIds: team.participantIds.filter(value => value !== team.leaderId), memberNames: team.memberNames,
-      revision: team.revision, canEdit: id === team.leaderId && clock() < row.endMs, canUpload: p.owns(team, id) && clock() < row.endMs,
+      revision: team.revision, registrationState: state, registrationComment: team.registrationReview?.comment || '',
+      cancellation: team.cancellation ? { state: team.cancellation.state, reason: team.cancellation.reason, requestId: team.cancellation.requestId,
+        requestedMs: team.cancellation.requestedMs, reviewComment: team.cancellation.reviewComment || '' } : null,
+      canEdit: id === team.leaderId && !p.cancelled(team) && !cancellationPending && clock() < row.endMs && !row.results,
+      canUpload: p.owns(team, id) && clock() < row.endMs,
+      canCancel: id === team.leaderId && !p.cancelled(team) && !cancellationPending && !row.results,
+      cancellationNeedsReview: true,
+      canReviewRegistration: p.manage(member) && state === 'pending' && !cancellationPending && !row.results,
+      canReviewCancellation: p.cancellationReviewer(member) && cancellationPending && !row.results,
       work: team.work ? { file: p.fileView(team.work.file), version: team.work.version, uploadedMs: team.work.uploadedMs } : null };
   }
   async function notify(tx, eid, key, recipients, title, body) {
-    const ids = [...new Set(recipients.filter(p.uid))]; if (!ids.length) return;
+    const recipientKey = recipients === 'role:academic_admin' ? recipients : [...new Set(recipients.filter(p.uid))];
+    if (!recipientKey.length) return;
     const mid = 'msg_' + createHash('sha256').update('challenge:' + eid + ':' + key).digest('hex').slice(0, 32);
     if (await read(tx, 'teamMessages', mid)) return;
-    await tx.collection('teamMessages').doc(mid).set({ data: { teamId: 'IMC', recipientKey: ids, kind: 'challenge', subjectId: eid,
+    await tx.collection('teamMessages').doc(mid).set({ data: { teamId: 'IMC', recipientKey, kind: 'challenge', subjectId: eid,
       title, body, createdMs: clock(), state: 'open', readBy: [] } });
   }
   async function audit(tx, eid, id, action, details = {}) {
     await tx.collection('challengeAudit').doc(randomUUID()).set({ data: { teamId: 'IMC', eventId: eid, actorId: id, action, ...details, createdMs: clock() } });
     await sync.bump(tx, ['home', 'weekly', 'messages']);
   }
+  async function resolveNotice(tx, eid, key) {
+    const mid = 'msg_' + createHash('sha256').update('challenge:' + eid + ':' + key).digest('hex').slice(0, 32);
+    if (await read(tx, 'teamMessages', mid)) await tx.collection('teamMessages').doc(mid).update({ data: { state: 'resolved' } });
+  }
   async function get(id, data) {
     await actor(id); const row = await event(db, data.eventId), own = await mine(db, row._id, id);
     const member = await actor(id), config = await settings();
-    return { ok: true, event: eventView(row, member, config), myTeam: own ? teamView(own, id, row) : null,
+    return { ok: true, event: eventView(row, member, config), myTeam: own ? teamView(own, member, row) : null,
       ...(p.manage(member) ? { teacher: { id: config.teacherId || '', revision: config.revision || 0 } } : {}) };
   }
   async function list(id, data) {
@@ -105,7 +115,7 @@ module.exports = function challenge(db, cloud, access, clock = Date.now, storage
   async function ready(tx, id, fid, eid, kind, groupId = '') {
     const file = p.fileId(fid) && await read(tx, 'challengeFiles', fid);
     if (!file || file.teamId !== 'IMC' || file.eventId !== eid || file.ownerId !== id || file.kind !== kind || file.status !== 'ready' || kind === 'work' && file.groupId !== groupId) reject('FORBIDDEN', '文件未完成上传或不属于本次操作。');
-    return { ...p.fileView(file), fileID: file.fileID, sha256: file.sha256 };
+    return { ...p.fileView(file), fileID: file.fileID, sha256: file.sha256, ...(file.sha1 ? { sha1: file.sha1 } : {}) };
   }
   async function save(id, data) {
     const name = typeof data.name === 'string' ? data.name.trim() : '';
@@ -137,6 +147,7 @@ module.exports = function challenge(db, cloud, access, clock = Date.now, storage
       if (row.results) reject('LOCKED', '成绩已公布，不能修改报名。');
       const current = await mine(tx, row._id, id), groupId = current ? current._id : 'ct_' + randomUUID().replace(/-/g, '');
       if (current && current.leaderId !== id) reject('FORBIDDEN', '仅组长可以修改报名信息。');
+      if (current?.cancellation?.state === 'pending') reject('LOCKED', '取消申请正在审批，暂不能修改成员。');
       if ((current?.revision || 0) !== data.revision) reject('CONFLICT', '报名信息已更新，请刷新。');
       const ids = [id, ...data.memberIds], names = [];
       for (const memberId of ids) {
@@ -152,12 +163,23 @@ module.exports = function challenge(db, cloud, access, clock = Date.now, storage
       const oldKeys = current ? [...current.participantIds.map(value => p.claimId(row._id, 'member', value)), p.claimId(row._id, 'name', p.normalized(current.name))] : [];
       for (const key of oldKeys.filter(value => !newKeys.includes(value))) await tx.collection('challengeClaims').doc(key).set({ data: { eventId: row._id, groupId: '' } });
       for (const key of newKeys) await tx.collection('challengeClaims').doc(key).set({ data: { teamId: 'IMC', eventId: row._id, groupId } });
-      await tx.collection('challengeTeams').doc(groupId).set({ data: { teamId: 'IMC', eventId: row._id, name, leaderId: id,
+      const state = current && p.registrationState(current) === 'approved' ? 'approved' : 'pending';
+      const registrationVersion = (current?.registrationVersion || 0) + 1;
+      const prior = { ...(current || {}) }; delete prior._id;
+      await tx.collection('challengeTeams').doc(groupId).set({ data: { ...prior, teamId: 'IMC', eventId: row._id, name, leaderId: id,
         leaderName: names[0], participantIds: ids, memberNames: names.slice(1), revision: data.revision + 1, work: current?.work || null,
+        registrationState: state, registrationVersion, registrationReview: state === 'approved' ? current.registrationReview || null : null,
         lastUploadRequest: current?.lastUploadRequest || '', lastUploadBy: current?.lastUploadBy || '', createdMs: current?.createdMs || clock(), updatedMs: clock() } });
-      if (!current) await tx.collection('challengeEvents').doc(row._id).update({ data: { groupCount: (row.groupCount || 0) + 1 } });
+      await tx.collection('challengeEvents').doc(row._id).update({ data: { groupCount: (row.groupCount || 0) + (current ? 0 : 1), registrationRevision: (row.registrationRevision || 0) + 1 } });
       const config = await settings(tx);
-      await notify(tx, row._id, 'registration:' + groupId + ':' + (data.revision + 1), [p.GAO, config.teacherId, ...ids], 'AI挑战赛报名信息已更新', row.name + '的参赛报名已更新，请打开赛事查看。');
+      if (current) await resolveNotice(tx, row._id, 'registration-review:' + groupId + ':' + (current.registrationVersion || 0));
+      await notify(tx, row._id, 'registration:' + groupId + ':' + registrationVersion, ids,
+        current ? 'AI挑战赛组内成员已更新' : 'AI挑战赛报名成功', row.name + (state === 'pending' ? '报名成功，等待高创审核。' : '报名信息已更新，审核通过状态保留。'));
+      await notify(tx, row._id, 'registration-review:' + groupId + ':' + registrationVersion, [p.GAO],
+        state === 'pending' ? 'AI挑战赛报名待审核' : 'AI挑战赛报名信息已更新', row.name + '的报名信息已更新，请打开赛事查看。');
+      await notify(tx, row._id, 'registration-teacher:' + groupId + ':' + registrationVersion, [config.teacherId].filter(value => !ids.includes(value)), 'AI挑战赛报名信息已更新', row.name + '的参赛报名已更新。');
+      if (current) await notify(tx, row._id, 'registration-removed:' + groupId + ':' + registrationVersion,
+        current.participantIds.filter(value => !ids.includes(value)), 'AI挑战赛组内成员已调整', row.name + '的参赛名单已调整，你已不在原报名组中。');
       await audit(tx, row._id, id, 'team.register', { groupId });
     });
     return get(id, data);
@@ -168,9 +190,26 @@ module.exports = function challenge(db, cloud, access, clock = Date.now, storage
     const row = await event(db, data.eventId), offset = data.offset || 0;
     if (!revision(offset)) reject('INVALID_INPUT', '分页参数不正确。');
     const found = await db.collection('challengeTeams').where({ teamId: 'IMC', eventId: row._id }).orderBy('createdMs', 'asc').orderBy('_id', 'asc').skip(offset).limit(21).get();
-    if (!p.review(await actor(id), await settings())) reject('FORBIDDEN', '查看权限已变化。');
+    const currentMember = await actor(id);
+    if (!p.review(currentMember, await settings())) reject('FORBIDDEN', '查看权限已变化。');
     const selected = found.data.slice(0, 20);
-    return { ok: true, teams: selected.map(team => teamView(team, id, row)), nextOffset: offset + selected.length, hasMore: found.data.length > 20 };
+    return { ok: true, teams: selected.map(team => teamView(team, currentMember, row)), nextOffset: offset + selected.length, hasMore: found.data.length > 20 };
+  }
+  async function cancellations(id, data) {
+    const requireReviewer = async () => {
+      if (!p.cancellationReviewer(await actor(id))) reject('FORBIDDEN', '仅学术管理员可以查看取消申请。');
+    };
+    await requireReviewer();
+    const row = await event(db, data.eventId), offset = data.offset ?? 0;
+    if (!revision(offset)) reject('INVALID_INPUT', '分页参数不正确。');
+    const found = await db.collection('challengeTeams').where({ teamId: 'IMC', eventId: row._id, 'cancellation.state': 'pending' })
+      .orderBy('_id', 'asc').skip(offset).limit(21).get();
+    await requireReviewer();
+    const requests = found.data.slice(0, 20).map(team => ({
+      id: team._id, name: team.name, leaderName: team.leaderName, revision: team.revision, canReviewCancellation: !row.results,
+      cancellation: { reason: team.cancellation.reason, requestId: team.cancellation.requestId }
+    }));
+    return { ok: true, requests, nextOffset: offset + requests.length, hasMore: found.data.length > requests.length };
   }
   async function uploadScope(store, id, eid, kind) {
     const member = await actor(id, store);
@@ -190,9 +229,9 @@ module.exports = function challenge(db, cloud, access, clock = Date.now, storage
   }
   async function prepareUpload(id, data) {
     const name = typeof data.name === 'string' ? data.name.trim() : '', ext = name.split('.').pop().toLowerCase();
-    const extensions = data.kind === 'cover' ? cover.EXTENSIONS : data.kind === 'scores' ? ['csv'] : EXT;
+    const extensions = data.kind === 'cover' ? cover.EXTENSIONS : data.kind === 'scores' ? ['csv'] : data.kind === 'work' ? formats.works : formats.documents;
     const max = data.kind === 'cover' ? cover.LIMIT : data.kind === 'scores' ? 256 * 1024 : LIMIT;
-    if (!['cover', 'intro', 'work', 'scores'].includes(data.kind) || !name || name.length > 120 || /[\x00-\x1f/\\]/.test(name) || !extensions.includes(ext) || !Number.isSafeInteger(data.size) || data.size < 1 || data.size > max) reject('INVALID_FILE', '文件格式或大小不正确；封面最大2MB、CSV最大256KB、其他文件最大20MB。');
+    if (!['cover', 'intro', 'work', 'scores'].includes(data.kind) || name.lastIndexOf('.') <= 0 || name.length > 120 || /[\x00-\x1f/\\]/.test(name) || !extensions.includes(ext) || !Number.isSafeInteger(data.size) || data.size < 1 || data.size > max) reject('INVALID_FILE', '文件格式或大小不正确；封面最大2MB、CSV最大256KB、其他文件最大20MB。');
     const fid = 'cf_' + randomUUID().replace(/-/g, ''), path = 'sharing-uploads/' + id + '/' + fid + '.' + ext;
     await db.runTransaction(async tx => {
       const groupId = await uploadScope(tx, id, data.eventId, data.kind);
@@ -209,19 +248,29 @@ module.exports = function challenge(db, cloud, access, clock = Date.now, storage
     if (file.status !== 'uploading') reject('EXPIRED', '该文件已被替换，请重新选择并上传。');
     if (clock() - file.createdMs > 86400000) reject('EXPIRED', '上传已过期。');
     const bytes = await storage.read(PREFIX + file.path);
-    if (!Buffer.isBuffer(bytes) || bytes.length !== file.size || bytes.length > LIMIT || (file.kind === 'cover' ? !cover.valid(bytes, file.ext) : file.kind === 'scores' ? bytes.length > 256 * 1024 : !signature(bytes, file.ext))) reject('INVALID_FILE', '文件实际内容、大小或格式不匹配。');
+    if (!Buffer.isBuffer(bytes) || bytes.length !== file.size || bytes.length > LIMIT || (file.kind === 'cover' ? !cover.valid(bytes, file.ext) : file.kind === 'scores' ? bytes.length > 256 * 1024 : !formats.signature(bytes, file.ext))) reject('INVALID_FILE', '文件实际内容、大小或格式不匹配。');
     if (file.kind === 'scores') csv.parse(bytes);
     const hash = createHash('sha256').update(bytes).digest('hex'), fileID = await storage.freeze(bytes, file.ext);
-    let retained = false;
+    const sha1 = createHash('sha1').update(bytes).digest('hex');
     try {
-      const result = await db.runTransaction(async tx => {
+      await db.runTransaction(async tx => {
         if (await uploadScope(tx, id, file.eventId, file.kind) !== file.groupId) reject('FORBIDDEN', '所属参赛组已变化。');
         const current = await read(tx, 'challengeFiles', file._id);
-        if (current?.status === 'ready') return false;
-        await tx.collection('challengeFiles').doc(file._id).update({ data: { status: 'ready', fileID, sha256: hash } }); return true;
+        if (current?.status === 'ready') return;
+        if (current?.status !== 'uploading') reject('EXPIRED', '上传已失效，请重新选择文件。');
+        await tx.collection('challengeFiles').doc(file._id).update({ data: { status: 'ready', fileID, sha256: hash, sha1 } });
       });
-      retained = result === true || result?.result === true;
-    } finally { if (!retained) await cloud.deleteFile({ fileList: [fileID] }).catch(() => {}); }
+    } catch (error) {
+      // A lost acknowledgement can follow a successful commit. Never delete the referenced original.
+      const stored = await read(db, 'challengeFiles', file._id);
+      if (stored?.fileID !== fileID) {
+        await cloud.deleteFile({ fileList: [fileID] }).catch(() => {});
+        throw error;
+      }
+    }
+    const stored = await read(db, 'challengeFiles', file._id);
+    if (stored?.fileID !== fileID) await cloud.deleteFile({ fileList: [fileID] }).catch(() => {});
+    if (stored?.status !== 'ready' || !stored.fileID) reject('EXPIRED', '云端原文件未就绪，请重新选择文件。');
     await cloud.deleteFile({ fileList: [PREFIX + file.path] }).catch(() => {});
     return { ok: true, file: p.fileView(file) };
   }
@@ -237,7 +286,7 @@ module.exports = function challenge(db, cloud, access, clock = Date.now, storage
       const file = await ready(tx, id, data.fileId, row._id, 'work', team._id), version = (team.work?.version || 0) + 1;
       superseded = team.work?.file?.id !== file.id ? team.work?.file : null;
       if (superseded) await tx.collection('challengeFiles').doc(superseded.id).update({ data: { status: 'superseded' } });
-      await tx.collection('challengeTeams').doc(team._id).update({ data: { work: { file, version, uploadedMs: clock(), uploadedBy: id },
+      await tx.collection('challengeTeams').doc(team._id).update({ data: { work: db.command.set({ file, version, uploadedMs: clock(), uploadedBy: id }),
         revision: team.revision + 1, lastUploadRequest: data.requestId, lastUploadBy: id, updatedMs: clock() } });
       if (!team.work) await tx.collection('challengeEvents').doc(row._id).update({ data: { workCount: (row.workCount || 0) + 1 } });
       const config = await settings(tx);
@@ -254,18 +303,20 @@ module.exports = function challenge(db, cloud, access, clock = Date.now, storage
     const parsed = csv.parse(await storage.read(file.fileID));
     const groups = [];
     for (let offset = 0; ; offset += 100) { const found = (await db.collection('challengeTeams').where({ teamId: 'IMC', eventId: row._id }).skip(offset).limit(100).get()).data; groups.push(...found); if (found.length < 100) break; }
-    const names = new Map(groups.map(team => [p.normalized(team.name), team]));
-    if (parsed.entries.length !== groups.length || parsed.entries.some(entry => !names.has(entry.key) || entry.rank > groups.length)) reject('INVALID_CSV', '评分表必须覆盖全部报名组，组名与报名信息一致。');
+    if (groups.some(team => !p.cancelled(team) && (p.registrationState(team) === 'pending' || team.cancellation?.state === 'pending'))) reject('REGISTRATION_PENDING', '请先处理报名审核和取消申请，再公布成绩。');
+    const eligible = groups.filter(team => p.registrationState(team) === 'approved');
+    const names = new Map(eligible.map(team => [p.normalized(team.name), team]));
+    if (parsed.entries.length !== eligible.length || parsed.entries.some(entry => !names.has(entry.key) || entry.rank > eligible.length)) reject('INVALID_CSV', '评分表必须覆盖全部审核通过且未取消的报名组。');
     if (!revision(data.revision)) reject('INVALID_INPUT', '评分版本不正确。');
     await db.runTransaction(async tx => {
       await actor(id, tx, true); const current = await event(tx, row._id);
-      if (clock() < current.endMs || current.groupCount !== groups.length) reject('CONFLICT', '赛事状态已变化，请刷新。');
+      if (clock() < current.endMs || (current.registrationRevision || 0) !== (row.registrationRevision || 0)) reject('CONFLICT', '赛事报名状态已变化，请刷新。');
       if (current.results?.file?.id === file.id) return;
       if ((current.results?.revision || 0) !== data.revision) reject('CONFLICT', '评分结果已更新，请刷新后重试。');
       const entries = parsed.entries.sort((a, b) => a.rank - b.rank).map(entry => ({ ...entry, groupId: names.get(entry.key)._id }));
       await tx.collection('challengeEvents').doc(row._id).update({ data: { results: { headers: parsed.headers, entries, file,
         revision: data.revision + 1, publishedMs: clock() }, updatedMs: clock() } });
-      for (const team of groups) await notify(tx, row._id, 'results:' + (data.revision + 1) + ':' + team._id, team.participantIds, 'AI挑战赛成绩已公布', row.name + '的评分表与组位次已公布。');
+      for (const team of eligible) await notify(tx, row._id, 'results:' + (data.revision + 1) + ':' + team._id, team.participantIds, 'AI挑战赛成绩已公布', row.name + '的评分表与组位次已公布。');
       await audit(tx, row._id, id, 'results.publish', { revision: data.revision + 1 });
     });
     return get(id, data);
@@ -297,10 +348,11 @@ module.exports = function challenge(db, cloud, access, clock = Date.now, storage
     if (length <= 0) reject('INVALID_INPUT', '下载位置不正确。');
     const bytes = await storage.slice(file.fileID, data.offset, length, file.size), current = await authorizedFile(id, data);
     if (current.sha256 !== file.sha256) reject('CONFLICT', '作品或权限已变化，请重新打开。');
-    return { ok: true, data: bytes.toString('base64'), nextOffset: data.offset + length, total: file.size, complete: data.offset + length === file.size };
+    return { ok: true, data: bytes.toString('base64'), nextOffset: data.offset + length, total: file.size, complete: data.offset + length === file.size, ...(data.offset + length === file.size && file.sha1 ? { sha1: file.sha1 } : {}) };
   }
   async function dispatch(id, data) {
-    const actions = { get, list, previews, members, bindTeacher, save, register, teams, prepareUpload, finishUpload, submit, previewResults, publishResults, downloadChunk,
+    const registration = require('./challenge-registration')({ db, clock, read, actor, event, get, settings, notify, resolveNotice, audit });
+    const actions = { get, list, previews, members, bindTeacher, save, register, teams, cancellations, prepareUpload, finishUpload, submit, previewResults, publishResults, downloadChunk, ...registration,
       initialize: async uid => { await actor(uid, db, true); return require('./challenge-setup')(); } };
     if (!Object.hasOwnProperty.call(actions, data.action)) reject('INVALID_ACTION', '不支持的挑战赛操作。');
     return actions[data.action](id, data);

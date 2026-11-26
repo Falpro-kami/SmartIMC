@@ -16,7 +16,7 @@ function matches(actual, expected) {
   if (op === 'gte') return actual >= value;
   throw new Error('Unsupported query operation: ' + op);
 }
-module.exports = function memoryDatabase(seed = {}) {
+module.exports = function memoryDatabase(seed = {}, { rejectNullFieldUpdates = false } = {}) {
   let tables = clone(seed), queue = Promise.resolve(), failTable = '';
   const db = {
     command: Object.fromEntries(['in', 'nin', 'neq', 'exists', 'lt', 'lte', 'gt', 'gte', 'addToSet', 'and', 'or', 'set'].map(op => [op, value => operation(op, value)])),
@@ -63,8 +63,12 @@ module.exports = function memoryDatabase(seed = {}) {
           const row = tables[table] && tables[table][id];
           if (!row) return { updated: 0 };
           for (const [key, value] of Object.entries(data)) {
-            if (value?.op === 'addToSet') row[key] = Array.from(new Set([...(row[key] || []), value.value]));
-            else row[key] = clone(value?.op === 'set' ? value.value : value);
+            if (value?.op === 'set') row[key] = clone(value.value);
+            else if (value?.op === 'addToSet') row[key] = Array.from(new Set([...(row[key] || []), value.value]));
+            else {
+              if (rejectNullFieldUpdates && row[key] === null && value && value.constructor === Object) throw new Error('Cannot create field inside null: ' + key);
+              row[key] = clone(value);
+            }
           }
           return { updated: 1 };
         }

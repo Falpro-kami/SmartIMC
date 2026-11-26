@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const challenge = require('../miniprogram/services/challenge');
 function component(call, wx = {}, overrides = {}) {
   let definition;
-  const service = { ...challenge, call, identityScope: () => 'same-account', subscribe: () => () => {}, subscribeMembers: () => () => {},
+  const service = { ...challenge, downloadIntro: (eid, file, progress) => service.download(eid, file, '', progress), covers: { peek: () => '', load: async () => '/tmp/cover.png', synchronize() {} }, call, identityScope: () => 'same-account', subscribe: () => () => {}, subscribeMembers: () => () => {},
     download: async () => '/tmp/cover.png', removeLocal: async () => {}, ...overrides };
   vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/components/ai-challenge/index.js'), 'utf8'), {
     Component: value => { definition = value; }, require: () => service, wx, setTimeout: () => null, clearTimeout() {}
@@ -138,4 +138,74 @@ test('真实权限变化后的旧上传响应不会写回新身份页面', async
   transfer.resolve({ id: 'late-file' }); await request;
   assert.equal(page.data.form, null); assert.equal(page.data.mode, 'list'); assert.equal(page.data.canManage, false);
   assert.equal(page.data.actionError, ''); assert.equal(page.data.busy, false);
+});
+
+test('组长勾选成员提交名单，报名成功后返回报名卡片', async () => {
+  let sent;
+  const team = { id: 'ct_' + 'b'.repeat(32), memberIds: ['member-a'], memberNames: ['成员甲'], registrationState: 'pending', revision: 1 };
+  const page = component(async (action, data) => { sent = { action, data }; return { event, myTeam: team }; }, { showToast() {} });
+  page.setData({ selected: event, groupName: '参赛组', leaderName: '组长', members: [{ id: 'member-a' }, { id: 'member-b' }] });
+  page.changeMembers({ detail: { value: ['member-a'] } }); await page.register();
+  assert.deepEqual(sent.data.memberIds, ['member-a']); assert.equal(sent.action, 'register');
+  assert.equal(page.data.tab, 'teams'); assert.equal(page.data.myTeam.registrationLabel, '待审核');
+});
+
+test('取消报名必须有理由并确认，各种报名状态均显示待审批', async () => {
+  let confirm = false, calls = 0, sent;
+  const base = { id: 'ct_' + 'c'.repeat(32), name: '参赛组', memberIds: [], memberNames: [], revision: 3, canCancel: true, cancellationNeedsReview: true };
+  const page = component(async (action, data) => { calls++; sent = { action, data }; return { event, myTeam: { ...base, canCancel: false, cancellation: { state: 'pending' } } }; }, { showModal: async () => ({ confirm }), showToast() {} });
+  page.setData({ selected: event, myTeam: base, cancelReason: '  ' }); await page.cancelRegistration(); assert.equal(calls, 0);
+  page.setData({ cancelReason: '时间冲突' }); await page.cancelRegistration(); assert.equal(calls, 0);
+  confirm = true; await page.cancelRegistration();
+  assert.equal(sent.action, 'cancelRegistration'); assert.equal(sent.data.reason, '时间冲突'); assert.equal(sent.data.groupId, base.id);
+  assert.match(sent.data.requestId, /^[a-f0-9]{32}$/); assert.equal(page.data.myTeam.cancellation.state, 'pending');
+  const approved = { ...base, registrationState: 'approved', cancellationNeedsReview: true };
+  const waiting = component(async () => ({ event, myTeam: { ...approved, canCancel: false, canEdit: false, cancellation: { state: 'pending', reason: '时间冲突' } } }),
+    { showModal: async () => ({ confirm: true }), showToast() {} });
+  waiting.setData({ selected: event, myTeam: approved, cancelReason: '时间冲突' }); await waiting.cancelRegistration();
+  assert.equal(waiting.data.myTeam.registrationState, 'approved'); assert.equal(waiting.data.myTeam.cancellation.state, 'pending');
+});
+
+test('高创可处理报名或取消审核，陈老师仅查看且不出现有效审批操作', async () => {
+  const sent = [], team = { id: 'ct_' + 'd'.repeat(32), name: '组', memberIds: [], memberNames: [], revision: 2, canReviewRegistration: true };
+  const page = component(async (action, data) => { sent.push({ action, data }); return action === 'teams' ? { teams: [], hasMore: false } : { event: { ...event, canManage: true, canReview: true }, myTeam: null }; },
+    { showModal: async () => ({ confirm: true }), showToast() {} });
+  const tap = { currentTarget: { dataset: { group: team.id, decision: 'approved', action: 'reviewRegistration' } } };
+  page.setData({ selected: { ...event, canManage: false, canReview: true }, teams: [team] }); await page.reviewTeam(tap); assert.equal(sent.length, 0);
+  page.setData({ selected: { ...event, canManage: true, canReview: true } }); await page.reviewTeam(tap);
+  assert.equal(sent[0].action, 'reviewRegistration'); assert.equal(sent[0].data.revision, 2);
+  page.setData({ teams: [{ ...team, canReviewCancellation: true, cancellation: { state: 'pending', reason: '理由', requestId: 'a'.repeat(32) } }] });
+  page.setData({ selected: { ...event, canManage: false, canApproveCancellation: true } });
+  tap.currentTarget.dataset.action = 'reviewCancellation'; await page.reviewTeam(tap);
+  assert.equal(sent[2].action, 'reviewCancellation'); assert.equal(sent[2].data.requestId, 'a'.repeat(32));
+});
+
+test('从赛事介绍打开 DOCX 时保留预览中的文件；退出组件也不提前删除原件', async () => {
+  const removed = [], opened = [];
+  const intro = { id: 'intro', ext: 'docx', name: '赛事介绍.docx', size: 325433 };
+  const page = component(async () => {}, { openDocument(options) {
+    opened.push(options.fileType); page._hide(); options.success({});
+  } }, { download: async () => '/tmp/赛事介绍.docx', removeLocal: async path => removed.push(path) });
+  page.render({ event: { ...event, intro } });
+  assert.equal(page.data.selected.intro.typeLabel, 'DOCX');
+  await page.openFile({ currentTarget: { dataset: { kind: 'intro' } } });
+  assert.deepEqual(opened, ['docx']); assert.deepEqual(removed, []);
+  await page.clearFiles(); assert.deepEqual(removed, []);
+});
+
+test('原生预览失败提供导出原件，压缩作品直接导出且保留文件名', async () => {
+  const exported = [], requests = [];
+  const page = component(async () => {}, { openDocument(options) { options.fail({ errMsg: 'openDocument:fail' }); } }, {
+    download: async (eid, file, gid) => { requests.push([file.name, gid]); return '/tmp/download'; },
+    exportFile: async (path, name) => exported.push(name)
+  });
+  const intro = { id: 'intro', name: '赛事规则.pptx', ext: 'pptx', size: 100 };
+  const work = { file: { id: 'work', name: '源代码.tar.gz', ext: 'gz', size: 70 }, uploadedMs: event.startMs };
+  page.render({ event: { ...event, intro }, myTeam: { id: 'group', memberNames: [], work } });
+  const open = dataset => page.openFile({ currentTarget: { dataset } });
+  await open({ kind: 'intro' });
+  assert.match(page.data.actionError, /下载原文件/); assert.deepEqual(exported, []);
+  await open({ kind: 'intro', exportFile: true }); await open({ kind: 'work' });
+  assert.deepEqual(exported, ['赛事规则.pptx', '源代码.tar.gz']);
+  assert.deepEqual(requests.at(-1), ['源代码.tar.gz', 'group']);
 });

@@ -1,4 +1,5 @@
 const home = require('../../services/home');
+const sharingReview = row => /^sh_20\d{6}$/.test(row.sharingTaskId || '') && row.type === '分享审批' && row.statusLabel === '待审批';
 Page(require('../../utils/member-page')({
   assistantHeaderLayout(event) { this.selectComponent('#assistant-bubble')?.setHeaderBottom(event.detail.bottom); },
   data: { loading: true, error: '', todos: [], allTodos: [], expandedTodos: false, announcements: [], canManage: false },
@@ -28,7 +29,8 @@ Page(require('../../utils/member-page')({
     } catch (error) { if (!this._unloaded && epoch === this._epoch && (!quiet || error.code === 'MEMBERSHIP_REQUIRED')) this.setData({ error: error.message, todos: [], allTodos: [], announcements: [], canManage: false }); }
     finally { if (!this._unloaded && epoch === this._epoch) this.setData({ loading: false }); }
   },
-  renderHome(result) { const allTodos = result.todos.map(home.present); this._loaded = true;
+  renderHome(result) { const rows = result.todos.map(home.present);
+    const allTodos = rows.filter(sharingReview).concat(rows.filter(row => !sharingReview(row))); this._loaded = true;
     this.setData({ allTodos, todos: this.data.expandedTodos ? allTodos : allTodos.slice(0, 5), announcements: result.announcements.map(home.present), canManage: result.canManage }); },
   async onPullDownRefresh() { try {
     const preview = this.selectComponent('#home-preview');
