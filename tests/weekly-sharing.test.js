@@ -7,6 +7,8 @@ const policy = require('../cloudfunctions/weeklySharing/policy');
 const access = require('../cloudfunctions/weeklySharing/access');
 const createMessages = require('../cloudfunctions/memberAccess/messages');
 const sharingApprovals = require('../cloudfunctions/memberAccess/sharing-approvals');
+const sharingHome = require('../cloudfunctions/memberAccess/sharing-home');
+const createHome = require('../cloudfunctions/memberAccess/home');
 const fs = require('node:fs');
 const { createRequire } = require('node:module');
 const uid = value => 'user_' + String(value).repeat(32);
@@ -49,7 +51,7 @@ function fixture() {
     const row = (await get(GAO)).task;
     return call(GAO, 'review', { taskId: tid, revision: row.revision, version: row.submission.version, decision, comment });
   };
-  return { db, call, get, schedule, upload, cover, submit, review, reminders: createReminders(db, () => now),
+  return { db, call, get, schedule, upload, cover, submit, review, clock: () => now, reminders: createReminders(db, () => now),
     setTime: value => { now = timestamp(value); }, revokeOnSlice: fn => { onSlice = fn; }, member };
 }
 const forbidden = promise => assert.rejects(promise, error => error.businessCode === 'FORBIDDEN');
@@ -334,6 +336,55 @@ test('成员、审批人和管理员看到的审批及消息范围各自隔离',
   assert.equal((await messages.open(GAO, { id: messageId })).url, '/pages/module/index?id=weekly-sharing&task=' + tid);
   await f.review('approved');
   assert.equal((await list(GAO, { scope: 'done' })).requests[0].statusLabel, '已通过');
+});
+
+test('负责人提交后仅高创获得首页分享审批待办，提交重试不重复，审批通过自动撤下', async () => {
+  const f = fixture(); await f.schedule(); const file = await f.upload();
+  const todos = id => sharingHome(f.db, access, id, f.clock);
+  assert.equal((await todos(GAO)).length, 0);
+  const before = f.db.rows('teamSync')[0].home;
+  await f.submit(file); await f.submit(file);
+  assert.notEqual(f.db.rows('teamSync')[0].home, before);
+  const result = await todos(GAO);
+  assert.equal(result.length, 1); assert.equal(result[0].sharingTaskId, tid);
+  assert.equal(result[0].type, '分享审批'); assert.equal(result[0].statusLabel, '待审批');
+  assert.equal(JSON.stringify(result).includes('private-title'), false);
+  assert.equal(JSON.stringify(result).includes('secret-slides.pdf'), false);
+  for (const id of [OWNER, OTHER, ADMIN, SUPER]) assert.equal((await todos(id)).some(row => row.type === '分享审批'), false);
+  const dashboard = createHome(f.db, access, { list: async () => { throw new Error('高创无需成员审批权限'); } });
+  assert.equal((await dashboard.dashboard(GAO)).todos.filter(row => row.sharingTaskId === tid && row.type === '分享审批').length, 1);
+  const pendingCursor = f.db.rows('teamSync')[0].home;
+  await f.review('approved');
+  assert.notEqual(f.db.rows('teamSync')[0].home, pendingCursor);
+  assert.equal((await todos(GAO)).length, 0);
+  assert.equal((await dashboard.dashboard(GAO)).todos.some(row => row.sharingTaskId === tid), false);
+});
+
+test('驳回移除分享审批待办，负责人重新提交后恢复；逾期跟进不冒充待审批', async () => {
+  const f = fixture(); await f.schedule(); const file = await f.upload(); await f.submit(file);
+  const todos = id => sharingHome(f.db, access, id, f.clock);
+  await f.review('rejected', '补充内容');
+  assert.equal((await todos(GAO)).length, 0);
+  assert.equal((await todos(OWNER))[0].statusLabel, '待完成');
+  await f.submit(file, 'b'.repeat(32));
+  assert.equal((await todos(GAO)).filter(row => row.type === '分享审批').length, 1);
+  f.setTime('2026-11-09T09:00:00');
+  assert.equal((await todos(GAO))[0].statusLabel, '待审批');
+  await f.review('rejected', '补交');
+  const overdue = await todos(GAO);
+  assert.equal(overdue[0].type, '分享值班'); assert.equal(overdue[0].statusLabel, '未完成');
+  assert.equal(overdue.some(row => row.type === '分享审批'), false);
+});
+
+test('撤销高创审批角色后不再返回分享审批待办，包括查询期间撤权', async () => {
+  const f = fixture(); await f.schedule(); const file = await f.upload(); await f.submit(file);
+  let reads = 0;
+  const changingAccess = { ...access, readMember: async (db, id) => {
+    if (++reads === 2) db.put('teamMembers', GAO, f.member([]));
+    return access.readMember(db, id);
+  } };
+  assert.equal((await sharingHome(f.db, changingAccess, GAO, f.clock)).length, 0);
+  assert.equal((await sharingHome(f.db, access, GAO, f.clock)).length, 0);
 });
 test('禁止跨任务附件与伪造上传路径；值班修改受版本控制', async () => {
   const f = fixture(); await f.schedule();

@@ -42,7 +42,7 @@ Page(require('../../utils/member-page')({
     const weeklyChooseTemplate = weeklyView === 'templates' && options.choose === '1';
     this.setData({ ...module, ...(module.financeMode ? { financeClaim: /^fc_[a-f0-9]{32}$/.test(options.claim || '') ? options.claim : '' } : {}), ...(module.weeklyMode ? { weeklyPeriod, weeklyView, weeklyOwner, weeklyTemplate, weeklyChooseTemplate } : {}), ...(module.announcementsMode ? {
       announcementId: /^ann_[a-f0-9]{32}$/.test(options.announcement || '') ? options.announcement : '', composeAnnouncement: options.compose === '1'
-    } : {}), ...(module.sharingMode ? { sharingTask: /^sh_20\d{6}$/.test(options.task || '') ? options.task : '' } : {}), ...(module.challengeMode ? { challengeEvent: /^ce_[a-f0-9]{32}$/.test(options.event || '') ? options.event : '' } : {}) });
+    } : {}), ...(module.sharingMode ? { sharingTask: /^sh_20\d{6}$/.test(options.task || '') ? options.task : '' } : {}), ...(module.challengeMode ? { challengeTab: options.view === 'cancellations' ? 'cancellations' : 'overview', challengeEvent: /^ce_[a-f0-9]{32}$/.test(options.event || '') ? options.event : '' } : {}) });
     const weeklyTitle = { publish: '发布周报', settings: '周期设置', templates: '表单模板', 'template-edit': weeklyTemplate === 'new' ? '新建模板' : '编辑模板', 'template-preview': '周报预览', 'submission-preview': '周报预览', 'period-form': '编辑本期表单' }[weeklyView];
     wx.setNavigationBarTitle({ title: module.weeklyMode ? weeklyTitle || (weeklyPeriod ? weeklyView === 'team' ? '团队提交' : weeklyOwner ? '成员周报' : '周报详情' : module.title) : module.title });
     if (module.adminMode) this.loadAdminData();

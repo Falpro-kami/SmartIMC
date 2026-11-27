@@ -4,7 +4,7 @@
   <team-announcements wx:elif="{{announcementsMode}}" initial-id="{{announcementId}}" compose="{{composeAnnouncement}}" />
   <weekly-reports id="weekly-panel" wx:elif="{{weeklyMode}}" initial-period="{{weeklyPeriod}}" initial-view="{{weeklyView}}" initial-owner="{{weeklyOwner}}" initial-template="{{weeklyTemplate}}" choose-template="{{weeklyChooseTemplate}}" />
   <weekly-sharing id="sharing-panel" wx:elif="{{sharingMode}}" initial-task="{{sharingTask}}" />
-  <ai-challenge id="challenge-panel" wx:elif="{{challengeMode}}" initial-event="{{challengeEvent}}" />
+  <ai-challenge id="challenge-panel" wx:elif="{{challengeMode}}" initial-event="{{challengeEvent}}" initial-tab="{{challengeTab}}" />
   <finance-claims id="finance-panel" wx:elif="{{financeMode}}" initial-claim="{{financeClaim}}" />
   <block wx:elif="{{adminMode}}">
     <content-skeleton wx:if="{{adminLoading}}" layout="detail" label="正在读取内容" />

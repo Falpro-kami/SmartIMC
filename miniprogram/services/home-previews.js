@@ -14,11 +14,23 @@ function slides(items = []) {
     .slice(0, 4).map(item => ({ ...item, category: 'AI 挑战赛', subtitle: '进行中 · 点击查看赛事', image: CHALLENGE_IMAGE }));
   return weekly.concat(events.length ? events : [{ ...challenge }]);
 }
-module.exports = { slides,
+const weeklyCovers = require('./challenge-covers')({
+  directory: 'weekly-preview-covers', identityScope: challengeService.identityScope, removeLocal: sharing.removeLocal,
+  download: (id, file, group, progress, path) => sharing.download(id, file, progress, path)
+});
+let snapshot;
+function remember(items, currentId) {
+  snapshot = { scope: challengeService.identityScope(), items, currentId };
+}
+function restore() {
+  if (!snapshot || !snapshot.scope || snapshot.scope !== challengeService.identityScope()) return null;
+  return { ...snapshot, items: snapshot.items.filter(item => !item.endMs || item.endMs > Date.now()) };
+}
+module.exports = { slides, weeklyCovers, remember, restore, forget: () => { snapshot = null; }, challengeCovers: challengeService.covers, identityScope: challengeService.identityScope,
   load: (force = false) => cache.load('home:previews', async () => {
     const results = await Promise.allSettled([sharing.call('previews'), challengeService.call('previews')]);
     if (results.every(result => result.status === 'rejected')) throw results[0].reason;
     return { items: results.flatMap(result => result.status === 'fulfilled' ? result.value.items : []), warning: results.some(result => result.status === 'rejected') ? '部分动态暂时无法加载。' : '' };
   }, 30000, force),
-  download: (id, cover, type) => type === 'challenge' ? challengeService.download(id, cover) : sharing.download(id, cover), removeLocal: sharing.removeLocal,
+  download: (id, cover, type) => type === 'challenge' ? challengeService.covers.load(id, cover) : weeklyCovers.load(id, cover), removeLocal: sharing.removeLocal,
   subscribe: listener => cache.subscribe('home', listener), subscribeMembers: sharing.subscribeMembers };
