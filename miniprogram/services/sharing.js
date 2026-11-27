@@ -79,8 +79,7 @@ async function chooseCover() {
   if (result.stats.size > 2 * 1024 * 1024) throw new Error('封面大小不超过2MB，请选择更小的图片。');
   return { path, size: result.stats.size, name: 'cover.' + ext };
 }
-async function download(taskId, file, onProgress) {
-  const filePath = wx.env.USER_DATA_PATH + '/sharing-' + file.id + '-' + newId() + '.' + file.ext;
+async function download(taskId, file, onProgress, filePath = wx.env.USER_DATA_PATH + '/sharing-' + file.id + '-' + newId() + '.' + file.ext) {
   let offset = 0;
   await fsCall('writeFile', { filePath, data: '' });
   try {

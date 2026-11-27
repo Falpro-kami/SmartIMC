@@ -19,7 +19,7 @@ function fixture() {
   const member = roles => ({ teamId: 'IMC', status: 'active', roles, revision: 0 });
   const db = createDatabase({ teamMembers: { [GAO]: member(['sharing_reviewer']), [A]: member([]), [B]: member([]), [C]: member([]), [CHEN]: member(['leader']), [SUPER]: member(['super_admin']) },
     userProfiles: { [GAO]: { name: '高创' }, [A]: { name: '甲同学' }, [B]: { name: '乙同学' }, [C]: { name: '丙同学' }, [CHEN]: { name: '陈老师' }, [SUPER]: { name: '管理员' } },
-    teamSync: { IMC: { home: 'h', weekly: 'w', messages: 'm', members: 'u', approvals: 'a' } } });
+    teamSync: { IMC: { home: 'h', weekly: 'w', messages: 'm', members: 'u', approvals: 'a' } } }, { rejectNullFieldUpdates: true });
   const files = new Map(), deleted = [];
   const storage = { read: async id => { if (!files.has(id)) throw new Error('Missing file ' + id); return Buffer.from(files.get(id)); },
     freeze: async (bytes, ext) => { const id = 'frozen-' + ++fileNumber + '.' + ext; files.set(id, Buffer.from(bytes)); return id; },
@@ -125,6 +125,7 @@ test('移出组或撤销成员身份会立即停止作品读取，包括下载�
 
 test('评分仅高创截止后发布，须覆盖全部组；公布后成员可读成绩但不能读他组作品', async () => {
   const f = fixture(); await f.publish(); await f.register(); await f.register(C, [], '蓝图组');
+  for (const team of f.db.rows('challengeTeams')) await f.call(GAO, 'reviewRegistration', { eventId: EID, groupId: team._id, revision: team.revision, decision: 'approved' });
   const work = await f.upload(A, 'work'); await f.submit(A, work);
   await rejected(f.upload(GAO, 'scores', Buffer.from('组名,总分,位次\n向量小队,90,1')), 'NOT_CLOSED');
   f.setTime(END);
@@ -167,4 +168,64 @@ test('CSV拒绝公式、重复组、无效评分、未闭合引号与缺少列',
   for (const text of ['组名,位次\n组,1', '组名,总分,位次\n组,=1+1,1', '组名,总分,位次\n组,1,1\n组,2,2', '组名,总分,位次\n组,x,1', '组名,总分,位次\n"组,1,1', '组名,总分,位次\n组,1,0', '组名,总分,位次,备注\n组,1,1,-cmd']) {
     assert.throws(() => csv.parse(Buffer.from(text)), error => error.businessCode === 'INVALID_CSV');
   }
+});
+
+test('压缩作品按实际格式上传、覆盖和授权下载，赛事介绍仍要求文档', async () => {
+  const f = fixture(); await f.publish(); await f.register();
+  const tar = Buffer.alloc(1024);
+  const cases = [
+    ['方案.ZIP', Buffer.from('504b0506' + '00'.repeat(18), 'hex')],
+    ['多文件.rar', Buffer.from('526172211a070100', 'hex')],
+    ['模型.7z', Buffer.from('377abcaf271c', 'hex')],
+    ['源代码.tar', tar],
+    ['模型.tar.gz', require('node:zlib').gzipSync(tar)],
+    ['源代码.tar.bz2', Buffer.from('425a6839', 'hex')],
+    ['源代码.txz', Buffer.from('fd377a585a00', 'hex')],
+    ['源代码.tar.zst', Buffer.from('28b52ffd', 'hex')]
+  ];
+  let last;
+  for (const [name, bytes] of cases) {
+    const file = await f.upload(A, 'work', bytes, EID, name);
+    await f.submit(A, file, require('node:crypto').randomBytes(16).toString('hex'));
+    const own = (await f.get(B)).myTeam;
+    assert.equal(own.work.file.name, name);
+    const request = { eventId: EID, fileId: file.id, groupId: own.id, offset: 0 };
+    const slice = await f.call(B, 'downloadChunk', request);
+    assert.deepEqual(Buffer.from(slice.data, 'base64'), bytes);
+    await rejected(f.call(C, 'downloadChunk', request), 'FORBIDDEN');
+    if (last) await rejected(f.call(B, 'downloadChunk', { ...request, fileId: last }), 'NOT_FOUND');
+    last = file.id;
+  }
+  await rejected(f.upload(A, 'work', PDF, EID, '伪装.rar'), 'INVALID_FILE');
+  await rejected(f.upload(GAO, 'intro', cases[0][1], EID, '介绍.zip'), 'INVALID_FILE');
+  await rejected(f.call(A, 'prepareUpload', { eventId: EID, kind: 'work', name: '过大.7z', size: 20 * 1024 * 1024 + 1 }), 'INVALID_FILE');
+  const client = require('../miniprogram/services/challenge');
+  const formats = require('../cloudfunctions/weeklySharing/challenge-formats');
+  assert.deepEqual(client.extensionsFor('work').sort(), [...formats.works].sort());
+  assert.deepEqual(client.extensionsFor('intro').sort(), [...formats.documents].sort());
+});
+
+test('事务不返回回调值时保留云端原件，另一位成员可在空文件系统中下载相同字节', async () => {
+  const f = fixture(), tx = f.db.runTransaction.bind(f.db);
+  f.db.runTransaction = async cb => { await tx(cb); };
+  const bytes = Buffer.concat([Buffer.from('%PDF-'), require('node:crypto').randomBytes(290001)]);
+  const image = await f.upload(GAO, 'cover', PNG);
+  const intro = await f.upload(GAO, 'intro', bytes);
+  await f.call(GAO, 'save', { eventId: EID, revision: 0, name: '跨设备', startMs: START, endMs: END, coverFileId: image.id, introFileId: intro.id });
+  const file = (await f.get(C)).event.intro;
+  const service = require('../miniprogram/services/challenge');
+  const original = { wx: global.wx, app: global.getApp };
+  const disk = new Map();
+  global.getApp = () => ({ globalData: { cloudReady: true } });
+  global.wx = { env: { USER_DATA_PATH: '/device-b' },
+    cloud: { callFunction: async ({ data }) => ({ result: await f.call(C, data.action.slice(10), { ...data, action: 'downloadChunk' }) }) },
+    getFileSystemManager: () => ({
+      writeFile({ filePath, data, encoding, success }) { disk.set(filePath, Buffer.from(data, encoding)); success(); },
+      appendFile({ filePath, data, encoding, success }) { disk.set(filePath, Buffer.concat([disk.get(filePath), Buffer.from(data, encoding)])); success(); },
+      getFileInfo({ filePath, digestAlgorithm, success }) { const b=disk.get(filePath); success({size:b.length,digest:require('node:crypto').createHash(digestAlgorithm).update(b).digest('hex')}); }
+    }) };
+  try {
+    const dest = await service.download(EID, file);
+    assert.ok(dest.startsWith('/device-b/')); assert.deepEqual(disk.get(dest), bytes);
+  } finally { global.wx = original.wx; global.getApp = original.app; }
 });

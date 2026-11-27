@@ -6,8 +6,10 @@ function key(value) { return 'msg_' + createHash('sha256').update(value).digest(
 function document(result) { return Array.isArray(result.data) ? result.data[0] : result.data; }
 
 module.exports = function messages(db, access) {
+  const academic = member => member?.teamId === access.TEAM_ID && member.status === 'active' && (member.roles || []).includes('academic_admin');
   function filter(id, member, unreadOnly = false) {
     const recipients = [id];
+    if (academic(member)) recipients.push('role:academic_admin');
     if (access.allowed(member, 'members.manage')) recipients.push('role:super_admin');
     if (sharingPolicy.reviewer(member)) recipients.push('role:sharing_reviewer');
     return { teamId: access.TEAM_ID, recipientKey: db.command.in(recipients),
@@ -22,6 +24,7 @@ module.exports = function messages(db, access) {
   function visible(message, id, member) {
     return message && message.teamId === access.TEAM_ID && (message.recipientKey === id ||
       Array.isArray(message.recipientKey) && message.recipientKey.includes(id) ||
+      message.recipientKey === 'role:academic_admin' && academic(member) ||
       message.recipientKey === 'role:super_admin' && access.allowed(member, 'members.manage') ||
       message.recipientKey === 'role:sharing_reviewer' && sharingPolicy.reviewer(member));
   }
@@ -84,7 +87,7 @@ module.exports = function messages(db, access) {
         url = '/pages/module/index?id=weekly-sharing&task=' + message.subjectId;
       }
       if (message.kind === 'challenge' && /^ce_[a-f0-9]{32}$/.test(message.subjectId || '')) {
-        url = '/pages/module/index?id=ai-challenge&event=' + message.subjectId;
+        url = '/pages/module/index?id=ai-challenge&event=' + message.subjectId + (message.recipientKey === 'role:academic_admin' ? '&view=cancellations' : '');
       }
       if (markRead && !(message.readBy || []).includes(id)) {
         await reference.update({ data: { readBy: db.command.addToSet(id) } });

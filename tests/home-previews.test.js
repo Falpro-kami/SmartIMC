@@ -38,7 +38,7 @@ test('轮播变化按当前及下一张加载封面，封面失败不影响标�
   assert.equal(instance.data.current, 1);
 });
 
-test('离开首页后停止自动播放并删除封面；延迟完成的下载不会恢复图片', async () => {
+test('离开首页停止播放；延迟完成的缓存由服务保管，隐藏组件不更新', async () => {
   const removed = []; let finish;
   const { instance, definition } = widget({ download: () => new Promise(resolve => { finish = resolve; }), removeLocal: async path => removed.push(path) });
   instance.setData({ slides: previews.slides([entry]) });
@@ -46,7 +46,7 @@ test('离开首页后停止自动播放并删除封面；延迟完成的下载�
   definition.pageLifetimes.hide.call(instance);
   assert.equal(instance.data.autoplay, false);
   finish('/tmp/late-cover.png'); await request;
-  assert.deepEqual(removed, ['/tmp/late-cover.png']);
+  assert.deepEqual(removed, []);
   assert.match(instance.data.slides[0].image, /^\/assets\//);
 });
 
@@ -77,4 +77,58 @@ test('真实挑战赛封面与标题进入轮播并直达赛事，替代空态',
   assert.equal(instance.data.slides.length, 2); assert.equal(instance.data.slides[1].title, row.title);
   instance.openSlide({ currentTarget: { dataset: { id: row.id } } });
   assert.equal(urls[0], '/pages/module/index?id=ai-challenge&event=' + row.id);
+});
+
+test('首页和赛事详情共享同一封面下载，更换封面、文件丢失或账号变化后重新取图', async () => {
+  const disk = new Set(), downloads = [];
+  const original = global.wx;
+  global.wx = { env: { USER_DATA_PATH: '/tmp' }, getFileSystemManager: () => ({
+    accessSync(path) { if (!disk.has(path)) throw Error('missing'); },
+    mkdirSync(path) { disk.add(path); }, readdirSync() { return []; }
+  }) };
+  try {
+    let scope = 'member-A';
+    const cache = require('../miniprogram/services/challenge-covers')({
+      identityScope: () => scope, removeLocal: async path => disk.delete(path),
+      download: async (eid, cover, gid, progress, path) => { downloads.push(cover.id); disk.add(path); return path; }
+    });
+    const row = { type: 'challenge', id: 'ce_' + 'a'.repeat(32), title: '挑战赛', cover: { id: 'cf_A', ext: 'png' } };
+    const service = { challengeCovers: cache, identityScope: () => scope, load: async () => ({ items: [row] }),
+      download: (id, cover) => cache.load(id, cover), subscribe: () => () => {}, subscribeMembers: () => () => {} };
+    const first = widget(service);
+    first.instance.startLive();
+    await first.instance.load();
+    const path = await cache.load(row.id, row.cover);
+    first.definition.pageLifetimes.hide.call(first.instance);
+    first.definition.lifetimes.detached.call(first.instance);
+    const second = widget(service);
+    await second.instance.load();
+    assert.equal(second.instance.data.slides[1].image, path);
+    assert.equal(downloads.length, 1);
+    disk.delete(path);
+    const again = await cache.load(row.id, row.cover); assert.notEqual(again, path);
+    const next = await cache.load(row.id, { id: 'cf_B', ext: 'jpg' });
+    scope = 'member-B';
+    assert.equal(cache.peek(row.id, row.cover), ''); assert.equal(disk.has(next), false);
+    await cache.load(row.id, row.cover); assert.deepEqual(downloads, ['cf_A','cf_A','cf_B','cf_A']);
+  } finally { global.wx = original; }
+});
+
+test('标签页重建后网络响应前就恢复上次轮播位置及两类封面，相同数据刷新不重绘图片', async () => {
+  const event = { id: 'ce_' + 'a'.repeat(32), type:'challenge', title:'赛事', cover:{id:'cf_a', ext:'png'} };
+  const rows=[entry,event], cache={peek:(id)=>'/cached/'+id,synchronize(){}};
+  let saved, finish, downloads=0;
+  const mock={weeklyCovers:cache,challengeCovers:cache,identityScope:()=> 'active',
+    remember:(items,currentId)=>{saved={items,currentId};}, restore:()=>saved,
+    subscribe:()=>()=>{}, subscribeMembers:()=>()=>{}, download:async()=>{downloads++;}, load:async()=>({items:rows})};
+  const first=widget(mock);
+  await first.instance.load(); first.instance.changeSlide({detail:{current:1}});
+  first.definition.pageLifetimes.hide.call(first.instance); first.definition.lifetimes.detached.call(first.instance);
+  const next=widget({...mock,load:()=>new Promise(resolve=>{finish=resolve;})});
+  next.definition.lifetimes.attached.call(next.instance);
+  assert.equal(next.instance.data.current,1);
+  assert.deepEqual([...next.instance.data.slides.map(r=>r.image)],rows.map(r=>'/cached/'+r.id));
+  const original=next.instance.data.slides;
+  finish({items:rows}); await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(next.instance.data.slides,original); assert.equal(downloads,0);
 });

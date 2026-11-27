@@ -3,7 +3,7 @@
   <team-announcements wx:if="{{announcementsMode}}" initial-id="{{announcementId}}" compose="{{composeAnnouncement}}" />
   <weekly-reports id="weekly-panel" wx:elif="{{weeklyMode}}" initial-period="{{weeklyPeriod}}" initial-view="{{weeklyView}}" initial-owner="{{weeklyOwner}}" initial-template="{{weeklyTemplate}}" choose-template="{{weeklyChooseTemplate}}" />
   <weekly-sharing id="sharing-panel" wx:elif="{{sharingMode}}" initial-task="{{sharingTask}}" />
-  <ai-challenge id="challenge-panel" wx:elif="{{challengeMode}}" initial-event="{{challengeEvent}}" />
+  <ai-challenge id="challenge-panel" wx:elif="{{challengeMode}}" initial-event="{{challengeEvent}}" initial-tab="{{challengeTab}}" />
   <block wx:elif="{{adminMode}}">
     <view wx:if="{{adminLoading}}" class="admin-state">正在读取…</view>
     <view wx:elif="{{adminError}}" class="admin-error"><text>{{adminError}}</text><button bindtap="loadAdminData">重试</button></view>
