@@ -1,0 +1,4 @@
+<button class="post" bindtap="open" aria-label="{{post.title}}" hover-class="pressed">
+  <view wx:if="{{post.cover}}" class="cover" style="padding-top:{{ratio}}%"><image src="{{image || '/assets/home/weekly-preview.png'}}" mode="aspectFill" bindload="resize" /></view>
+  <view class="caption"><text class="title">{{post.title}}</text><text wx:if="{{post.excerpt}}" class="excerpt">{{post.excerpt}}</text><text class="date">{{post.date}}</text></view>
+</button>

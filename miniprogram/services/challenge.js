@@ -73,7 +73,7 @@ async function downloadIntro(eventId, file, progress) {
 }
 const activeIntroPaths = new Set();
 async function chooseFile(kind) {
-  if (kind === 'cover') return sharing.chooseCover();
+  if (kind === 'cover') return sharing.chooseCover(2 * 1024 * 1024);
   const [file] = await uploads.chooseDocuments({ extensions: extensionsFor(kind) });
   if (!file) throw Object.assign(new Error('未选择文件。'), { errMsg: 'cancel' });
   const max = kind === 'scores' ? 256 * 1024 : 20 * 1024 * 1024;

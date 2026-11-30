@@ -7,6 +7,7 @@
   "usingComponents": {
     "team-announcements": "/components/team-announcements/index",
     "weekly-reports": "/components/weekly-reports/index",
+    "sharing-feed": "/components/sharing-feed/index",
     "weekly-sharing": "/components/weekly-sharing/index",
     "ai-challenge": "/components/ai-challenge/index",
     "finance-claims": "/components/finance-claims/index"

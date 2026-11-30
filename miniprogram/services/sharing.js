@@ -80,18 +80,18 @@ async function upload(file, taskId, kind = 'document', forChange = false) {
   return fileView(result.file);
 }
 const fsCall = (method, data) => new Promise((resolve, reject) => wx.getFileSystemManager()[method]({ ...data, success: resolve, fail: reject }));
-async function chooseCover() {
-  const [file] = await uploads.chooseImages();
+async function chooseCover(maxBytes) {
+  const [file] = await uploads.chooseImages({ sizeType: [maxBytes ? 'compressed' : 'original'] });
   if (!file) throw Object.assign(new Error('未选择封面。'), { errMsg: 'cancel' });
   let { path } = file;
   const info = await wx.getImageInfo({ src: path });
   const ext = info.type === 'png' ? 'png' : ['jpg', 'jpeg'].includes(info.type) ? 'jpg' : '';
   if (!ext) throw new Error('请选择 JPG 或 PNG 封面。');
-  if (ext === 'jpg') {
+  if (maxBytes && ext === 'jpg') {
     try { const compressed = await wx.compressImage({ src: path, quality: 65 }); path = compressed.tempFilePath; } catch (_) {}
   }
   const result = await fsCall('stat', { path });
-  if (result.stats.size > 2 * 1024 * 1024) throw new Error('封面大小不超过2MB，请选择更小的图片。');
+  if (maxBytes && result.stats.size > maxBytes) throw new Error('封面大小不超过2MB，请选择更小的图片。');
   return { path, size: result.stats.size, name: 'cover.' + ext };
 }
 function download(taskId, file, onProgress, filePath) {

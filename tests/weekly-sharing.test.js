@@ -15,7 +15,7 @@ const uid = value => 'user_' + String(value).repeat(32);
 const OWNER = uid(1), GAO = policy.REVIEWER_ID, OTHER = uid(3), ADMIN = uid(4), SUPER = uid(5);
 const tid = 'sh_20261102', weekStart = '2026-11-02';
 const timestamp = value => Date.parse(value + '+08:00');
-function fixture(bytes = Buffer.from('%PDF-1.7\nprivate sharing content')) {
+function fixture(bytes = Buffer.from('%PDF-1.7\nprivate sharing content'), coverSize = 0) {
   let now = timestamp('2026-11-02T08:00:00');
   const member = roles => ({ teamId: 'IMC', status: 'active', roles, revision: 0 });
   const db = createDatabase({
@@ -24,15 +24,22 @@ function fixture(bytes = Buffer.from('%PDF-1.7\nprivate sharing content')) {
     teamSync: { IMC: { home: 'h', messages: 'm', approvals: 'a', weekly: 'w', members: 'u' } }
   }, { rejectNullFieldUpdates: true });
   const files = new Map(), coverFiles = new Map(), coverPaths = new Set();
-  const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=', 'base64');
+  const sampleImage = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=', 'base64');
+  const image = coverSize ? Buffer.concat([sampleImage, Buffer.alloc(coverSize)]) : sampleImage;
   let copies = 0, onSlice;
   const storage = { read: async path => {
       if (path.startsWith('server-owned-')) return files.get(path);
       return coverPaths.has(path) ? image : bytes;
     },
+    openStream: async path => require('node:stream').Readable.from([coverPaths.has(path) ? image : bytes]),
     freeze: async (buffer, ext, stem) => {
       const id = 'server-owned-' + (stem || ++copies);
-      files.set(id, Buffer.from(buffer));
+      if (Buffer.isBuffer(buffer)) files.set(id, Buffer.from(buffer));
+      else {
+        const chunks = [];
+        for await (const part of buffer) chunks.push(part);
+        files.set(id, Buffer.concat(chunks));
+      }
       return id;
     },
     slice: async (id, offset, length) => { if (onSlice) await onSlice(); return files.get(id).subarray(offset, offset + length); } };
@@ -200,6 +207,47 @@ test('首次审核期间的改稿不能引用搭档私有文件，驳回改稿�
   assert.equal((await f.call(OTHER, 'previews')).items[0].title, previous.submission.title);
 });
 
+test('超出旧限额的单个文件、合计与封面可上传，审批后其他成员读回原件', async () => {
+  const bytes = Buffer.alloc(51 * 1024 * 1024 + 1, 90);
+  bytes.write('%PDF-1.7');
+  const f = fixture(bytes, 3 * 1024 * 1024);
+  await f.schedule();
+  const file = await f.upload(), cover = await f.cover();
+  assert.ok(cover.size > 2 * 1024 * 1024);
+  await f.submit(file);
+  const chunk = (id, offset) => f.call(OTHER, 'downloadChunk', { taskId: tid, fileId: id, offset });
+  await forbidden(chunk(file.id, 0));
+  await f.review('approved');
+  const last = await chunk(file.id, bytes.length - 17);
+  assert.equal(last.total, bytes.length);
+  assert.deepEqual(Buffer.from(last.data, 'base64'), bytes.subarray(-17));
+  assert.equal(last.sha1, require('node:crypto').createHash('sha1').update(bytes).digest('hex'));
+  assert.equal((await chunk(cover.id, cover.size - 1)).total, cover.size);
+});
+
+test('团队分享流按周连续翻页，只返回正式内容，限制在职成员访问', async () => {
+  const f = fixture(); await f.schedule(); const file = await f.upload();
+  const feed = (id, before) => f.call(id, 'feed', { before });
+  assert.equal((await feed(OTHER)).uploadTask, tid);
+  await f.submit(file); assert.equal((await feed(OTHER)).items.length, 0);
+  await f.review('approved');
+  const row = f.db.rows('sharingTasks')[0];
+  for (let i = 1; i <= 16; i++) {
+    const date = new Date(row.startMs - i * 7 * policy.DAY + 8 * 3600000).toISOString().slice(0,10);
+    f.db.put('sharingTasks', 'sh_' + date.replace(/-/g, ''), { ...row, weekStart: date, archived: i === 4,
+      reviewState: i === 8 ? 'pending' : 'approved', changeRequest: { title: '保密改稿' } });
+  }
+  const first = await feed(OTHER), second = await feed(OTHER, first.next);
+  assert.equal(first.uploadTask, ''); assert.equal(first.items.length, 12);
+  assert.equal(second.items.length, 3); assert.equal(second.next, '');
+  const ids = [...first.items, ...second.items].map(item => item.id);
+  assert.equal(new Set(ids).size, 15); assert.deepEqual(ids, ids.slice().sort().reverse());
+  assert.deepEqual(Object.keys(second.items[0]).sort(), ['cover', 'excerpt', 'id', 'publishedMs', 'title']);
+  assert.equal(JSON.stringify(second).includes('保密改稿'), false);
+  f.db.put('teamMembers', OTHER, { teamId: 'IMC', status: 'removed', roles: [] });
+  await assert.rejects(feed(OTHER), e => e.businessCode === 'MEMBERSHIP_REQUIRED');
+});
+
 test('每周分享接受 RAR、7Z 和 ZIP 原件，审核前后按成员权限下载', async () => {
   // Each archive contains one file named "a" with the contents "IMC".
   const samples = {
@@ -221,14 +269,14 @@ test('每周分享接受 RAR、7Z 和 ZIP 原件，审核前后按成员权限�
   }
 });
 
-test('分享附件拒绝仅修改后缀的压缩包、超限压缩包和压缩包封面', async () => {
+test('分享附件校验压缩包格式，取消文件字节数上限', async () => {
   const f = fixture();
   await f.schedule();
   const invalid = promise => assert.rejects(promise, error => error.businessCode === 'INVALID_FILE');
   for (const extension of ['rar', '7z', 'zip']) await invalid(f.upload(OWNER, '文档.' + extension));
   await invalid(f.upload(OWNER, '材料.tar'));
   await invalid(f.call(OWNER, 'prepareUpload', { taskId: tid, name: '封面.zip', size: 100, kind: 'cover' }));
-  await invalid(f.call(OWNER, 'prepareUpload', { taskId: tid, name: '材料.zip', size: 20 * 1024 * 1024 + 1 }));
+  assert.ok((await f.call(OWNER, 'prepareUpload', { taskId: tid, name: '材料.zip', size: 60 * 1024 * 1024 })).id);
 });
 
 test('首页仅展示已审批分享的标题和封面，未公开内容对所有角色都不进入轮播', async () => {
@@ -268,9 +316,10 @@ test('封面必须是本任务上传人的图片，不能拿搭档封面或图�
 test('封面上传校验格式与大小，并支持非负责人并复核成员资格', async () => {
   const f = fixture(); await f.schedule();
   assert.ok((await f.call(GAO, 'prepareUpload', { taskId: tid, kind: 'cover', name: 'cover.png', size: 68 })).id);
-  for (const data of [{ name: 'cover.svg', size: 50 }, { name: 'cover.png', size: 2 * 1024 * 1024 + 1 }, { name: 'cover.pdf', size: 50 }]) {
+  for (const data of [{ name: 'cover.svg', size: 50 }, { name: 'cover.pdf', size: 50 }]) {
     await assert.rejects(f.call(OWNER, 'prepareUpload', { taskId: tid, kind: 'cover', ...data }), error => error.businessCode === 'INVALID_FILE');
   }
+  assert.ok((await f.call(OWNER, 'prepareUpload', { taskId: tid, kind: 'cover', name: 'cover.png', size: 4 * 1024 * 1024 })).id);
   const malformed = await f.call(OWNER, 'prepareUpload', { taskId: tid, kind: 'cover', name: 'fake.jpg', size: Buffer.byteLength('%PDF-1.7\nprivate sharing content') });
   await assert.rejects(f.call(OWNER, 'finishUpload', { fileId: malformed.id, fileID: 'cloud://well-leopon-d5glrufc6e4fd4413.7765-well-leopon-d5glrufc6e4fd4413-1516940081/' + malformed.cloudPath }), error => error.businessCode === 'INVALID_FILE');
   const file = await f.upload(), cover = await f.cover(); await f.submit(file); await f.review('approved');

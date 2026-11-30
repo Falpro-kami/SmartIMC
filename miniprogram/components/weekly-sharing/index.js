@@ -1,7 +1,7 @@
 const sharing = require('../../services/sharing');
 const uploads = require('../../services/uploads');
 Component({
-  properties: { initialTask: { type: String, value: '' } },
+  properties: { scheduleContext: { type: Boolean, value: false }, initialTask: { type: String, value: '' } },
   data: { mode: 'list', loading: true, busy: false, error: '', actionError: '', tasks: [], selected: null, canManage: false, isReviewer: false,
     filter: 'all', mine: false, hasMore: false, filters: [{ id: 'all', label: '全部' }, { id: 'pending', label: '待完成' }, { id: 'completed', label: '已完成' }, { id: 'incomplete', label: '未完成' }, { id: 'archived', label: '已归档' }],
     calendarMonth: sharing.monthKey(), calendarWeeks: [], selectedWeek: '', weekdays: ['一', '二', '三', '四', '五', '六', '日'], calendar: sharing.calendar(sharing.monthKey(), []),
@@ -92,7 +92,7 @@ Component({
       const base = editingChange && selected.ownChange && selected.changeRequest?.state === 'rejected' ? selected.changeRequest : submission;
       const editable = editingChange || selected.canUpload;
       if (!preserve) { this._dirty = false; this._requestId = null; }
-      this.setData({ mode: 'detail', selected, editingChange: !!editingChange, canManage: result.canManage, isReviewer: result.isReviewer, loading: false,
+      this.setData({ mode: 'detail', selected, reading: selected.reviewState === 'approved' && !this.properties.scheduleContext, editingChange: !!editingChange, canManage: result.canManage, isReviewer: result.isReviewer, loading: false,
         ...(!preserve ? { files: editable && base ? base.files : [], cover: editable && base ? base.cover || null : null,
           title: editable && base ? base.title : '', note: editable && base ? base.note : '' } : {}), comment: '' });
       if (!preserve) this.loadCover(selected.id, base?.cover);
@@ -156,7 +156,7 @@ Component({
     loadMore() { if (!this.data.loading && this.data.hasMore && !this.data.busy) return this.load(true); },
     openTask(event) {
       const task = this.data.tasks.find(row => row.id === event.currentTarget.dataset.id);
-      if (task) wx.navigateTo({ url: '/pages/module/index?id=weekly-sharing&task=' + task.id });
+      if (task) wx.navigateTo({ url: '/pages/module/index?id=weekly-sharing&view=schedule&task=' + task.id });
     },
     backToList() {
       if (this.data.busy) return;
@@ -247,7 +247,6 @@ Component({
         const chosen = await uploads.chooseDocuments({ count: 5 - this.data.files.length, extensions: sharing.attachmentExtensions });
         for (const file of chosen) {
           if (!this.canContinueUpload(taskId, scope)) return;
-          if (file.size > 20 * 1024 * 1024 || this.data.files.reduce((sum, row) => sum + row.size, file.size) > 50 * 1024 * 1024) throw new Error('单个文件不超过20MB，合计不超过50MB。');
           const uploaded = await sharing.upload(file, taskId, 'document', this.data.editingChange);
           if (!this.canContinueUpload(taskId, scope)) return;
           this._dirty = true; this._requestId = null;

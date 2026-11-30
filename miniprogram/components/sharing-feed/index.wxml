@@ -1,0 +1,6 @@
+<view class="feed-header"><text class="feed-title">分享广场</text><view class="feed-actions"><button class="schedule" bindtap="schedule">值班安排</button><button wx:if="{{uploadTask}}" class="upload" bindtap="upload">上传分享</button></view></view>
+<view wx:if="{{count}}" class="feed-columns"><view wx:for="{{[0, 1]}}" wx:for-item="side" wx:key="*this" class="feed-column"><post-card class="feed-post" wx:for="{{columns[side]}}" wx:key="id" post="{{item}}" /></view></view>
+<content-skeleton wx:if="{{loading}}" layout="{{count ? 'progress' : 'rows'}}" label="正在读取分享" />
+<view wx:elif="{{error}}" class="state"><text>{{error}}</text><button bindtap="retry">重试</button></view>
+<view wx:elif="{{!count}}" class="state">暂无已发布的分享</view>
+<button wx:elif="{{next}}" class="more" bindtap="more">查看更多分享</button>

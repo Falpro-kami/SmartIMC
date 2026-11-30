@@ -1,14 +1,18 @@
 const { randomUUID } = require('node:crypto');
 const https = require('node:https');
-const MAX = 20 * 1024 * 1024;
+const MAX = 20 * 1024 * 1024; // In-memory reads for challenge files and legacy image rendering.
 module.exports = (cloud, get = https.get) => {
-  async function bytes(fileID, offset, length, total) {
+  async function fileUrl(fileID) {
     const result = await cloud.getTempFileURL({ fileList: [fileID] });
     const file = (result.fileList || []).find(item => item.fileID === fileID && item.status === 0 && /^https:\/\//.test(item.tempFileURL));
     if (!file) throw new Error('File cannot be read');
+    return file.tempFileURL;
+  }
+  async function bytes(fileID, offset, length, total) {
+    const url = await fileUrl(fileID);
     return new Promise((resolve, reject) => {
       const last = offset + length - 1;
-      const request = get(file.tempFileURL, { headers: { Range: 'bytes=' + offset + '-' + last } }, response => {
+      const request = get(url, { headers: { Range: 'bytes=' + offset + '-' + last } }, response => {
         const chunks = []; let received = 0;
         const partial = total !== undefined;
         if (partial ? response.statusCode !== 206 || response.headers['content-range'] !== 'bytes ' + offset + '-' + last + '/' + total : ![200, 206].includes(response.statusCode)) {
@@ -34,6 +38,19 @@ module.exports = (cloud, get = https.get) => {
     });
   }
   return {
+    async openStream(fileID, size) {
+      const url = await fileUrl(fileID);
+      return new Promise((resolve, reject) => {
+        const request = get(url, {}, response => {
+          if (response.statusCode !== 200 || Number(response.headers['content-length']) !== size) {
+            response.destroy(); reject(new Error('云端文件大小与上传记录不一致。')); return;
+          }
+          resolve(response);
+        });
+        request.on('error', reject);
+        request.setTimeout(20000, () => request.destroy(new Error('文件传输超时。')));
+      });
+    },
     read: fileID => bytes(fileID, 0, MAX),
     async freeze(buffer, ext, stem = randomUUID()) {
       const cloudPath = 'sharing-files/' + stem + '.' + ext;

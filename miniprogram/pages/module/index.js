@@ -42,17 +42,18 @@ Page(require('../../utils/member-page')({
     const weeklyChooseTemplate = weeklyView === 'templates' && options.choose === '1';
     this.setData({ ...module, ...(module.financeMode ? { financeClaim: /^fc_[a-f0-9]{32}$/.test(options.claim || '') ? options.claim : '' } : {}), ...(module.weeklyMode ? { weeklyPeriod, weeklyView, weeklyOwner, weeklyTemplate, weeklyChooseTemplate } : {}), ...(module.announcementsMode ? {
       announcementId: /^ann_[a-f0-9]{32}$/.test(options.announcement || '') ? options.announcement : '', composeAnnouncement: options.compose === '1'
-    } : {}), ...(module.sharingMode ? { sharingTask: /^sh_20\d{6}$/.test(options.task || '') ? options.task : '' } : {}), ...(module.challengeMode ? { challengeTab: options.view === 'cancellations' ? 'cancellations' : 'overview', challengeEvent: /^ce_[a-f0-9]{32}$/.test(options.event || '') ? options.event : '' } : {}) });
+    } : {}), ...(module.sharingMode ? { sharingSchedule: options.view === 'schedule', sharingTask: /^sh_20\d{6}$/.test(options.task || '') ? options.task : '' } : {}), ...(module.challengeMode ? { challengeTab: options.view === 'cancellations' ? 'cancellations' : 'overview', challengeEvent: /^ce_[a-f0-9]{32}$/.test(options.event || '') ? options.event : '' } : {}) });
     const weeklyTitle = { publish: '发布周报', settings: '周期设置', templates: '表单模板', 'template-edit': weeklyTemplate === 'new' ? '新建模板' : '编辑模板', 'template-preview': '周报预览', 'submission-preview': '周报预览', 'period-form': '编辑本期表单' }[weeklyView];
     wx.setNavigationBarTitle({ title: module.weeklyMode ? weeklyTitle || (weeklyPeriod ? weeklyView === 'team' ? '团队提交' : weeklyOwner ? '成员周报' : '周报详情' : module.title) : module.title });
     if (module.adminMode) this.loadAdminData();
   },
   onUnload() { this._unloaded = true; this._downloads = {}; },
   onShow() { if (this.data.adminMode && !this.data.creating && !this.data.downloading) return this.loadAdminData(); },
+  onReachBottom() { if (this.data.sharingMode) this.selectComponent('#sharing-feed')?.more(); },
   async onPullDownRefresh() { try {
     const weekly = this.data.weeklyMode && this.selectComponent('#weekly-panel');
     if (weekly) await weekly.refresh(true);
-    else if (this.data.sharingMode) { const sharing = this.selectComponent('#sharing-panel'); if (sharing) await sharing.refresh(); }
+    else if (this.data.sharingMode) { const sharing = this.selectComponent('#sharing-feed') || this.selectComponent('#sharing-panel'); if (sharing) await sharing.refresh(); }
     else if (this.data.challengeMode) { const challenge = this.selectComponent('#challenge-panel'); if (challenge) await challenge.refresh(); }
     else if (this.data.financeMode) { const finance = this.selectComponent('#finance-panel'); if (finance) await finance.refresh(); }
     else if (this.data.adminMode) await this.loadAdminData(true);

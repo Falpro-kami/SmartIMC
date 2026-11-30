@@ -1,0 +1,10 @@
+.post { display:block; width:100%; padding:0; margin:0 0 12px; overflow:hidden; border-radius:12px; background:white; color:#1b2b43; text-align:left; line-height:normal; }
+.post::after { border:1px solid #dde5ef; border-radius:24px; }
+.pressed { opacity:.85; }
+.cover { position:relative; height:0; background:#e8eef6; }
+.cover image { position:absolute; inset:0; width:100%; height:100%; }
+.caption { padding:10px 11px 12px; }
+.title,.excerpt { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; word-break:break-word; }
+.title { font-size:16px; line-height:1.4; font-weight:600; }
+.excerpt { color:#657286; font-size:13px; line-height:1.45; margin-top:5px; }
+.date { display:block; margin-top:9px; color:#677589; font-size:11px; }

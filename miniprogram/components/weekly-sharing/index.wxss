@@ -98,3 +98,7 @@ button[disabled] { opacity: .5; }
 .binding-meta { display: block; color: #8c99ae; font-size: 10px; line-height: 18px; }
 .task-info-title { margin: 0; font-size: 16px; }
 .sharing-cover { display: block; width: 100%; height: 170px; margin: 12px 0; border-radius: 10px; background: #edf2ff; }
+.article { overflow:hidden; padding:0 16px 16px; }
+.article .sharing-cover { width:calc(100% + 32px); height:auto; margin:0 -16px 18px; border-radius:0; }
+.article .section-title { margin-top:16px; font-size:22px; font-weight:650; line-height:1.45; }
+.article .content { margin:14px 0 18px; line-height:1.75; }

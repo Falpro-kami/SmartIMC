@@ -3,7 +3,8 @@
   <view wx:if="{{settingsTarget}}"><view wx:if="{{settingsRedirectError}}" class="admin-error"><text>页面打开失败，请重试。</text><button bindtap="openSettingsRedirect">重试</button></view><view wx:else class="admin-state">正在打开页面…</view></view>
   <team-announcements wx:elif="{{announcementsMode}}" initial-id="{{announcementId}}" compose="{{composeAnnouncement}}" />
   <weekly-reports id="weekly-panel" wx:elif="{{weeklyMode}}" initial-period="{{weeklyPeriod}}" initial-view="{{weeklyView}}" initial-owner="{{weeklyOwner}}" initial-template="{{weeklyTemplate}}" choose-template="{{weeklyChooseTemplate}}" />
-  <weekly-sharing id="sharing-panel" wx:elif="{{sharingMode}}" initial-task="{{sharingTask}}" />
+  <sharing-feed wx:elif="{{sharingMode && !sharingSchedule && !sharingTask}}" id="sharing-feed" />
+  <weekly-sharing schedule-context="{{sharingSchedule}}" id="sharing-panel" wx:elif="{{sharingMode}}" initial-task="{{sharingTask}}" />
   <ai-challenge id="challenge-panel" wx:elif="{{challengeMode}}" initial-event="{{challengeEvent}}" initial-tab="{{challengeTab}}" />
   <finance-claims id="finance-panel" wx:elif="{{financeMode}}" initial-claim="{{financeClaim}}" />
   <block wx:elif="{{adminMode}}">

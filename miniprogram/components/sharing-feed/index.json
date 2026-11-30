@@ -1,0 +1,1 @@
+{ "component": true, "usingComponents": { "post-card": "../sharing-post/index", "content-skeleton": "../content-skeleton/index" } }

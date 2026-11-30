@@ -29,12 +29,12 @@ function valid(bytes, ext) {
   const size = dimensions(bytes, ext);
   return !!size && bytes.length <= LIMIT && size.every(value => value > 0 && value <= 8192) && size[0] * size[1] <= 20000000;
 }
-function validAttachment(bytes, ext) {
+function validAttachment(bytes, ext, size = bytes.length) {
   if (ext === 'gif') return bytes.length >= 13 && ['GIF87a', 'GIF89a'].includes(bytes.toString('latin1', 0, 6)) &&
     bytes.readUInt16LE(6) > 0 && bytes.readUInt16LE(8) > 0;
   if (ext === 'webp') return bytes.length >= 20 && bytes.toString('latin1', 0, 4) === 'RIFF' &&
-    bytes.readUInt32LE(4) === bytes.length - 8 && bytes.toString('latin1', 8, 12) === 'WEBP' &&
-    ['VP8 ', 'VP8L', 'VP8X'].includes(bytes.toString('latin1', 12, 16)) && bytes.readUInt32LE(16) <= bytes.length - 20;
+    bytes.readUInt32LE(4) === size - 8 && bytes.toString('latin1', 8, 12) === 'WEBP' &&
+    ['VP8 ', 'VP8L', 'VP8X'].includes(bytes.toString('latin1', 12, 16)) && bytes.readUInt32LE(16) <= size - 20;
   return !!dimensions(bytes, ext)?.every(value => value > 0);
 }
 module.exports = { LIMIT, EXTENSIONS, valid, dimensions, attachmentExtensions, validAttachment };

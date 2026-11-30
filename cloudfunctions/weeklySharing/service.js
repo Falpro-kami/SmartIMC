@@ -1,4 +1,4 @@
-const { createHash, randomUUID } = require('node:crypto');
+const { randomUUID } = require('node:crypto');
 const policy = require('./policy');
 const notices = require('./notifications');
 const sync = require('./sync');
@@ -6,15 +6,9 @@ const covers = require('./cover');
 const imagePreviews = require('./image-preview');
 const { reject } = policy;
 const PREFIX = 'cloud://well-leopon-d5glrufc6e4fd4413.7765-well-leopon-d5glrufc6e4fd4413-1516940081/';
-const FILE_LIMIT = 20 * 1024 * 1024, TOTAL_LIMIT = 50 * 1024 * 1024;
-const { documents, signature } = require('./challenge-formats');
+const archiveUpload = require('./archive-upload');
+const { documents } = require('./challenge-formats');
 const EXTENSIONS = documents.concat(['rar', '7z', 'zip'], covers.attachmentExtensions);
-function validUpload(bytes, file) {
-  if (!Buffer.isBuffer(bytes) || bytes.length !== file.size) return false;
-  if (file.kind === 'cover') return covers.valid(bytes, file.ext);
-  if (bytes.length > FILE_LIMIT) return false;
-  return covers.attachmentExtensions.includes(file.ext) ? covers.validAttachment(bytes, file.ext) : signature(bytes, file.ext);
-}
 const document = result => Array.isArray(result.data) ? result.data[0] : result.data;
 const validTask = id => typeof id === 'string' && /^sh_20\d{6}$/.test(id);
 const validFile = id => typeof id === 'string' && /^sf_[a-f0-9]{32}$/.test(id);
@@ -88,6 +82,22 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
     const names = new Map(profiles.map(row => [row._id, row.name || '-']));
     if (!policy.manager(await authorize(id))) reject('FORBIDDEN', '值班表管理权限已变化。');
     return { ok: true, members: rows.map(row => ({ id: row._id, name: names.get(row._id) || '-' })), nextOffset: offset + rows.length, hasMore: result.data.length > 50 };
+  }
+  async function feed(id, event) {
+    await authorize(id);
+    if (event.before !== undefined && !validTask(event.before)) reject('INVALID_INPUT', '分享分页参数不正确。');
+    const filter = { teamId: 'IMC', archived: db.command.neq(true), reviewState: 'approved', 'submission.state': 'approved' };
+    if (event.before) filter._id = db.command.lt(event.before);
+    const result = await db.collection('sharingTasks').where(filter).orderBy('_id', 'desc').limit(13).get();
+    const now = clock(), monday = new Date(policy.weekWindow(now).startMs + 8 * 3600000).toISOString().slice(0, 10);
+    const current = await read(db, 'sharingTasks', 'sh_' + monday.replace(/-/g, ''));
+    const member = await authorize(id);
+    const rows = result.data.slice(0, 12);
+    return { ok: true, items: rows.map(row => ({ id: row._id, title: row.submission.title,
+      excerpt: (row.submission.note || '').slice(0, 90), publishedMs: row.submission.reviewedMs || row.submission.submittedMs,
+      cover: row.submission.cover ? policy.fileView(row.submission.cover) : null })),
+      next: result.data.length > rows.length ? rows[rows.length - 1]._id : '',
+      uploadTask: current?.teamId === 'IMC' && policy.canUpload(current, id, member, now) ? current._id : '' };
   }
   async function previews(id) {
     await authorize(id);
@@ -166,7 +176,7 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
     const kind = event.kind === undefined ? 'document' : event.kind;
     if (!['document', 'cover'].includes(kind)) reject('INVALID_FILE', '请选择分享文件或封面图片。');
     const isCover = kind === 'cover';
-    if (!name || name.length > 120 || /[\x00-\x1f/\\]/.test(name) || !(isCover ? covers.EXTENSIONS : EXTENSIONS).includes(ext) || !Number.isSafeInteger(event.size) || event.size < 1 || event.size > (isCover ? covers.LIMIT : FILE_LIMIT)) reject('INVALID_FILE', isCover ? '封面支持 JPG、PNG，大小不超过2MB。' : '支持 JPG、JPEG、PNG、GIF、WebP 图片，PDF、Word、PPT、Excel 文档和 RAR、7Z、ZIP 压缩包，单个文件不超过20MB。');
+    if (!name || name.length > 120 || /[\x00-\x1f/\\]/.test(name) || !(isCover ? covers.EXTENSIONS : EXTENSIONS).includes(ext) || !Number.isSafeInteger(event.size) || event.size < 1) reject('INVALID_FILE', isCover ? '封面支持 JPG、PNG。' : '支持 JPG、JPEG、PNG、GIF、WebP 图片，PDF、Word、PPT、Excel 文档和 RAR、7Z、ZIP 压缩包。');
     const fid = 'sf_' + randomUUID().replace(/-/g, ''), path = 'sharing-uploads/' + id + '/' + fid + '.' + ext;
     await db.runTransaction(async tx => {
       const row = await uploadable(tx, id, event.taskId, event.forChange === true);
@@ -183,10 +193,7 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
     await uploadable(db, id, file.taskId, file.forChange);
     if (file.status === 'ready') return { ok: true, file: policy.fileView(file) };
     if (clock() - file.createdMs > policy.DAY) reject('EXPIRED', '上传已过期，请重新选择文件。');
-    const bytes = await storage.read(PREFIX + file.path);
-    if (!validUpload(bytes, file)) reject('INVALID_FILE', '文件内容与格式或大小不匹配。');
-    const sha256 = createHash('sha256').update(bytes).digest('hex'), fileID = await storage.freeze(bytes, file.ext);
-    const sha1 = createHash('sha1').update(bytes).digest('hex');
+    const { sha256, sha1, fileID } = await archiveUpload(storage, PREFIX + file.path, file);
     let transactionError;
     try {
       await db.runTransaction(async tx => {
@@ -233,7 +240,6 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
       }
       const cover = await attachment(event.coverFileId, true), files = [];
       for (const fid of event.fileIds) files.push(await attachment(fid, false));
-      if (files.reduce((sum, file) => sum + file.size, 0) > TOTAL_LIMIT) reject('FILE_LIMIT', '附件总大小不超过50MB。');
       const version = Math.max(row.submission?.version || 0, row.changeRequest?.version || 0) + 1;
       const submittedMs = clock();
       const submission = { ownerId: id, title, note, files, cover, version, state: 'pending', submittedMs,
@@ -316,7 +322,7 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
   }
   async function dispatch(id, event) {
     if (typeof event.action === 'string' && event.action.startsWith('challenge.')) return require('./challenge-service')(db, cloud, access, clock, storage).dispatch(id, { ...event, action: event.action.slice(10) });
-    const handlers = { get, list, previews, members, saveTask, setArchived, prepareUpload, finishUpload, submit, submitChange: submit, review, reviewChange: review, downloadChunk,
+    const handlers = { get, list, previews, feed, members, saveTask, setArchived, prepareUpload, finishUpload, submit, submitChange: submit, review, reviewChange: review, downloadChunk,
       roster: (actor, data) => require('./roster')(db, authorize, clock).preview(actor, data),
       importRoster: (actor, data) => require('./roster')(db, authorize, clock).import(actor, data) };
     handlers.initialize = async actor => {
