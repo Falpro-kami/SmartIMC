@@ -124,6 +124,19 @@ test('模型自行选择来源，领导看到未提交名单，普通成员只�
   await assert.rejects(adapter.financeDetail({ ...active, _id: 'editor' }, claim), error => error.businessCode === 'NOT_FOUND');
 });
 
+test('学术管理员可在助手中审核队列查到历史分享，撤权后不能再读私密引用', async () => {
+  const taskId = 'sh_20250106';
+  const db = database({ sharingTasks: { [taskId]: { teamId: 'IMC', weekStart: '2025-01-06', startMs: 1736092800000,
+    assigneeIds: ['owner'], assigneeNames: ['值班同学'], revision: 2, reviewState: 'pending',
+    submission: { state: 'pending', ownerId: 'owner', title: '未公开主题' } } } });
+  const adapter = business(db), reviewer = { ...active, _id: 'editor', roles: ['academic_admin'] };
+  const [item] = await adapter.lookup(reviewer, { source: 'approvals' });
+  assert.equal(item.title, '未公开主题');
+  assert.doesNotMatch(item.text, /值班同学|2025-01-06/);
+  assert.equal(await adapter.canReadCitation(reviewer, item), true);
+  assert.equal(await adapter.canReadCitation({ ...reviewer, roles: [] }, item), false);
+});
+
 test('助手按日期和财务角色检索报销，历史引用随角色撤销失效', async () => {
   const id = number => 'fc_' + String(number).padStart(32, '0');
   const createdMs = Date.parse('2026-11-13T00:00:00+08:00');

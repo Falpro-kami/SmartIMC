@@ -8,7 +8,7 @@ module.exports = async function workflowApprovals(db, access, id, { source, scop
   const mine = scope === 'mine', done = scope === 'done';
   const allowed = member => policy.active(member) && (mine ||
     (source === 'finance' && member.roles?.includes('finance_admin')) ||
-    (source === 'challenge' && policy.reviewer(member)));
+    (source === 'challenge' && policy.manager(member)));
   const forbidden = { ok: false, code: 'FORBIDDEN', message: '当前身份无法读取这些流程。' };
   if (!allowed(await access.readMember(db, id))) return forbidden;
   const filter = { teamId: access.TEAM_ID };

@@ -3,7 +3,7 @@ const sync = require('./sync');
 const document = result => Array.isArray(result.data) ? result.data[0] : result.data;
 module.exports = async (db, actorId) => db.runTransaction(async tx => {
   const member = document(await tx.collection('teamMembers').doc(actorId).get());
-  if (!policy.reviewer(member)) policy.reject('FORBIDDEN', '仅高创可完成分享权限绑定。');
+  if (!policy.manager(member)) policy.reject('FORBIDDEN', '仅高创可完成分享权限绑定。');
   const securityRef = tx.collection('teamSecurity').doc('IMC');
   const security = document(await securityRef.get());
   if (!security) throw new Error('Team security is not initialized');

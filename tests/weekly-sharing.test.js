@@ -22,7 +22,7 @@ function fixture() {
     teamMembers: { [OWNER]: member([]), [GAO]: member(['academic_admin']), [OTHER]: member([]), [ADMIN]: member(['academic_admin']), [SUPER]: member(['super_admin']) },
     userProfiles: { [OWNER]: { name: '值班同学' }, [GAO]: { name: '高创' } },
     teamSync: { IMC: { home: 'h', messages: 'm', approvals: 'a', weekly: 'w', members: 'u' } }
-  });
+  }, { rejectNullFieldUpdates: true });
   const bytes = Buffer.from('%PDF-1.7\nprivate sharing content'), files = new Map(), coverFiles = new Map();
   const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=', 'base64');
   let copies = 0, onSlice;
@@ -45,8 +45,8 @@ function fixture() {
     const file = (await call(owner, 'finishUpload', { fileId: prepared.id, fileID })).file;
     coverFiles.set(owner, file); return file;
   };
-  const submit = async (file, requestId = 'a'.repeat(32)) => call(OWNER, 'submit', { taskId: tid, revision: (await get()).task.revision,
-    title: 'private-title', note: 'private-note', coverFileId: (await cover()).id, fileIds: [file.id], requestId });
+  const submit = async (file, requestId = 'a'.repeat(32), uploader = OWNER) => call(uploader, 'submit', { taskId: tid, revision: (await get(uploader)).task.revision,
+    title: 'private-title', note: 'private-note', coverFileId: (await cover(uploader)).id, fileIds: [file.id], requestId });
   const review = async (decision, comment = '') => {
     const row = (await get(GAO)).task;
     return call(GAO, 'review', { taskId: tid, revision: row.revision, version: row.submission.version, decision, comment });
@@ -90,9 +90,9 @@ test('封面必须是本任务上传人的图片，不能拿搭档封面或图�
   await forbidden(f.call(OWNER, 'submit', { ...data, coverFileId: own.id }));
 });
 
-test('封面上传校验格式与大小，并沿用负责人权限及成员撤销检查', async () => {
+test('封面上传校验格式与大小，并支持非负责人并复核成员资格', async () => {
   const f = fixture(); await f.schedule();
-  await forbidden(f.call(GAO, 'prepareUpload', { taskId: tid, kind: 'cover', name: 'cover.png', size: 68 }));
+  assert.ok((await f.call(GAO, 'prepareUpload', { taskId: tid, kind: 'cover', name: 'cover.png', size: 68 })).id);
   for (const data of [{ name: 'cover.svg', size: 50 }, { name: 'cover.png', size: 2 * 1024 * 1024 + 1 }, { name: 'cover.pdf', size: 50 }]) {
     await assert.rejects(f.call(OWNER, 'prepareUpload', { taskId: tid, kind: 'cover', ...data }), error => error.businessCode === 'INVALID_FILE');
   }
@@ -245,9 +245,9 @@ test('只有高创角色可维护值班表，日期必须是北京时间周一',
   await f.schedule();
   await assert.rejects(f.schedule(), error => error.businessCode === 'CONFLICT');
 });
-test('审批前的详情和文件只允许上传人和高创读取，审批通过后公开', async () => {
+test('审批前的详情和文件只允许上传人和学术管理员读取，审批通过后公开', async () => {
   const f = fixture(); await f.schedule(); const file = await f.upload(); await f.submit(file);
-  for (const id of [OTHER, ADMIN, SUPER]) {
+  for (const id of [OTHER, SUPER]) {
     const result = await f.get(id);
     assert.equal(result.task.canRead, false);
     assert.equal(result.task.submission, undefined);
@@ -255,7 +255,7 @@ test('审批前的详情和文件只允许上传人和高创读取，审批通�
     await forbidden(f.call(id, 'downloadChunk', { taskId: tid, fileId: file.id, offset: 0 }));
     await forbidden(f.call(id, 'review', { taskId: tid, revision: result.task.revision, version: 1, decision: 'approved' }));
   }
-  for (const id of [OWNER, GAO]) {
+  for (const id of [OWNER, GAO, ADMIN]) {
     const result = await f.get(id);
     assert.equal(result.task.submission.title, 'private-title');
     assert.doesNotMatch(JSON.stringify(result), /server-owned/);
@@ -284,6 +284,42 @@ test('提交和审批可安全重试，驳回后重新提交必须重新审批�
   assert.equal(f.db.rows('sharingAudit').filter(row => row.action === 'approved').length, 1);
   assert.equal((await f.get()).task.status, 'completed');
 });
+test('非负责人可提交本周分享，仅值班人员收到催更，跨周驳回仍由原上传人重提', async () => {
+  const f = fixture();
+  await f.schedule();
+  f.setTime('2026-11-01T23:59:59');
+  await forbidden(f.upload(OTHER));
+  f.setTime('2026-11-02T09:00:00');
+  await f.reminders();
+  const inbox = createMessages(f.db, access);
+  assert.equal((await inbox.list(OWNER, {})).messages.length, 1);
+  assert.equal((await inbox.list(OTHER, {})).messages.length, 0);
+  const file = await f.upload(OTHER);
+  const pending = (await f.submit(file, 'a'.repeat(32), OTHER)).task;
+  assert.equal(pending.submission.ownerId, OTHER);
+  assert.deepEqual(pending.assigneeIds, [OWNER]);
+  assert.equal((await f.get(OWNER)).task.canRead, false);
+  assert.equal((await f.call(OWNER, 'previews')).items.length, 0);
+  assert.equal((await inbox.list(ADMIN, {})).messages[0].title, '每周分享待审批');
+  f.setTime('2026-11-09T00:00:00');
+  await f.reminders();
+  assert.equal((await inbox.list(OWNER, {})).messages.length, 1);
+  assert.equal((await f.call(ADMIN, 'list')).tasks.length, 0);
+  const queue = (await f.call(ADMIN, 'list', { filter: 'review' })).tasks;
+  assert.equal(queue.length, 1);
+  assert.equal(queue[0].reviewTitle, 'private-title');
+  assert.equal(queue[0].assigneeIds, undefined);
+  assert.equal((await f.get(ADMIN)).canManage, false);
+  await f.call(ADMIN, 'review', { taskId: tid, revision: pending.revision, version: 1, decision: 'rejected', comment: '补充附件' });
+  assert.equal((await f.get(OTHER)).task.canUpload, true);
+  assert.equal((await f.get(OWNER)).task.canUpload, false);
+  const next = (await f.submit(file, 'b'.repeat(32), OTHER)).task;
+  await f.call(ADMIN, 'review', { taskId: tid, revision: next.revision, version: 2, decision: 'approved' });
+  assert.equal((await f.get(OWNER)).task.status, 'completed');
+  assert.equal((await f.call(OWNER, 'previews')).items[0].title, 'private-title');
+  assert.deepEqual((await f.call(ADMIN, 'list', { filter: 'review' })).tasks, []);
+});
+
 test('下载过程中撤销成员权限会中止传输', async () => {
   const f = fixture(); await f.schedule(); const file = await f.upload(); await f.submit(file); await f.review('approved');
   f.revokeOnSlice(() => f.db.put('teamMembers', OTHER, { teamId: 'IMC', status: 'disabled', roles: [] }));
@@ -338,7 +374,7 @@ test('成员、审批人和管理员看到的审批及消息范围各自隔离',
   assert.equal((await list(GAO, { scope: 'done' })).requests[0].statusLabel, '已通过');
 });
 
-test('负责人提交后仅高创获得首页分享审批待办，提交重试不重复，审批通过自动撤下', async () => {
+test('负责人提交后学术管理员获得首页分享审批待办，提交重试不重复，审批通过自动撤下', async () => {
   const f = fixture(); await f.schedule(); const file = await f.upload();
   const todos = id => sharingHome(f.db, access, id, f.clock);
   assert.equal((await todos(GAO)).length, 0);
@@ -350,7 +386,8 @@ test('负责人提交后仅高创获得首页分享审批待办，提交重试�
   assert.equal(result[0].type, '分享审批'); assert.equal(result[0].statusLabel, '待审批');
   assert.equal(JSON.stringify(result).includes('private-title'), false);
   assert.equal(JSON.stringify(result).includes('secret-slides.pdf'), false);
-  for (const id of [OWNER, OTHER, ADMIN, SUPER]) assert.equal((await todos(id)).some(row => row.type === '分享审批'), false);
+  assert.deepEqual(await todos(ADMIN), result);
+  for (const id of [OWNER, OTHER, SUPER]) assert.equal((await todos(id)).some(row => row.type === '分享审批'), false);
   const dashboard = createHome(f.db, access, { list: async () => { throw new Error('高创无需成员审批权限'); } });
   assert.equal((await dashboard.dashboard(GAO)).todos.filter(row => row.sharingTaskId === tid && row.type === '分享审批').length, 1);
   const pendingCursor = f.db.rows('teamSync')[0].home;
@@ -395,6 +432,10 @@ test('禁止跨任务附件与伪造上传路径；值班修改受版本控制',
   const existing = f.db.rows('sharingTasks')[0];
   f.db.put('sharingTasks', tid, { ...existing, submission: null });
   await f.call(GAO, 'saveTask', { taskId: tid, weekStart, assigneeId: OTHER, reminderTime: '09:30', revision: 1 });
+  assert.ok((await f.upload()).id);
+  const stale = { taskId: tid, weekStart, assigneeId: OWNER, reminderTime: '09:00', revision: 1 };
+  await assert.rejects(f.call(GAO, 'saveTask', stale), error => error.businessCode === 'CONFLICT');
+  f.setTime('2026-11-09T00:00:00');
   await forbidden(f.upload());
 });
 test('过滤按任务状态分页且列表不暴露私密内容', async () => {
@@ -408,7 +449,7 @@ test('过滤按任务状态分页且列表不暴露私密内容', async () => {
   assert.equal((await f.call(OTHER, 'list', { filter: 'pending' })).tasks.length, 0);
   assert.equal(policy.manager(f.member(['academic_admin'])), false);
 });
-test('成员管理拒绝旧角色，学术管理员身份仅给原授权账号保留分享权限', async () => {
+test('成员管理拒绝旧角色，学术管理员可审核，仅高创可维护排班', async () => {
   const f = fixture();
   f.db.put('teamSecurity', 'IMC', { superAdminIds: [SUPER], sharingReviewerId: GAO });
   const filename = require.resolve('../cloudfunctions/memberAccess/index');
@@ -422,7 +463,7 @@ test('成员管理拒绝旧角色，学术管理员身份仅给原授权账号�
   assert.equal((await assign(GAO, [], 0)).ok, true);
   assert.equal(policy.reviewer(f.db.rows('teamMembers').find(row => row._id === GAO)), false);
   assert.equal((await assign(OTHER, ['academic_admin'], 0)).ok, true);
-  assert.equal(policy.reviewer(f.db.rows('teamMembers').find(row => row._id === OTHER)), false);
+  assert.equal(policy.reviewer(f.db.rows('teamMembers').find(row => row._id === OTHER)), true);
   assert.equal((await assign(GAO, ['academic_admin'], 1)).ok, true);
   assert.equal(policy.reviewer(f.db.rows('teamMembers').find(row => row._id === GAO)), true);
   assert.equal(policy.reviewer({ ...f.member(['sharing_reviewer']), _id: GAO }), false);
@@ -474,6 +515,7 @@ test('高创绑定在同一事务中保留系统管理员配置、补齐审计�
   const f = fixture(), bind = require('../cloudfunctions/weeklySharing/reviewer-binding');
   f.db.put('teamSecurity', 'IMC', { superAdminIds: [SUPER] });
   await forbidden(bind(f.db, SUPER));
+  await forbidden(bind(f.db, ADMIN));
   await bind(f.db, GAO); await bind(f.db, GAO);
   assert.equal(f.db.rows('teamSecurity')[0].sharingReviewerId, GAO);
   assert.deepEqual(f.db.rows('teamSecurity')[0].superAdminIds, [SUPER]);

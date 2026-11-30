@@ -6,13 +6,12 @@ function key(value) { return 'msg_' + createHash('sha256').update(value).digest(
 function document(result) { return Array.isArray(result.data) ? result.data[0] : result.data; }
 
 module.exports = function messages(db, access) {
-  const academic = member => sharingPolicy.active(member) && (member.roles || []).includes('academic_admin');
   function filter(id, member, unreadOnly = false) {
     const recipients = [id];
-    if (academic(member)) recipients.push('role:academic_admin');
+    if (sharingPolicy.reviewer(member)) recipients.push('role:academic_admin');
     if (access.allowed(member, 'members.manage')) recipients.push('role:super_admin');
     // This is the existing message audience key, independent of member roles.
-    if (sharingPolicy.reviewer(member)) recipients.push('role:sharing_reviewer');
+    if (sharingPolicy.manager(member)) recipients.push('role:sharing_reviewer');
     if ((member.roles || []).includes('finance_admin')) recipients.push('role:finance_admin');
     return { teamId: access.TEAM_ID, recipientKey: db.command.in(recipients),
       ...(unreadOnly ? { readBy: db.command.nin([id]) } : {}) };
@@ -52,9 +51,9 @@ module.exports = function messages(db, access) {
   function addressedTo(message, id, member) {
     return message && message.teamId === access.TEAM_ID && (message.recipientKey === id ||
       Array.isArray(message.recipientKey) && message.recipientKey.includes(id) ||
-      message.recipientKey === 'role:academic_admin' && academic(member) ||
+      message.recipientKey === 'role:academic_admin' && sharingPolicy.reviewer(member) ||
       message.recipientKey === 'role:super_admin' && access.allowed(member, 'members.manage') ||
-      message.recipientKey === 'role:sharing_reviewer' && sharingPolicy.reviewer(member) ||
+      message.recipientKey === 'role:sharing_reviewer' && sharingPolicy.manager(member) ||
       message.recipientKey === 'role:finance_admin' && (member.roles || []).includes('finance_admin'));
   }
   function visible(message, id, member) {

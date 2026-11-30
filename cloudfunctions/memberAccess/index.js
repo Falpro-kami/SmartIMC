@@ -153,7 +153,7 @@ exports.main = async (event = {}, context = {}) => {
       if ((target.revision || 0) !== event.revision) reject('CONFLICT', '此成员权限已更新，请重新加载后操作。');
       const superIds = new Set(security.superAdminIds);
       const sharingBinding = event.id === sharingPolicy.REVIEWER_ID ? {
-        sharingReviewerId: sharingPolicy.reviewer({ ...target, status: event.status, roles: event.roles }) ? event.id : ''
+        sharingReviewerId: sharingPolicy.manager({ ...target, status: event.status, roles: event.roles }) ? event.id : ''
       } : {};
       if (event.status === 'active' && event.roles.includes('super_admin')) superIds.add(event.id);
       else superIds.delete(event.id);

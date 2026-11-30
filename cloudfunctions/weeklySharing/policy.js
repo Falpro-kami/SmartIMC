@@ -2,9 +2,8 @@ const DAY = 86400000;
 const NEVER = Number.MAX_SAFE_INTEGER;
 const REVIEWER_ID = 'user_1db996e0b87233a509a73b4bd6434874';
 const active = member => !!member && member.teamId === 'IMC' && member.status === 'active';
-// Private submissions require an explicitly assigned reviewer, including for super administrators.
-const reviewer = member => active(member) && (member._id || member.id) === REVIEWER_ID && (member.roles || []).includes('academic_admin');
-const manager = reviewer;
+const reviewer = member => active(member) && (member.roles || []).includes('academic_admin');
+const manager = member => reviewer(member) && (member._id || member.id) === REVIEWER_ID;
 function reject(code, message) { const error = new Error(message); error.businessCode = code; throw error; }
 function week(value) {
   if (typeof value !== 'string' || !/^20\d{2}-\d{2}-\d{2}$/.test(value)) reject('INVALID_INPUT', '请选择值班周的周一。');
@@ -23,13 +22,16 @@ function weekWindow(now) {
 const canViewSchedule = (task, id, member, now) => {
   if (!active(member)) return false;
   const window = weekWindow(now);
-  return reviewer(member) || assignedIds(task).includes(id) || task.startMs === window.startMs || task.startMs === window.nextStartMs;
+  return manager(member) || assignedIds(task).includes(id) || task.startMs === window.startMs || task.startMs === window.nextStartMs;
 };
 const needsUpdate = task => !task.submission || task.submission.state === 'rejected';
 const status = (task, now) => approved(task) ? 'completed' : now >= task.endMs ? 'incomplete' : 'pending';
 const canRead = (task, id, member) => active(member) && !!task.submission && (approved(task) || task.submission.ownerId === id || reviewer(member));
-const canUpload = (task, id, member, now) => active(member) && !task.archived && assignedIds(task).includes(id) && now >= task.startMs &&
-  (!task.submission || task.submission.state === 'rejected' && task.submission.ownerId === id);
+function canUpload(task, id, member, now) {
+  if (!active(member) || task.archived || now < task.startMs) return false;
+  if (task.submission) return task.submission.state === 'rejected' && task.submission.ownerId === id;
+  return now < task.endMs || assignedIds(task).includes(id);
+}
 function nextReminder(task, now) {
   if (task.archived || approved(task) || task.endNotified) return NEVER;
   if (now >= task.endMs) return task.endMs;

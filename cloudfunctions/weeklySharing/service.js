@@ -39,6 +39,7 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
     const actor = await authorize(id), manages = policy.manager(actor);
     const offset = event.offset === undefined ? 0 : event.offset;
     if (!Number.isSafeInteger(offset) || offset < 0 || !['all', 'pending', 'completed', 'incomplete', 'review', 'archived'].includes(event.filter || 'all')) reject('INVALID_INPUT', '任务筛选参数不正确。');
+    const reviewQueue = event.filter === 'review';
     const filter = { teamId: 'IMC', archived: event.filter === 'archived' ? true : db.command.neq(true) }, now = clock();
     if (event.weekStart !== undefined) { policy.week(event.weekStart); filter.weekStart = event.weekStart; }
     if (event.month !== undefined) {
@@ -49,8 +50,8 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
       filter.startMs = db.command.in(starts);
     }
     if (event.filter === 'completed') filter.reviewState = 'approved';
-    if (event.filter === 'review') {
-      if (!policy.reviewer(await authorize(id))) reject('FORBIDDEN', '仅负责每周分享的学术管理员可以查看待审批任务。');
+    if (reviewQueue) {
+      if (!policy.reviewer(actor)) reject('FORBIDDEN', '仅学术管理员可查看待审批的分享。');
       filter.reviewState = 'pending';
     }
     if (['pending', 'incomplete'].includes(event.filter)) {
@@ -59,13 +60,14 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
     }
     if (event.mine === true) filter.assigneeIds = id;
     const window = policy.weekWindow(now);
-    const scopedFilter = manages ? filter : db.command.and([filter, db.command.or([
+    const scopedFilter = manages || reviewQueue ? filter : db.command.and([filter, db.command.or([
       { startMs: db.command.in([window.startMs, window.nextStartMs]) }, { assigneeIds: id }
     ])]);
     const result = await db.collection('sharingTasks').where(scopedFilter).orderBy('weekStart', 'desc').orderBy('_id', 'desc').skip(offset).limit(21).get();
     const member = await authorize(id), rows = result.data.slice(0, 20);
-    if (policy.manager(member) !== manages) reject('FORBIDDEN', '排班查看权限已变化，请重新加载。');
-    return { ok: true, tasks: rows.map(row => policy.present(row, id, member, clock())),
+    if (policy.manager(member) !== manages || reviewQueue && !policy.reviewer(member)) reject('FORBIDDEN', '排班查看权限已变化，请重新加载。');
+    return { ok: true, tasks: rows.map(row => ({ ...policy.present(row, id, member, clock()),
+      ...(reviewQueue ? { reviewTitle: row.submission?.title } : {}) })),
       canManage: policy.manager(member), isReviewer: policy.reviewer(member), nextOffset: offset + rows.length, hasMore: result.data.length > 20 };
   }
   async function members(id, event) {
@@ -147,7 +149,7 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
   }
   async function uploadable(store, id, tid) {
     const member = await authorize(id, store), row = await task(store, tid);
-    if (!policy.canUpload(row, id, member, clock())) reject('FORBIDDEN', '仅当周负责人可上传；待审批或已通过的内容不能修改。');
+    if (!policy.canUpload(row, id, member, clock())) reject('FORBIDDEN', '当前任务无法上传，请刷新查看任务状态。');
     return row;
   }
   async function prepareUpload(id, event) {
@@ -212,10 +214,10 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
       const version = (row.submission ? row.submission.version : 0) + 1;
       const submission = { ownerId: id, title, note, files, cover: { ...policy.fileView(cover), fileID: cover.fileID, sha256: cover.sha256 }, version, state: 'pending', submittedMs: clock(), reviewedMs: 0, reviewedBy: '', reviewComment: '' };
       const next = { ...row, submission, reviewState: 'pending', revision: row.revision + 1, lastSubmitRequest: event.requestId, updatedMs: clock() };
-      await tx.collection('sharingTasks').doc(row._id).update({ data: { submission, reviewState: next.reviewState, revision: next.revision,
+      await tx.collection('sharingTasks').doc(row._id).update({ data: { submission: db.command.set(submission), reviewState: next.reviewState, revision: next.revision,
         lastSubmitRequest: event.requestId, nextReminderMs: policy.nextReminder(next, clock()), updatedMs: clock() } });
       await tx.collection('sharingAudit').doc(row._id + '_' + version + '_submit').set({ data: { teamId: 'IMC', taskId: row._id, actorId: id, action: 'submit', version, createdMs: clock() } });
-      await notices.send(tx, row, 'review:' + version, 'role:sharing_reviewer', '每周分享待审批', row.weekStart + ' 当周的分享已提交，请查看并审批。', clock());
+      await notices.send(tx, row, 'review:' + version, 'role:academic_admin', '每周分享待审批', row.weekStart + ' 当周的分享已提交，请查看并审批。', clock());
       await sync.bump(tx, ['home', 'weekly', 'messages', 'approvals']);
     });
     return get(id, event);
@@ -224,14 +226,14 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
     const comment = typeof event.comment === 'string' ? event.comment.trim() : '';
     if (!['approved', 'rejected'].includes(event.decision) || !Number.isSafeInteger(event.revision) || !Number.isSafeInteger(event.version) || comment.length > 500 || (event.decision === 'rejected' && !comment)) reject('INVALID_INPUT', '驳回时请填写原因，审批意见不超过500字。');
     await db.runTransaction(async tx => {
-      if (!policy.reviewer(await authorize(id, tx))) reject('FORBIDDEN', '仅负责每周分享的学术管理员可以审批。');
+      if (!policy.reviewer(await authorize(id, tx))) reject('FORBIDDEN', '仅学术管理员可审核每周分享。');
       const row = await task(tx, event.taskId), previous = row.submission;
       if (!previous || previous.version !== event.version) reject('CONFLICT', '提交版本已变化，请重新打开。');
       if (previous.state === event.decision && previous.reviewedBy === id && previous.reviewComment === comment) return;
       if (row.revision !== event.revision || previous.state !== 'pending') reject('CONFLICT', '任务已被处理，请刷新后查看。');
       const submission = { ...previous, state: event.decision, reviewComment: comment, reviewedBy: id, reviewedMs: clock() };
       const next = { ...row, submission, reviewState: event.decision, revision: row.revision + 1 };
-      await tx.collection('sharingTasks').doc(row._id).update({ data: { submission, reviewState: next.reviewState, revision: next.revision, updatedMs: clock(), nextReminderMs: policy.nextReminder(next, clock()) } });
+      await tx.collection('sharingTasks').doc(row._id).update({ data: { submission: db.command.set(submission), reviewState: next.reviewState, revision: next.revision, updatedMs: clock(), nextReminderMs: policy.nextReminder(next, clock()) } });
       await tx.collection('sharingAudit').doc(row._id + '_' + previous.version + '_review').set({ data: { teamId: 'IMC', taskId: row._id, actorId: id,
         ownerId: previous.ownerId, action: event.decision, version: previous.version, comment, createdMs: clock() } });
       await notices.resolve(tx, row, 'review:' + previous.version);

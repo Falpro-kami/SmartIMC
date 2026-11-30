@@ -42,10 +42,11 @@ Page(require('../../utils/member-page')({
       const sources = [];
       if (tab === 'mine' || canReviewMembers) sources.push('members');
       if (tab === 'mine' || roles.includes('leader')) sources.push('leave');
-      if (tab === 'mine' || roles.includes('academic_admin') && member.id === sharingConfig.reviewerId) sources.push('sharing');
+      const academic = roles.includes('academic_admin');
+      if (tab === 'mine' || academic) sources.push('sharing');
       if (tab === 'mine' || roles.includes('finance_admin')) sources.push('finance');
       if (tab === 'mine') sources.push('weekly');
-      if (sources.includes('sharing')) sources.push('challenge');
+      if (tab === 'mine' || academic && member.id === sharingConfig.reviewerId) sources.push('challenge');
       const lists = await Promise.all(sources.map(async source => {
         const rows = [];
         let offset = 0;

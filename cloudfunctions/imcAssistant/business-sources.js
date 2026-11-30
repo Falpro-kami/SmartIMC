@@ -13,6 +13,7 @@ const financeStages = ['等待核验', '已核验', '已制单', '已签字', '�
 const financeStage = row => financeStages.includes(row.status) ? row.status : financeStages[row.stage] || financeStages[0];
 const financeDesk = actor => is(actor, 'finance_admin');
 const messageKeys = actor => [actor._id, ...(is(actor, 'super_admin') ? ['role:super_admin'] : []),
+  ...(is(actor, 'academic_admin') ? ['role:academic_admin'] : []),
   ...(shareManager(actor) ? ['role:sharing_reviewer'] : []), ...(financeDesk(actor) ? ['role:finance_admin'] : [])];
 const date = value => typeof value === 'string' && /^20\d{2}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) ? value : '';
 const dateMs = value => Date.parse(value + 'T00:00:00+08:00');
@@ -126,7 +127,7 @@ module.exports = function business(db) {
     const visible = rows.flatMap(row => {
       const schedule = canShareSchedule(row, actor);
       const approved = row.submission?.state === 'approved';
-      const readable = approved || row.submission?.ownerId === actor._id || shareManager(actor);
+      const readable = !!row.submission && (approved || row.submission.ownerId === actor._id || is(actor, 'academic_admin'));
       if (!schedule && !readable || q.scope === 'mine' && !(row.assigneeIds || [row.assigneeId]).includes(actor._id)) return [];
       if (q.from || q.to) {
         const availableDate = schedule ? row.weekStart : approved && row.submission.reviewedMs ? k.beijing(row.submission.reviewedMs).slice(0, 10) : '';
@@ -225,10 +226,14 @@ module.exports = function business(db) {
       const profiles = ids.length ? await read('userProfiles', { _id: db.command.in(ids) }, null, 50) : [];
       rows.push(ref('approval', 'member', '待审批的入组申请', '/pages/approvals/index', { 待审批: pending.length, 申请人: profiles.map(profile => profile.name) }));
     }
-    if (shareManager(actor)) {
+    if (is(actor, 'academic_admin')) {
       const pending = await read('sharingTasks', { ...team, reviewState: 'pending' }, 'weekStart', 30);
-      for (const row of pending) if (!row.archived && row.submission?.state === 'pending') rows.push(ref('sharing', row._id, row.submission.title,
-        moduleUrl('weekly-sharing', `&task=${row._id}`), { 状态: '待审批', 值班周: row.weekStart }, { revision: row.revision, schedule: true, content: true }));
+      for (const row of pending) {
+        if (row.archived || row.submission?.state !== 'pending') continue;
+        const schedule = canShareSchedule(row, actor);
+        rows.push(ref('sharing', row._id, row.submission.title, moduleUrl('weekly-sharing', `&task=${row._id}`),
+          { 状态: '待审批', ...(schedule ? { 值班周: row.weekStart } : {}) }, { revision: row.revision, schedule, content: true }));
+      }
     }
     return rows;
   }
@@ -282,7 +287,7 @@ module.exports = function business(db) {
   const handlers = { equipment, weekly, sharing, challenge, announcements, leave, finance, approvals, todos, messages, directory, profile, backups };
   function canQuery(actor, source) {
     if (source === 'backups') return is(actor, 'super_admin');
-    if (source === 'approvals') return is(actor, 'leader', 'super_admin') || shareManager(actor);
+    if (source === 'approvals') return is(actor, 'leader', 'super_admin', 'academic_admin');
     return source === 'knowledge' || Object.hasOwn(handlers, source);
   }
 
@@ -314,7 +319,7 @@ module.exports = function business(db) {
     if (source.kind === 'sharing') {
       const row = await get('sharingTasks', source.id);
       return row?.teamId === k.TEAM && !row.archived && row.revision === source.revision && (!source.schedule || canShareSchedule(row, actor)) &&
-        (!source.content || row.submission?.state === 'approved' || row.submission?.ownerId === actor._id || shareManager(actor));
+        (!source.content || row.submission?.state === 'approved' || row.submission?.ownerId === actor._id || is(actor, 'academic_admin'));
     }
     if (source.kind === 'challengeOwn') {
       const row = await get('challengeTeams', source.id);

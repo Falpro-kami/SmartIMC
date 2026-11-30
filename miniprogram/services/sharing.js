@@ -58,7 +58,7 @@ const taskView = task => ({ ...task,
 function sortTasks(tasks) {
   const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
   const group = task => task.current ? 0 : task.weekStart > today ? 1 : 2;
-  return tasks.slice().sort((a, b) => group(a) - group(b) || (group(a) === 1 ? a.weekStart.localeCompare(b.weekStart) : b.weekStart.localeCompare(a.weekStart)));
+  return tasks.slice().sort((a, b) => group(a) - group(b) || (group(a) === 1 ? a.weekStart.localeCompare(b.weekStart) : b.id.localeCompare(a.id)));
 }
 async function upload(file, taskId, kind = 'document') {
   const prepared = await call('prepareUpload', { taskId, name: file.name, size: file.size, kind });
