@@ -74,6 +74,32 @@ test('负责人上传封面后提交携带封面ID，没有封面不能提交', 
   await page.chooseCover(); assert.equal(page.data.coverPath, '/tmp/photo.jpg');
   await page.submit(); assert.equal(calls.length, 1); assert.equal(calls[0].data.coverFileId, 'sf_' + 'c'.repeat(32));
 });
+test('分享选择器接受三种压缩包，导出时保留原文件名，文档仍可直接预览', async () => {
+  const archives = ['rar', '7z', 'zip'].map(ext => ({ id: ext, ext, name: '分享材料.' + ext, size: 120 }));
+  const doc = { id: 'pdf', ext: 'pdf', name: '说明.pdf', size: 100 };
+  const exported = [], opened = [], removed = [];
+  const page = component(async () => {}, { openDocument: async ({ fileType }) => opened.push(fileType) }, {
+    chooseDocuments: async ({ extensions }) => {
+      for (const file of [...archives, doc]) assert.ok(extensions.includes(file.ext));
+      assert.ok(!extensions.includes('tar'));
+      return archives;
+    },
+    upload: async file => file,
+    download: async (_, file) => '/tmp/' + file.id,
+    removeLocal: async path => removed.push(path),
+    exportFile: async (path, name) => exported.push([path, name])
+  });
+  page.renderDetail({ task: task(true) });
+  await page.chooseFiles();
+  assert.equal(page.data.files.length, 3);
+  page.renderDetail({ task: { ...task(false), submission: { files: [...archives, doc], submittedMs: Date.now() } } });
+  for (const file of [...archives, doc]) await page.openFile({ currentTarget: { dataset: { id: file.id } } });
+  assert.deepEqual(exported, archives.map(f => ['/tmp/' + f.id, f.name]));
+  assert.deepEqual(removed, archives.map(f => '/tmp/' + f.id));
+  assert.deepEqual(opened, ['pdf']);
+  assert.equal(page.data.actionError, '');
+});
+
 test('绑定重试按钮的事件对象不会触发分页或切错详情页', async () => {
   const calls = [], page = component(async (action, data) => { calls.push(action); return { task: task(false), canManage: false, isReviewer: false }; });
   page._taskId = 'sh_20261102';

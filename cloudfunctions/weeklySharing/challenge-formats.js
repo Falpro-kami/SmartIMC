@@ -22,7 +22,7 @@ function signature(bytes, ext) {
     for (let i = 0; i < 512; i++) if (i < 148 || i >= 156) sum += bytes[i];
     return parseInt(checksum, 8) === sum;
   }
-  if (ext === 'pdf') return bytes.toString('ascii', 0, 5) === '%PDF-';
+  if (ext === 'pdf') return bytes.toString('utf8', 0, 5) === '%PDF-';
   if (['docx', 'pptx', 'xlsx'].includes(ext)) return bytes.subarray(0, 4).toString('hex') === '504b0304';
   return ['doc', 'ppt', 'xls'].includes(ext) && bytes.subarray(0, 8).toString('hex') === 'd0cf11e0a1b11ae1';
 }

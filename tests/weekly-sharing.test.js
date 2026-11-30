@@ -15,7 +15,7 @@ const uid = value => 'user_' + String(value).repeat(32);
 const OWNER = uid(1), GAO = policy.REVIEWER_ID, OTHER = uid(3), ADMIN = uid(4), SUPER = uid(5);
 const tid = 'sh_20261102', weekStart = '2026-11-02';
 const timestamp = value => Date.parse(value + '+08:00');
-function fixture() {
+function fixture(bytes = Buffer.from('%PDF-1.7\nprivate sharing content')) {
   let now = timestamp('2026-11-02T08:00:00');
   const member = roles => ({ teamId: 'IMC', status: 'active', roles, revision: 0 });
   const db = createDatabase({
@@ -23,7 +23,7 @@ function fixture() {
     userProfiles: { [OWNER]: { name: '值班同学' }, [GAO]: { name: '高创' } },
     teamSync: { IMC: { home: 'h', messages: 'm', approvals: 'a', weekly: 'w', members: 'u' } }
   }, { rejectNullFieldUpdates: true });
-  const bytes = Buffer.from('%PDF-1.7\nprivate sharing content'), files = new Map(), coverFiles = new Map();
+  const files = new Map(), coverFiles = new Map();
   const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=', 'base64');
   let copies = 0, onSlice;
   const storage = { read: async path => path.endsWith('.png') ? image : bytes, freeze: async buffer => { const id = 'server-owned-' + ++copies; files.set(id, Buffer.from(buffer)); return id; },
@@ -33,8 +33,8 @@ function fixture() {
   const call = (id, action, data = {}) => service.dispatch(id, { ...data, action });
   const get = (id = OWNER) => call(id, 'get', { taskId: tid });
   const schedule = () => call(GAO, 'saveTask', { weekStart, assigneeId: OWNER, reminderTime: '09:00', revision: 0 });
-  const upload = async (owner = OWNER) => {
-    const prepared = await call(owner, 'prepareUpload', { taskId: tid, name: 'secret-slides.pdf', size: bytes.length });
+  const upload = async (owner = OWNER, name = 'secret-slides.pdf') => {
+    const prepared = await call(owner, 'prepareUpload', { taskId: tid, name, size: bytes.length });
     const fileID = 'cloud://well-leopon-d5glrufc6e4fd4413.7765-well-leopon-d5glrufc6e4fd4413-1516940081/' + prepared.cloudPath;
     return (await call(owner, 'finishUpload', { fileId: prepared.id, fileID })).file;
   };
@@ -55,6 +55,37 @@ function fixture() {
     setTime: value => { now = timestamp(value); }, revokeOnSlice: fn => { onSlice = fn; }, member };
 }
 const forbidden = promise => assert.rejects(promise, error => error.businessCode === 'FORBIDDEN');
+
+test('每周分享接受 RAR、7Z 和 ZIP 原件，审核前后按成员权限下载', async () => {
+  // Each archive contains one file named "a" with the contents "IMC".
+  const samples = {
+    RAR: 'UmFyIRoHAQAzkrXlCgEFBgAFAQGAgAByuT74EQICgwAEgwAgP04IKoAAAAFhSU1DHXdWUQMFBAA=',
+    '7z': 'N3q8ryccAAMyTfbdDQAAAAAAAABaAAAAAAAAAMP+gSUAJJNEeUC7///3PEAAAQQGAAEJDQAHCwEAASMDAQEFXQAAgAAMAwAICgE/TggqAAAFAREFAGEAAAAUCgEAXSj4BHGA3QESCgEAXSj4BHGA3QETCgEALI1fBXGA3QEVBgEAIIC2gQAA',
+    Zip: 'UEsDBBQAAAAAAD1Sfl0/TggqAwAAAAMAAAABAAAAYUlNQ1BLAQIUABQAAAAAAD1Sfl0/TggqAwAAAAMAAAABAAAAAAAAAAAAAACAAQAAAABhUEsFBgAAAAABAAEALwAAACIAAAAAAA=='
+  };
+  for (const [extension, sample] of Object.entries(samples)) {
+    const bytes = Buffer.from(sample, 'base64'), f = fixture(bytes);
+    await f.schedule();
+    const file = await f.upload(OTHER, '本周材料.' + extension);
+    assert.equal(file.ext, extension.toLowerCase());
+    await f.submit(file, 'a'.repeat(32), OTHER);
+    const download = id => f.call(id, 'downloadChunk', { taskId: tid, fileId: file.id, offset: 0 });
+    await forbidden(download(OWNER));
+    assert.deepEqual(Buffer.from((await download(ADMIN)).data, 'base64'), bytes);
+    await f.review('approved');
+    assert.deepEqual(Buffer.from((await download(OWNER)).data, 'base64'), bytes);
+  }
+});
+
+test('分享附件拒绝仅修改后缀的压缩包、超限压缩包和压缩包封面', async () => {
+  const f = fixture();
+  await f.schedule();
+  const invalid = promise => assert.rejects(promise, error => error.businessCode === 'INVALID_FILE');
+  for (const extension of ['rar', '7z', 'zip']) await invalid(f.upload(OWNER, '文档.' + extension));
+  await invalid(f.upload(OWNER, '材料.tar'));
+  await invalid(f.call(OWNER, 'prepareUpload', { taskId: tid, name: '封面.zip', size: 100, kind: 'cover' }));
+  await invalid(f.call(OWNER, 'prepareUpload', { taskId: tid, name: '材料.zip', size: 20 * 1024 * 1024 + 1 }));
+});
 
 test('首页仅展示已审批分享的标题和封面，未公开内容对所有角色都不进入轮播', async () => {
   const f = fixture(); await f.schedule(); const file = await f.upload(), cover = await f.cover();

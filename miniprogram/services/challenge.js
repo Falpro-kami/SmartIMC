@@ -97,14 +97,7 @@ async function chooseFile(kind) {
   if (file.size > max) throw new Error(kind === 'scores' ? 'CSV大小不超过256KB。' : '文件大小不超过20MB。');
   return file;
 }
-function exportFile(filePath, fileName) {
-  const platform = wx.getDeviceInfo ? wx.getDeviceInfo().platform : wx.getSystemInfoSync().platform;
-  if (['windows', 'mac', 'devtools'].includes(platform) && typeof wx.saveFileToDisk === 'function') {
-    return new Promise((resolve, reject) => wx.saveFileToDisk({ filePath, success: resolve, fail: reject }));
-  }
-  return new Promise((resolve, reject) => wx.shareFileMessage({ filePath, fileName, success: resolve, fail: reject }));
-}
 const covers = require('./challenge-covers')({ identityScope: access.identityScope, download, removeLocal: sharing.removeLocal });
-module.exports = { covers, exportFile, extensionsFor, fileView, call, eventView, teamView, upload, download, downloadIntro, chooseFile, dateLabel, newId: sharing.newId, removeLocal: sharing.removeLocal,
+module.exports = { covers, exportFile: uploads.exportFile, extensionsFor, fileView, call, eventView, teamView, upload, download, downloadIntro, chooseFile, dateLabel, newId: sharing.newId, removeLocal: sharing.removeLocal,
   identityScope: access.identityScope,
   subscribe: sharing.subscribe, subscribeMembers: sharing.subscribeMembers };

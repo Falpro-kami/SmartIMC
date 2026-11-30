@@ -50,4 +50,10 @@ async function upload(cloudPath, filePath) {
   return fileID;
 }
 
-module.exports = { chooseDocuments, chooseImages, upload };
+async function exportFile(filePath, fileName) {
+  if (desktop() && typeof wx.saveFileToDisk === 'function') return invoke('saveFileToDisk', { filePath });
+  if (typeof wx.shareFileMessage === 'function') return invoke('shareFileMessage', { filePath, fileName });
+  throw new Error('当前微信版本不支持导出文件，请更新微信后重试。');
+}
+
+module.exports = { chooseDocuments, chooseImages, upload, exportFile };

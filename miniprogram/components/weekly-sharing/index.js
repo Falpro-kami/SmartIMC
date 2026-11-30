@@ -192,7 +192,7 @@ Component({
       if (this.data.busy || !this.data.selected || !this.data.selected.canUpload || this.data.files.length >= 5) return;
       this.setData({ busy: true, actionError: '' });
       try {
-        const chosen = await uploads.chooseDocuments({ count: 5 - this.data.files.length, extensions: ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx'] });
+        const chosen = await uploads.chooseDocuments({ count: 5 - this.data.files.length, extensions: sharing.attachmentExtensions });
         for (const file of chosen) {
           if (file.size > 20 * 1024 * 1024 || this.data.files.reduce((sum, row) => sum + row.size, file.size) > 50 * 1024 * 1024) throw new Error('单个文件不超过20MB，合计不超过50MB。');
           const uploaded = await sharing.upload(file, this.data.selected.id);
@@ -235,13 +235,21 @@ Component({
       if (this.data.downloadId || this.data.busy || !this.data.selected || !this.data.selected.submission) return;
       const file = this.data.selected.submission.files.find(row => row.id === event.currentTarget.dataset.id);
       if (!file) return;
+      const taskId = this.data.selected.id, epoch = this._epoch;
       this.setData({ downloadId: file.id, progress: 0, actionError: '' });
       try {
-        const path = await sharing.download(this.data.selected.id, file, progress => { if (!this._detached) this.setData({ progress }); });
-        this._localFiles = (this._localFiles || []).concat(path);
-        if (this._detached) { await sharing.removeLocal(path); return; }
-        await wx.openDocument({ filePath: path, fileType: file.ext, showMenu: true });
-      } catch (error) { if (!this._detached) this.setData({ actionError: error.message || '文件打开失败，请重试。' }); }
+        const path = await sharing.download(taskId, file, progress => { if (!this._detached) this.setData({ progress }); });
+        if (this._detached || this._epoch !== epoch || this.data.selected?.id !== taskId) { await sharing.removeLocal(path); return; }
+        if (file.isArchive) {
+          try { await uploads.exportFile(path, file.name); }
+          finally { await sharing.removeLocal(path); }
+        } else {
+          this._localFiles = (this._localFiles || []).concat(path);
+          await wx.openDocument({ filePath: path, fileType: file.ext, showMenu: true });
+        }
+      } catch (error) {
+        if (!this._detached && !/cancel/i.test(error.errMsg || '')) this.setData({ actionError: error.message || '文件读取失败，请重试。' });
+      }
       finally { if (!this._detached) this.setData({ downloadId: '' }); }
     }
   }

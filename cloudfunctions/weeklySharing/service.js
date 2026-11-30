@@ -6,15 +6,11 @@ const covers = require('./cover');
 const { reject } = policy;
 const PREFIX = 'cloud://well-leopon-d5glrufc6e4fd4413.7765-well-leopon-d5glrufc6e4fd4413-1516940081/';
 const FILE_LIMIT = 20 * 1024 * 1024, TOTAL_LIMIT = 50 * 1024 * 1024;
-const EXTENSIONS = ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx'];
+const { documents, signature } = require('./challenge-formats');
+const EXTENSIONS = documents.concat(['rar', '7z', 'zip']);
 const document = result => Array.isArray(result.data) ? result.data[0] : result.data;
 const validTask = id => typeof id === 'string' && /^sh_20\d{6}$/.test(id);
 const validFile = id => typeof id === 'string' && /^sf_[a-f0-9]{32}$/.test(id);
-function signature(bytes, ext) {
-  if (ext === 'pdf') return bytes.subarray(0, 5).toString() === '%PDF-';
-  if (['docx', 'pptx', 'xlsx'].includes(ext)) return bytes.subarray(0, 4).equals(Buffer.from('504b0304', 'hex'));
-  return bytes.subarray(0, 8).equals(Buffer.from('d0cf11e0a1b11ae1', 'hex'));
-}
 module.exports = function sharing(db, cloud, access, clock = Date.now, storage = require('./storage')(cloud)) {
   const read = async (store, table, id) => document(await store.collection(table).doc(id).get());
   async function authorize(id, store = db) {
@@ -157,7 +153,7 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
     const kind = event.kind === undefined ? 'document' : event.kind;
     if (!['document', 'cover'].includes(kind)) reject('INVALID_FILE', '请选择分享文件或封面图片。');
     const isCover = kind === 'cover';
-    if (!name || name.length > 120 || /[\x00-\x1f/\\]/.test(name) || !(isCover ? covers.EXTENSIONS : EXTENSIONS).includes(ext) || !Number.isSafeInteger(event.size) || event.size < 1 || event.size > (isCover ? covers.LIMIT : FILE_LIMIT)) reject('INVALID_FILE', isCover ? '封面支持 JPG、PNG，大小不超过2MB。' : '支持 PDF、Word、PPT、Excel 文件，单个文件不超过20MB。');
+    if (!name || name.length > 120 || /[\x00-\x1f/\\]/.test(name) || !(isCover ? covers.EXTENSIONS : EXTENSIONS).includes(ext) || !Number.isSafeInteger(event.size) || event.size < 1 || event.size > (isCover ? covers.LIMIT : FILE_LIMIT)) reject('INVALID_FILE', isCover ? '封面支持 JPG、PNG，大小不超过2MB。' : '支持 PDF、Word、PPT、Excel 和 RAR、7Z、ZIP 压缩包，单个文件不超过20MB。');
     const fid = 'sf_' + randomUUID().replace(/-/g, ''), path = 'sharing-uploads/' + id + '/' + fid + '.' + ext;
     await db.runTransaction(async tx => {
       const row = await uploadable(tx, id, event.taskId);

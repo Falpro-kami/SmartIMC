@@ -44,7 +44,9 @@ function calendar(month, tasks, selectedWeek = '', now = Date.now()) {
   });
   return { label: month.slice(0, 4) + ' 年 ' + Number(month.slice(5)) + ' 月', days, isCurrentMonth: month === monthKey(now) };
 }
-const fileView = file => ({ ...file, sizeLabel: file.size < 1024 * 1024 ? Math.ceil(file.size / 1024) + ' KB' : (file.size / 1024 / 1024).toFixed(1) + ' MB' });
+const archives = ['rar', '7z', 'zip'];
+const attachmentExtensions = ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx'].concat(archives);
+const fileView = file => ({ ...file, isArchive: archives.includes(file.ext), sizeLabel: file.size < 1024 * 1024 ? Math.ceil(file.size / 1024) + ' KB' : (file.size / 1024 / 1024).toFixed(1) + ' MB' });
 const taskView = task => ({ ...task,
   current: !!task.weekStart && task.weekStart <= new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10) && task.endDate >= new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10),
   monthLabel: task.weekStart ? Number(task.weekStart.slice(5, 7)) + '月' : '', dayLabel: task.weekStart ? task.weekStart.slice(8) : '',
@@ -98,5 +100,5 @@ async function download(taskId, file, onProgress, filePath = wx.env.USER_DATA_PA
   } catch (error) { await removeLocal(filePath); throw error; }
 }
 async function removeLocal(filePath) { try { await fsCall('unlink', { filePath }); } catch (_) {} }
-module.exports = { call, newId, dateLabel, monday, monthKey, shiftMonth, calendar, fileView, taskView, sortTasks, chooseCover, upload, download, removeLocal,
+module.exports = { call, newId, dateLabel, monday, monthKey, shiftMonth, calendar, attachmentExtensions, fileView, taskView, sortTasks, chooseCover, upload, download, removeLocal,
   subscribe: listener => cache.subscribe('weekly', listener), subscribeMembers: listener => cache.subscribe('members', listener) };
