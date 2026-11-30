@@ -10,6 +10,7 @@ function component(call, wx = {}, overrides = {}) {
   const instance = { data: structuredClone(definition.data), properties: { initialTask: '' },
     setData(data) { for (const [key, value] of Object.entries(data)) { const parts = key.split('.'); let target = this.data; for (const part of parts.slice(0, -1)) target = target[part]; target[parts.at(-1)] = value; } } };
   for (const [name, method] of Object.entries(definition.methods)) instance[name] = method.bind(instance);
+  for (const name of ['hide', 'show']) instance[name] = definition.pageLifetimes[name].bind(instance);
   return instance;
 }
 const task = canUpload => ({ id: 'sh_20261102', weekStart: '2026-11-02', endDate: '2026-11-08', status: 'pending', reviewState: 'none', reminderMs: Date.parse('2026-11-02T09:00:00+08:00'), canUpload });
@@ -52,7 +53,7 @@ test('归档取消不修改任务，确认后显示可恢复的归档详情', as
   assert.equal(page.data.selected.canRestore, true); assert.equal(page.data.busy, false);
 });
 test('自动刷新保留本人未提交输入，上传权限撤销时清除私有编辑内容', () => {
-  const page = component(); page._dirty = true;
+  const page = component(); page.renderDetail({ task: task(true) }); page._dirty = true;
   page.setData({ title: '未保存的主题', note: '草稿', files: [{ id: 'temporary-file' }], cover: { id: 'draft-cover' }, coverPath: 'local-cover' });
   page.renderDetail({ task: task(true), canManage: false, isReviewer: false });
   assert.equal(page.data.title, '未保存的主题'); assert.equal(page.data.files.length, 1);
@@ -60,6 +61,108 @@ test('自动刷新保留本人未提交输入，上传权限撤销时清除私�
   page.renderDetail({ task: task(false), canManage: false, isReviewer: false });
   assert.equal(page.data.title, ''); assert.equal(page.data.files.length, 0); assert.equal(page._dirty, false);
   assert.equal(page.data.cover, null); assert.equal(page.data.coverPath, '');
+});
+
+test('从选择器返回并重连后，上传封面和附件保留同一周的草稿并提交原文', async () => {
+  const listeners = {}, submitted = [];
+  const subscribe = key => listener => { listeners[key] = listener; return () => { delete listeners[key]; }; };
+  const reconnect = async () => {
+    page.hide(); page.show();
+    await listeners.members();
+    await listeners.weekly();
+  };
+  const file = { name: '本周分享.zip', size: 30, id: 'file1' };
+  const page = component(async (action, data) => {
+    if (action === 'submit') submitted.push(data);
+    return { task: task(action === 'get') };
+  }, { showToast() {} }, {
+    identityScope: () => 'member-A', subscribe: subscribe('weekly'), subscribeMembers: subscribe('members'),
+    chooseCover: async () => { await reconnect(); return { path: '/tmp/cover.jpg' }; },
+    chooseDocuments: async () => { await reconnect(); return [file]; },
+    upload: async (item, taskId, kind) => { await listeners.members(); return kind === 'cover' ? { id: 'cover1' } : item; }
+  });
+  page._taskId = task(true).id; page.startLive(); await page.load();
+  page.changeTitle({ detail: { value: '本周分享标题' } });
+  page.changeNote({ detail: { value: '第一段\n第二段' } });
+  await page.chooseCover(); await page.chooseFiles(); await listeners.members();
+  assert.equal(page.data.title, '本周分享标题'); assert.equal(page.data.note, '第一段\n第二段');
+  assert.equal(page.data.cover.id, 'cover1'); assert.equal(page.data.files[0].id, file.id);
+  await page.submit();
+  assert.equal(submitted.length, 1); assert.equal(submitted[0].title, '本周分享标题');
+  assert.equal(submitted[0].note, '第一段\n第二段'); assert.equal(submitted[0].coverFileId, 'cover1');
+  assert.deepEqual(Array.from(submitted[0].fileIds), [file.id]);
+});
+
+test('切换成员时清除原账号草稿，迟到的上传结果不能写入同一周的新草稿', async () => {
+  let scope = 'member-A', memberNotice, start, finish;
+  const started = new Promise(resolve => { start = resolve; });
+  const transfer = new Promise(resolve => { finish = resolve; });
+  const file = { name: '附件.pdf', size: 10 };
+  const page = component(async () => ({ task: task(true) }), {}, {
+    identityScope: () => scope, subscribeMembers: listener => { memberNotice = listener; return () => {}; },
+    chooseDocuments: async () => [file], upload: () => { start(); return transfer; }
+  });
+  page._taskId = task(true).id; page.startLive(); await page.load();
+  page.changeTitle({ detail: { value: '甲的标题' } });
+  const uploading = page.chooseFiles(); await started;
+  scope = 'member-B'; await memberNotice();
+  finish({ id: '甲的附件' }); await uploading;
+  assert.equal(page.data.title, ''); assert.equal(page.data.files.length, 0);
+});
+
+test('编辑期间后台读取超时可重试，权限被撤销时才清除私有内容', async () => {
+  let failure;
+  const page = component(async () => { if (failure) throw failure; return { task: task(true) }; });
+  page._taskId = task(true).id; page.startLive(); await page.load();
+  page.changeTitle({ detail: { value: '未提交' } }); page.changeNote({ detail: { value: '未提交的说明' } });
+  failure = Object.assign(new Error('连接超时'), { code: 'SHARING_TIMEOUT' }); await page.load();
+  failure = null; await page.retry();
+  assert.equal(page.data.title, '未提交'); assert.equal(page.data.note, '未提交的说明');
+  failure = Object.assign(new Error('无权查看'), { code: 'FORBIDDEN' }); await page.load();
+  assert.equal(page.data.selected, null); assert.equal(page.data.title, ''); assert.equal(page.data.note, '');
+});
+
+test('选图取消或上传失败后重试，标题、说明和已选附件仍可提交', async () => {
+  let attempt = 0, sent;
+  const first = { id: 'pdf', name: '资料.pdf', size: 50 };
+  const image = { id: 'png', name: '截图.png', size: 60 };
+  const page = component(async (action, data) => {
+    if (action === 'submit') sent = data;
+    return { task: task(action === 'get') };
+  }, { showToast() {} }, {
+    chooseDocuments: async () => {
+      if (++attempt === 1) throw { errMsg: 'chooseMedia:fail cancel' };
+      return [image];
+    },
+    upload: async () => { if (attempt === 2) throw new Error('上传中断'); return image; }
+  });
+  page._taskId = task(true).id; page.startLive(); await page.load();
+  page.changeTitle({ detail: { value: '实验记录' } }); page.changeNote({ detail: { value: '附实验图片' } });
+  page.setData({ files: [first], cover: { id: 'cover' } });
+  for (let i = 0; i < 3; i++) {
+    await page.chooseFiles(); await page.refresh();
+    assert.equal(page.data.title, '实验记录'); assert.equal(page.data.note, '附实验图片');
+    assert.equal(page.data.files.length, i === 2 ? 2 : 1);
+  }
+  await page.submit();
+  assert.deepEqual(Array.from(sent.fileIds), ['pdf', 'png']);
+  assert.equal(sent.title, '实验记录'); assert.equal(sent.note, '附实验图片');
+});
+
+test('较早的详情刷新不会在成功提交后恢复空白上传表单', async () => {
+  let resolveRead;
+  const page = component(async action => action === 'get'
+    ? new Promise(resolve => { resolveRead = resolve; })
+    : { task: { ...task(false), reviewState: 'pending' } }, { showToast() {} });
+  page._taskId = task(true).id;
+  page.renderDetail({ task: task(true) });
+  page.changeTitle({ detail: { value: '标题' } });
+  page.setData({ files: [{ id: 'file' }], cover: { id: 'cover' } });
+  const stale = page.load();
+  await page.submit();
+  resolveRead({ task: task(true) }); await stale;
+  assert.equal(page.data.selected.reviewState, 'pending');
+  assert.equal(page.data.selected.canUpload, false);
 });
 
 test('负责人上传封面后提交携带封面ID，没有封面不能提交', async () => {
@@ -74,15 +177,18 @@ test('负责人上传封面后提交携带封面ID，没有封面不能提交', 
   await page.chooseCover(); assert.equal(page.data.coverPath, '/tmp/photo.jpg');
   await page.submit(); assert.equal(calls.length, 1); assert.equal(calls[0].data.coverFileId, 'sf_' + 'c'.repeat(32));
 });
-test('分享选择器接受三种压缩包，导出时保留原文件名，文档仍可直接预览', async () => {
+test('分享附件可混选图片、压缩包和文档，并按类型预览或导出', async () => {
   const archives = ['rar', '7z', 'zip'].map(ext => ({ id: ext, ext, name: '分享材料.' + ext, size: 120 }));
   const doc = { id: 'pdf', ext: 'pdf', name: '说明.pdf', size: 100 };
-  const exported = [], opened = [], removed = [];
-  const page = component(async () => {}, { openDocument: async ({ fileType }) => opened.push(fileType) }, {
+  const image = { id: 'image', ext: 'png', name: '截图.PNG', size: 105 };
+  const files = [...archives, image, doc];
+  const exported = [], opened = [], pictures = [], removed = [];
+  const page = component(async () => {}, { openDocument: async ({ fileType }) => opened.push(fileType),
+    previewImage: async ({ current, urls }) => { assert.equal(urls[0], current); pictures.push(current); } }, {
     chooseDocuments: async ({ extensions }) => {
-      for (const file of [...archives, doc]) assert.ok(extensions.includes(file.ext));
+      for (const ext of [...files.map(file => file.ext), 'jpg', 'jpeg', 'gif', 'webp']) assert.ok(extensions.includes(ext));
       assert.ok(!extensions.includes('tar'));
-      return archives;
+      return files;
     },
     upload: async file => file,
     download: async (_, file) => '/tmp/' + file.id,
@@ -91,12 +197,13 @@ test('分享选择器接受三种压缩包，导出时保留原文件名，文�
   });
   page.renderDetail({ task: task(true) });
   await page.chooseFiles();
-  assert.equal(page.data.files.length, 3);
-  page.renderDetail({ task: { ...task(false), submission: { files: [...archives, doc], submittedMs: Date.now() } } });
-  for (const file of [...archives, doc]) await page.openFile({ currentTarget: { dataset: { id: file.id } } });
+  assert.equal(page.data.files.length, 5);
+  page.renderDetail({ task: { ...task(false), submission: { files, submittedMs: Date.now() } } });
+  for (const file of files) await page.openFile({ currentTarget: { dataset: { id: file.id } } });
   assert.deepEqual(exported, archives.map(f => ['/tmp/' + f.id, f.name]));
   assert.deepEqual(removed, archives.map(f => '/tmp/' + f.id));
   assert.deepEqual(opened, ['pdf']);
+  assert.deepEqual(pictures, ['/tmp/image']);
   assert.equal(page.data.actionError, '');
 });
 

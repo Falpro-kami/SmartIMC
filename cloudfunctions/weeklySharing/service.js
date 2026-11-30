@@ -7,7 +7,13 @@ const { reject } = policy;
 const PREFIX = 'cloud://well-leopon-d5glrufc6e4fd4413.7765-well-leopon-d5glrufc6e4fd4413-1516940081/';
 const FILE_LIMIT = 20 * 1024 * 1024, TOTAL_LIMIT = 50 * 1024 * 1024;
 const { documents, signature } = require('./challenge-formats');
-const EXTENSIONS = documents.concat(['rar', '7z', 'zip']);
+const EXTENSIONS = documents.concat(['rar', '7z', 'zip'], covers.attachmentExtensions);
+function validUpload(bytes, file) {
+  if (!Buffer.isBuffer(bytes) || bytes.length !== file.size) return false;
+  if (file.kind === 'cover') return covers.valid(bytes, file.ext);
+  if (bytes.length > FILE_LIMIT) return false;
+  return covers.attachmentExtensions.includes(file.ext) ? covers.validAttachment(bytes, file.ext) : signature(bytes, file.ext);
+}
 const document = result => Array.isArray(result.data) ? result.data[0] : result.data;
 const validTask = id => typeof id === 'string' && /^sh_20\d{6}$/.test(id);
 const validFile = id => typeof id === 'string' && /^sf_[a-f0-9]{32}$/.test(id);
@@ -153,7 +159,7 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
     const kind = event.kind === undefined ? 'document' : event.kind;
     if (!['document', 'cover'].includes(kind)) reject('INVALID_FILE', '请选择分享文件或封面图片。');
     const isCover = kind === 'cover';
-    if (!name || name.length > 120 || /[\x00-\x1f/\\]/.test(name) || !(isCover ? covers.EXTENSIONS : EXTENSIONS).includes(ext) || !Number.isSafeInteger(event.size) || event.size < 1 || event.size > (isCover ? covers.LIMIT : FILE_LIMIT)) reject('INVALID_FILE', isCover ? '封面支持 JPG、PNG，大小不超过2MB。' : '支持 PDF、Word、PPT、Excel 和 RAR、7Z、ZIP 压缩包，单个文件不超过20MB。');
+    if (!name || name.length > 120 || /[\x00-\x1f/\\]/.test(name) || !(isCover ? covers.EXTENSIONS : EXTENSIONS).includes(ext) || !Number.isSafeInteger(event.size) || event.size < 1 || event.size > (isCover ? covers.LIMIT : FILE_LIMIT)) reject('INVALID_FILE', isCover ? '封面支持 JPG、PNG，大小不超过2MB。' : '支持 JPG、JPEG、PNG、GIF、WebP 图片，PDF、Word、PPT、Excel 文档和 RAR、7Z、ZIP 压缩包，单个文件不超过20MB。');
     const fid = 'sf_' + randomUUID().replace(/-/g, ''), path = 'sharing-uploads/' + id + '/' + fid + '.' + ext;
     await db.runTransaction(async tx => {
       const row = await uploadable(tx, id, event.taskId);
@@ -171,7 +177,7 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
     if (file.status === 'ready') return { ok: true, file: policy.fileView(file) };
     if (clock() - file.createdMs > policy.DAY) reject('EXPIRED', '上传已过期，请重新选择文件。');
     const bytes = await storage.read(PREFIX + file.path);
-    if (!Buffer.isBuffer(bytes) || bytes.length !== file.size || (file.kind === 'cover' ? !covers.valid(bytes, file.ext) : bytes.length > FILE_LIMIT || !signature(bytes, file.ext))) reject('INVALID_FILE', '文件内容与格式或大小不匹配。');
+    if (!validUpload(bytes, file)) reject('INVALID_FILE', '文件内容与格式或大小不匹配。');
     const sha256 = createHash('sha256').update(bytes).digest('hex'), fileID = await storage.freeze(bytes, file.ext);
     let retained = false;
     try {

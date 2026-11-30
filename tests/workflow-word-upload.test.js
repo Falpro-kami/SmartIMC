@@ -52,6 +52,11 @@ test('原生文件入口按平台和宿主能力显示来源，桌面直达选�
   index = 0;
   await chooseDocuments();
   assert.deepEqual(sheet, ['微信聊天', '手机相册']);
+  const sharingExtensions = require('../miniprogram/services/sharing').attachmentExtensions;
+  Object.assign(file, { type: 'image', name: '聊天照片.tmp' });
+  assert.equal((await chooseDocuments({ extensions: sharingExtensions }))[0].name, '聊天照片.jpg');
+  index = 1;
+  assert.match((await chooseDocuments({ extensions: sharingExtensions }))[0].name, /\.jpg$/);
   platform = 'windows'; sheet = [];
   await chooseDocuments();
   assert.deepEqual(sheet, []); assert.equal(last, 'chat');

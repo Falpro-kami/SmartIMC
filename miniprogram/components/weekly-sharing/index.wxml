@@ -52,7 +52,7 @@
       <image wx:if="{{coverPath}}" class="sharing-cover" src="{{coverPath}}" mode="aspectFill" />
       <button class="secondary" bindtap="chooseCover" disabled="{{busy}}">{{cover ? '更换封面' : '选择并上传封面'}}</button>
       <text class="label">内容说明（选填）</text><textarea class="field textarea" value="{{note}}" maxlength="3000" placeholder="补充分享内容或文件说明" bindinput="changeNote" disabled="{{busy}}" />
-      <text class="label">分享文件</text><text class="hint">PDF、Word、PPT、Excel、RAR、7Z、ZIP。最多5个，单个20MB，合计50MB。</text>
+      <text class="label">分享文件</text><text class="hint">支持 JPG、JPEG、PNG、GIF、WebP 图片，PDF、Word、PPT、Excel 文档和 RAR、7Z、ZIP 压缩包。最多5个，单个20MB，合计50MB。</text>
       <view wx:for="{{files}}" wx:key="id" class="file-row"><view class="row-main"><text>{{item.name}}</text><text class="meta">{{item.sizeLabel}}</text></view><button class="text-button danger" data-id="{{item.id}}" bindtap="removeFile" disabled="{{busy}}">移除</button></view>
       <button class="secondary" bindtap="chooseFiles" loading="{{busy}}" disabled="{{busy || files.length >= 5}}">选择并上传文件</button><button class="primary" bindtap="submit" disabled="{{busy || !files.length || !title || !cover}}" loading="{{busy}}">提交学术管理员审核</button>
     </view>

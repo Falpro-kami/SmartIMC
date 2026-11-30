@@ -18,25 +18,26 @@ async function chooseDocuments({ count = 1, extensions } = {}) {
   let tempFiles;
   if (source === 'album') {
     const picked = await chooseImages({ count: Math.min(count, 9), sourceType: ['album'], sizeType: ['original'] });
-    tempFiles = await Promise.all(picked.map(async (file, index) => {
-      const info = await invoke('getImageInfo', { src: file.path });
-      const ext = info.type === 'jpeg' ? 'jpg' : info.type;
-      return { ...file, name: '图片-' + Date.now() + '-' + (index + 1) + '.' + ext };
-    }));
+    tempFiles = picked.map(file => ({ ...file, type: 'image' }));
   } else {
     const options = { count, type: images ? 'all' : 'file', ...(!images && extensions ? { extension: extensions } : {}) };
     const method = source === 'disk' ? 'chooseExternalFile' : 'chooseMessageFile';
     ({ tempFiles = [] } = await invoke(method, options));
   }
-  return tempFiles.slice(0, count).map(file => {
+  return Promise.all(tempFiles.slice(0, count).map(async (file, index) => {
     const path = file.path || file.tempFilePath;
-    const name = file.name;
+    let name = file.name;
+    if (images && path && file.type === 'image' && (!name || !/\.[^.]+$/.test(name) || /\.tmp$/i.test(name))) {
+      const { type } = await invoke('getImageInfo', { src: path });
+      const base = name ? name.replace(/\.tmp$/i, '') : '图片-' + Date.now() + '-' + (index + 1);
+      name = base + '.' + (type === 'jpeg' ? 'jpg' : type);
+    }
     const ext = typeof name === 'string' && /\.([^.]+)$/.exec(name)?.[1].toLowerCase();
     if (!path || !Number.isSafeInteger(file.size) || file.size < 1 || (!name || extensions && !extensions.includes(ext))) {
       throw new Error(extensions ? '请选择有效的文件，支持 ' + extensions.join('、') + '。' : '请选择有效文件。');
     }
     return { path, name, size: file.size };
-  });
+  }));
 }
 
 async function chooseImages({ count = 1, sourceType = ['album', 'camera'], sizeType = ['compressed'] } = {}) {

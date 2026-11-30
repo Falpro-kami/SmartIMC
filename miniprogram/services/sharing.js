@@ -2,13 +2,14 @@ const config = require('../config/cloud');
 const cache = require('./session-cache');
 const { cloudError } = require('./sharing-errors');
 const uploads = require('./uploads');
+const access = require('./access');
 async function call(action, data = {}) {
-  if (!getApp().globalData.cloudReady) throw new Error('云开发尚未准备好，请重新打开小程序。');
+  if (!getApp().globalData.cloudReady) throw Object.assign(new Error('云开发尚未准备好，请稍后重试。'), { code: 'SHARING_UNAVAILABLE' });
   let response;
   try { response = await wx.cloud.callFunction({ name: config.sharingFunction, data: { ...data, action }, config: { timeout: 60000 } }); }
   catch (cause) { const error = cloudError(cause); console.error('Weekly sharing call failed', action, error.code, error.sourceCode); throw error; }
-  const result = response.result;
-  if (!result || !result.ok) { const error = new Error(result && result.message || '每周分享服务暂时不可用。'); error.code = result && result.code; throw error; }
+  const result = response?.result;
+  if (!result || !result.ok) { const error = new Error(result && result.message || '每周分享服务暂时不可用。'); error.code = result?.code || 'SHARING_FAILED'; throw error; }
   if (['saveTask', 'setArchived', 'submit', 'review', 'importRoster'].includes(action)) cache.publish(['home', 'weekly', 'approvals', 'messages']);
   return result;
 }
@@ -45,8 +46,10 @@ function calendar(month, tasks, selectedWeek = '', now = Date.now()) {
   return { label: month.slice(0, 4) + ' 年 ' + Number(month.slice(5)) + ' 月', days, isCurrentMonth: month === monthKey(now) };
 }
 const archives = ['rar', '7z', 'zip'];
-const attachmentExtensions = ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx'].concat(archives);
-const fileView = file => ({ ...file, isArchive: archives.includes(file.ext), sizeLabel: file.size < 1024 * 1024 ? Math.ceil(file.size / 1024) + ' KB' : (file.size / 1024 / 1024).toFixed(1) + ' MB' });
+const images = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+const attachmentExtensions = ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx'].concat(archives, images);
+const fileView = file => ({ ...file, isArchive: archives.includes(file.ext), isImage: images.includes(file.ext),
+  sizeLabel: file.size < 1024 * 1024 ? Math.ceil(file.size / 1024) + ' KB' : (file.size / 1024 / 1024).toFixed(1) + ' MB' });
 const taskView = task => ({ ...task,
   current: !!task.weekStart && task.weekStart <= new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10) && task.endDate >= new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10),
   monthLabel: task.weekStart ? Number(task.weekStart.slice(5, 7)) + '月' : '', dayLabel: task.weekStart ? task.weekStart.slice(8) : '',
@@ -101,4 +104,4 @@ async function download(taskId, file, onProgress, filePath = wx.env.USER_DATA_PA
 }
 async function removeLocal(filePath) { try { await fsCall('unlink', { filePath }); } catch (_) {} }
 module.exports = { call, newId, dateLabel, monday, monthKey, shiftMonth, calendar, attachmentExtensions, fileView, taskView, sortTasks, chooseCover, upload, download, removeLocal,
-  subscribe: listener => cache.subscribe('weekly', listener), subscribeMembers: listener => cache.subscribe('members', listener) };
+  identityScope: access.identityScope, subscribe: listener => cache.subscribe('weekly', listener), subscribeMembers: listener => cache.subscribe('members', listener) };

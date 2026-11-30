@@ -23,10 +23,10 @@ function fixture(bytes = Buffer.from('%PDF-1.7\nprivate sharing content')) {
     userProfiles: { [OWNER]: { name: '值班同学' }, [GAO]: { name: '高创' } },
     teamSync: { IMC: { home: 'h', messages: 'm', approvals: 'a', weekly: 'w', members: 'u' } }
   }, { rejectNullFieldUpdates: true });
-  const files = new Map(), coverFiles = new Map();
+  const files = new Map(), coverFiles = new Map(), coverPaths = new Set();
   const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=', 'base64');
   let copies = 0, onSlice;
-  const storage = { read: async path => path.endsWith('.png') ? image : bytes, freeze: async buffer => { const id = 'server-owned-' + ++copies; files.set(id, Buffer.from(buffer)); return id; },
+  const storage = { read: async path => coverPaths.has(path) ? image : bytes, freeze: async buffer => { const id = 'server-owned-' + ++copies; files.set(id, Buffer.from(buffer)); return id; },
     slice: async (id, offset, length) => { if (onSlice) await onSlice(); return files.get(id).subarray(offset, offset + length); } };
   const cloud = { deleteFile: async () => ({}) };
   const service = createSharing(db, cloud, access, () => now, storage);
@@ -42,6 +42,7 @@ function fixture(bytes = Buffer.from('%PDF-1.7\nprivate sharing content')) {
     if (coverFiles.has(owner)) return coverFiles.get(owner);
     const prepared = await call(owner, 'prepareUpload', { taskId: tid, name: 'cover.png', kind: 'cover', size: image.length });
     const fileID = 'cloud://well-leopon-d5glrufc6e4fd4413.7765-well-leopon-d5glrufc6e4fd4413-1516940081/' + prepared.cloudPath;
+    coverPaths.add(fileID);
     const file = (await call(owner, 'finishUpload', { fileId: prepared.id, fileID })).file;
     coverFiles.set(owner, file); return file;
   };
@@ -55,6 +56,29 @@ function fixture(bytes = Buffer.from('%PDF-1.7\nprivate sharing content')) {
     setTime: value => { now = timestamp(value); }, revokeOnSlice: fn => { onSlice = fn; }, member };
 }
 const forbidden = promise => assert.rejects(promise, error => error.businessCode === 'FORBIDDEN');
+
+test('照片、截图、GIF 和 WebP 可作正文附件，审批后团队成员能下载原图', async () => {
+  const jpeg = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP7//2Q==';
+  const samples = { JPG: jpeg, JPEG: jpeg,
+    PNG: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR42mNgAAAAAgAB5Sfe/AAAAABJRU5ErkJggg==',
+    GIF: 'R0lGODdhAQABAIEAAAAAAAAAAAAAAAAAACwAAAAAAQABAAAIBAABBAQAOw==',
+    WebP: 'UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v02aAA=' };
+  for (const [ext, sample] of Object.entries(samples)) {
+    const bytes = Buffer.from(sample, 'base64'), f = fixture(bytes);
+    await f.schedule();
+    const file = await f.upload(OTHER, '图.' + ext);
+    await f.submit(file, 'a'.repeat(32), OTHER);
+    const download = id => f.call(id, 'downloadChunk', { taskId: tid, fileId: file.id, offset: 0 });
+    await forbidden(download(OWNER));
+    assert.deepEqual(Buffer.from((await download(ADMIN)).data, 'base64'), bytes);
+    await f.review('approved');
+    assert.deepEqual(Buffer.from((await download(OWNER)).data, 'base64'), bytes);
+  }
+  const f = fixture(); await f.schedule();
+  for (const ext of Object.keys(samples)) {
+    await assert.rejects(f.upload(OWNER, '不是图片.' + ext), error => error.businessCode === 'INVALID_FILE');
+  }
+});
 
 test('每周分享接受 RAR、7Z 和 ZIP 原件，审核前后按成员权限下载', async () => {
   // Each archive contains one file named "a" with the contents "IMC".

@@ -11,24 +11,40 @@ Component({
     detached() { this._detached = true; this._epoch = (this._epoch || 0) + 1; this.stopLive(); this.clearLocal(); }
   },
   pageLifetimes: {
-    show() { this._visible = true; this.startLive(); if (this._initialized && !this.data.busy && !this.data.downloadId && !['schedule', 'roster'].includes(this.data.mode)) this.load(); },
+    show() { this._visible = true; const changed = this.startLive(); if (changed) this.load(); else if (this._initialized) this.refresh(); },
     hide() { this._visible = false; this._epoch = (this._epoch || 0) + 1; this.stopLive(); }
   },
   methods: {
     startLive() {
-      if (!this._unsubscribe) this._unsubscribe = sharing.subscribe(() => {
-        if (!this.data.busy && !['schedule', 'roster'].includes(this.data.mode) && !this.data.downloadId) this.load();
-      });
-      if (!this._unsubscribeMembers) this._unsubscribeMembers = sharing.subscribeMembers(() => {
-        this._dirty = false; this._requestId = null;
-        this._coverKey = '';
-        this.setData({ selected: null, tasks: [], calendarWeeks: [], calendar: sharing.calendar(this.data.calendarMonth, []), files: [], cover: null, coverPath: '', title: '', note: '', comment: '', canManage: false, isReviewer: false });
-        this.clearLocal(); this.load();
-      });
+      if (!this._unsubscribe) {
+        const onChange = () => this.checkIdentity() ? this.load() : this.refresh();
+        this._unsubscribe = sharing.subscribe(onChange);
+        this._unsubscribeMembers = sharing.subscribeMembers(onChange);
+      }
+      return this.checkIdentity();
+    },
+    checkIdentity() {
+      const scope = sharing.identityScope();
+      const changed = this._identityScope !== undefined && this._identityScope !== scope;
+      this._identityScope = scope;
+      if (changed) {
+        this._epoch = (this._epoch || 0) + 1;
+        this.clearDetail();
+      }
+      return changed;
+    },
+    clearDetail() {
+      this._dirty = false; this._requestId = null; this._coverKey = '';
+      this.setData({ selected: null, tasks: [], calendarWeeks: [], calendar: sharing.calendar(this.data.calendarMonth, []),
+        files: [], cover: null, coverPath: '', title: '', note: '', comment: '', canManage: false, isReviewer: false });
+      this.clearLocal();
+    },
+    canContinueUpload(taskId, scope) {
+      return !this._detached && sharing.identityScope() === scope && !!this.data.selected?.canUpload && this.data.selected.id === taskId;
     },
     stopLive() { if (this._unsubscribe) this._unsubscribe(); if (this._unsubscribeMembers) this._unsubscribeMembers(); this._unsubscribe = this._unsubscribeMembers = null; },
     async clearLocal() { const paths = this._localFiles || []; this._localFiles = []; for (const path of paths) await sharing.removeLocal(path); },
-    async refresh() { if (!this.data.busy && !this._dirty) return this.load(); },
+    async refresh() { if (!this.data.busy && !this.data.downloadId && !['schedule', 'roster'].includes(this.data.mode)) return this.load(); },
     async load(more = false) {
       more = more === true;
       const epoch = this._epoch = (this._epoch || 0) + 1;
@@ -52,13 +68,22 @@ Component({
             hasMore: result.hasMore, canManage: result.canManage, isReviewer: result.isReviewer });
         }
         this._initialized = true;
-      } catch (error) { if (!this._detached && epoch === this._epoch) { this._dirty = false; this._requestId = null; this._coverKey = ''; this.setData({ error: error.message, selected: null, tasks: [], calendarWeeks: [], calendar: sharing.calendar(this.data.calendarMonth, []), canManage: false, isReviewer: false, files: [], cover: null, coverPath: '', title: '', note: '', comment: '' }); this.clearLocal(); } }
+      } catch (error) {
+        if (!this._detached && epoch === this._epoch) {
+          if (this._dirty && this.canContinueUpload(this._taskId, this._identityScope) && /^SHARING_/.test(error.code)) {
+            this.setData({ actionError: error.message });
+          } else {
+            this.clearDetail();
+            this.setData({ error: error.message });
+          }
+        }
+      }
       finally { if (!this._detached && epoch === this._epoch) this.setData({ loading: false }); }
     },
     renderDetail(result) {
       const selected = sharing.taskView(result.task), submission = selected.submission;
-      const preserve = this._dirty && selected.canUpload;
-      if (!selected.canUpload) { this._dirty = false; this._requestId = null; }
+      const preserve = this._dirty && selected.canUpload && selected.id === this.data.selected?.id;
+      if (!preserve) { this._dirty = false; this._requestId = null; }
       this.setData({ mode: 'detail', selected, canManage: result.canManage, isReviewer: result.isReviewer, loading: false,
         ...(!preserve ? { files: selected.canUpload && submission ? submission.files : [], cover: selected.canUpload && submission ? submission.cover || null : null,
           title: selected.canUpload && submission ? submission.title : '', note: selected.canUpload && submission ? submission.note : '' } : {}), comment: '' });
@@ -77,12 +102,14 @@ Component({
     },
     async chooseCover() {
       if (this.data.busy || !this.data.selected || !this.data.selected.canUpload) return;
+      const taskId = this.data.selected.id, scope = sharing.identityScope();
       this.setData({ busy: true, actionError: '' });
       try {
         const image = await sharing.chooseCover();
-        const cover = await sharing.upload(image, this.data.selected.id, 'cover');
-        if (this._detached || !this.data.selected || !this.data.selected.canUpload) return;
-        this._dirty = true; this._requestId = null; this._coverKey = this.data.selected.id + ':' + cover.id;
+        if (!this.canContinueUpload(taskId, scope)) return;
+        const cover = await sharing.upload(image, taskId, 'cover');
+        if (!this.canContinueUpload(taskId, scope)) return;
+        this._dirty = true; this._requestId = null; this._coverKey = taskId + ':' + cover.id;
         this.setData({ cover, coverPath: image.path });
       } catch (error) { if (!this._detached && !/cancel/.test(error.errMsg || '')) this.setData({ actionError: error.message || '封面上传失败，请重试。' }); }
       finally { if (!this._detached) this.setData({ busy: false }); }
@@ -190,13 +217,15 @@ Component({
     },
     async chooseFiles() {
       if (this.data.busy || !this.data.selected || !this.data.selected.canUpload || this.data.files.length >= 5) return;
+      const taskId = this.data.selected.id, scope = sharing.identityScope();
       this.setData({ busy: true, actionError: '' });
       try {
         const chosen = await uploads.chooseDocuments({ count: 5 - this.data.files.length, extensions: sharing.attachmentExtensions });
         for (const file of chosen) {
+          if (!this.canContinueUpload(taskId, scope)) return;
           if (file.size > 20 * 1024 * 1024 || this.data.files.reduce((sum, row) => sum + row.size, file.size) > 50 * 1024 * 1024) throw new Error('单个文件不超过20MB，合计不超过50MB。');
-          const uploaded = await sharing.upload(file, this.data.selected.id);
-          if (this._detached) return;
+          const uploaded = await sharing.upload(file, taskId);
+          if (!this.canContinueUpload(taskId, scope)) return;
           this._dirty = true; this._requestId = null;
           this.setData({ files: this.data.files.concat(uploaded) });
         }
@@ -208,11 +237,14 @@ Component({
       if (this.data.busy || !this.data.selected || !this.data.selected.canUpload) return;
       if (!this.data.title.trim() || !this.data.cover || !this.data.files.length) { this.setData({ actionError: '请填写分享主题、上传封面和分享文件。' }); return; }
       this._requestId = this._requestId || sharing.newId();
+      const taskId = this.data.selected.id, scope = sharing.identityScope();
       this.setData({ busy: true, actionError: '' });
       try {
-        const result = await sharing.call('submit', { taskId: this.data.selected.id, revision: this.data.selected.revision, requestId: this._requestId,
+        const result = await sharing.call('submit', { taskId, revision: this.data.selected.revision, requestId: this._requestId,
           title: this.data.title, note: this.data.note, coverFileId: this.data.cover.id, fileIds: this.data.files.map(file => file.id) });
-        if (this._detached) return;
+        if (this._detached || sharing.identityScope() !== scope || this.data.selected?.id !== taskId) return;
+        // A detail read started before submission can still return the old editable version.
+        this._epoch = (this._epoch || 0) + 1;
         this._dirty = false; this._requestId = null; this.renderDetail(result);
         wx.showToast({ title: '已提交审批', icon: 'success' });
       } catch (error) { if (!this._detached) this.setData({ actionError: error.message }); }
@@ -245,7 +277,8 @@ Component({
           finally { await sharing.removeLocal(path); }
         } else {
           this._localFiles = (this._localFiles || []).concat(path);
-          await wx.openDocument({ filePath: path, fileType: file.ext, showMenu: true });
+          if (file.isImage) await wx.previewImage({ current: path, urls: [path] });
+          else await wx.openDocument({ filePath: path, fileType: file.ext, showMenu: true });
         }
       } catch (error) {
         if (!this._detached && !/cancel/i.test(error.errMsg || '')) this.setData({ actionError: error.message || '文件读取失败，请重试。' });
