@@ -4,9 +4,10 @@ module.exports = async function sharingHome(db, access, id, clock = Date.now) {
   if (!policy.active(actor)) return [];
   const now = clock(), rows = [];
   const filter = { teamId: 'IMC', archived: db.command.neq(true), reviewState: db.command.neq('approved'), startMs: db.command.lte(now) };
-  const query = policy.manager(actor) ? filter : policy.reviewer(actor)
+  const duties = policy.manager(actor) ? filter : policy.reviewer(actor)
     ? db.command.and([filter, db.command.or([{ assigneeIds: id }, { reviewState: 'pending' }])])
     : { ...filter, assigneeIds: id };
+  const query = policy.reviewer(actor) ? db.command.or([duties, { teamId: 'IMC', archived: db.command.neq(true), 'changeRequest.state': 'pending' }]) : duties;
   for (let offset = 0; ; offset += 100) {
     const result = await db.collection('sharingTasks').where(query).orderBy('weekStart', 'desc').orderBy('_id', 'desc').skip(offset).limit(100).get();
     rows.push(...result.data);
@@ -14,7 +15,16 @@ module.exports = async function sharingHome(db, access, id, clock = Date.now) {
   }
   const member = await access.readMember(db, id);
   if (!policy.active(member)) return [];
-  return rows.filter(row => !row.archived && (policy.assignedIds(row).includes(id) || policy.reviewer(member) && row.reviewState === 'pending' || policy.manager(member) && row.endMs <= now))
-    .map(row => ({ id: row._id, sharingTaskId: row._id, title: row.weekStart + ' 每周分享', type: row.reviewState === 'pending' && policy.reviewer(member) ? '分享审批' : '分享值班',
-      statusLabel: row.reviewState === 'pending' ? '待审批' : policy.status(row, now) === 'incomplete' ? '未完成' : '待完成', createdMs: row.startMs }));
+  return rows.flatMap(row => {
+    if (row.archived) return [];
+    if (policy.reviewer(member) && row.changeRequest?.state === 'pending') {
+      return [{ id: row._id, sharingTaskId: row._id, title: row.weekStart + ' 每周分享修改', type: '分享审批',
+        statusLabel: '待审批', createdMs: row.changeRequest.submittedMs }];
+    }
+    if (row.reviewState === 'approved') return [];
+    const reviewing = policy.reviewer(member) && row.reviewState === 'pending';
+    if (!reviewing && !policy.assignedIds(row).includes(id) && !(policy.manager(member) && row.endMs <= now)) return [];
+    return [{ id: row._id, sharingTaskId: row._id, title: row.weekStart + ' 每周分享', type: reviewing ? '分享审批' : '分享值班',
+      statusLabel: row.reviewState === 'pending' ? '待审批' : policy.status(row, now) === 'incomplete' ? '未完成' : '待完成', createdMs: row.startMs }];
+  });
 };

@@ -5,7 +5,7 @@ Component({
   data: { mode: 'list', loading: true, busy: false, error: '', actionError: '', tasks: [], selected: null, canManage: false, isReviewer: false,
     filter: 'all', mine: false, hasMore: false, filters: [{ id: 'all', label: '全部' }, { id: 'pending', label: '待完成' }, { id: 'completed', label: '已完成' }, { id: 'incomplete', label: '未完成' }, { id: 'archived', label: '已归档' }],
     calendarMonth: sharing.monthKey(), calendarWeeks: [], selectedWeek: '', weekdays: ['一', '二', '三', '四', '五', '六', '日'], calendar: sharing.calendar(sharing.monthKey(), []),
-    form: null, members: [], selectedMemberIds: [], roster: null, importMessage: '', files: [], cover: null, coverPath: '', title: '', note: '', comment: '', downloadId: '', progress: 0 },
+    editingChange: false, form: null, members: [], selectedMemberIds: [], roster: null, importMessage: '', files: [], cover: null, coverPath: '', title: '', note: '', comment: '', downloadId: '', progress: 0 },
   lifetimes: {
     attached() { this._visible = true; this._taskId = this.properties.initialTask; this.startLive(); this.load(); },
     detached() { this._detached = true; this._epoch = (this._epoch || 0) + 1; this.stopLive(); this.clearLocal(); }
@@ -35,12 +35,16 @@ Component({
     },
     clearDetail() {
       this._dirty = false; this._requestId = null; this._coverKey = '';
-      this.setData({ selected: null, tasks: [], calendarWeeks: [], calendar: sharing.calendar(this.data.calendarMonth, []),
+      this.setData({ selected: null, editingChange: false, tasks: [], calendarWeeks: [], calendar: sharing.calendar(this.data.calendarMonth, []),
         files: [], cover: null, coverPath: '', title: '', note: '', comment: '', canManage: false, isReviewer: false });
       this.clearLocal();
     },
+    canEditContent() {
+      const task = this.data.selected;
+      return this.data.editingChange ? task?.canRequestChange : task?.canUpload;
+    },
     canContinueUpload(taskId, scope) {
-      return !this._detached && sharing.identityScope() === scope && !!this.data.selected?.canUpload && this.data.selected.id === taskId;
+      return !this._detached && sharing.identityScope() === scope && this.canEditContent() && this.data.selected.id === taskId;
     },
     stopLive() { if (this._unsubscribe) this._unsubscribe(); if (this._unsubscribeMembers) this._unsubscribeMembers(); this._unsubscribe = this._unsubscribeMembers = null; },
     async clearLocal() { const paths = this._localFiles || []; this._localFiles = []; for (const path of paths) await sharing.removeLocal(path); },
@@ -82,12 +86,32 @@ Component({
     },
     renderDetail(result) {
       const selected = sharing.taskView(result.task), submission = selected.submission;
-      const preserve = this._dirty && selected.canUpload && selected.id === this.data.selected?.id;
+      const sameTask = selected.id === this.data.selected?.id;
+      const editingChange = this.data.editingChange && sameTask && selected.canRequestChange && selected.revision === this.data.selected.revision;
+      const preserve = this._dirty && sameTask && (editingChange || !this.data.editingChange && selected.canUpload);
+      const base = editingChange && selected.ownChange && selected.changeRequest?.state === 'rejected' ? selected.changeRequest : submission;
+      const editable = editingChange || selected.canUpload;
       if (!preserve) { this._dirty = false; this._requestId = null; }
-      this.setData({ mode: 'detail', selected, canManage: result.canManage, isReviewer: result.isReviewer, loading: false,
-        ...(!preserve ? { files: selected.canUpload && submission ? submission.files : [], cover: selected.canUpload && submission ? submission.cover || null : null,
-          title: selected.canUpload && submission ? submission.title : '', note: selected.canUpload && submission ? submission.note : '' } : {}), comment: '' });
-      if (!preserve) this.loadCover(selected.id, submission && submission.cover);
+      this.setData({ mode: 'detail', selected, editingChange: !!editingChange, canManage: result.canManage, isReviewer: result.isReviewer, loading: false,
+        ...(!preserve ? { files: editable && base ? base.files : [], cover: editable && base ? base.cover || null : null,
+          title: editable && base ? base.title : '', note: editable && base ? base.note : '' } : {}), comment: '' });
+      if (!preserve) this.loadCover(selected.id, base?.cover);
+    },
+    beginChange() {
+      const selected = this.data.selected;
+      if (this.data.busy || !selected?.canRequestChange) return;
+      const base = selected.ownChange && selected.changeRequest?.state === 'rejected' ? selected.changeRequest : selected.submission;
+      this._requestId = null;
+      this.setData({ editingChange: true, files: base?.files || [], cover: base?.cover || null,
+        title: base?.title || '', note: base?.note || '', actionError: '' });
+      this.loadCover(selected.id, base?.cover);
+    },
+    async cancelChange() {
+      if (this.data.busy || !this.data.editingChange) return;
+      if (this._dirty && !(await wx.showModal({ title: '放弃本次修改？', content: '已编辑的改稿尚未提交。' })).confirm) return;
+      this._dirty = false; this._requestId = null;
+      this.setData({ editingChange: false });
+      this.renderDetail({ task: this.data.selected, canManage: this.data.canManage, isReviewer: this.data.isReviewer });
     },
     async loadCover(taskId, cover) {
       const key = cover ? taskId + ':' + cover.id : '';
@@ -101,13 +125,13 @@ Component({
       } catch (error) { if (!this._detached && this._coverKey === key) this.setData({ actionError: error.message || '封面读取失败，请重新打开。' }); }
     },
     async chooseCover() {
-      if (this.data.busy || !this.data.selected || !this.data.selected.canUpload) return;
+      if (this.data.busy || !this.canEditContent()) return;
       const taskId = this.data.selected.id, scope = sharing.identityScope();
       this.setData({ busy: true, actionError: '' });
       try {
         const image = await sharing.chooseCover();
         if (!this.canContinueUpload(taskId, scope)) return;
-        const cover = await sharing.upload(image, taskId, 'cover');
+        const cover = await sharing.upload(image, taskId, 'cover', this.data.editingChange);
         if (!this.canContinueUpload(taskId, scope)) return;
         this._dirty = true; this._requestId = null; this._coverKey = taskId + ':' + cover.id;
         this.setData({ cover, coverPath: image.path });
@@ -136,7 +160,7 @@ Component({
     },
     backToList() {
       if (this.data.busy) return;
-      const leave = () => { this._dirty = false; this._requestId = null; this._coverKey = ''; this._taskId = ''; this.setData({ mode: 'list', form: null, selected: null, files: [], cover: null, coverPath: '', title: '', note: '' }); this.clearLocal(); this.load(); };
+      const leave = () => { this._dirty = false; this._requestId = null; this._coverKey = ''; this._taskId = ''; this.setData({ mode: 'list', editingChange: false, form: null, selected: null, files: [], cover: null, coverPath: '', title: '', note: '' }); this.clearLocal(); this.load(); };
       if (this._dirty) wx.showModal({ title: '放弃本次编辑？', content: '尚未提交的修改将被清空。', success: result => { if (result.confirm) leave(); } });
       else leave();
     },
@@ -216,7 +240,7 @@ Component({
       finally { if (!this._detached) this.setData({ busy: false }); }
     },
     async chooseFiles() {
-      if (this.data.busy || !this.data.selected || !this.data.selected.canUpload || this.data.files.length >= 5) return;
+      if (this.data.busy || !this.canEditContent() || this.data.files.length >= 5) return;
       const taskId = this.data.selected.id, scope = sharing.identityScope();
       this.setData({ busy: true, actionError: '' });
       try {
@@ -224,7 +248,7 @@ Component({
         for (const file of chosen) {
           if (!this.canContinueUpload(taskId, scope)) return;
           if (file.size > 20 * 1024 * 1024 || this.data.files.reduce((sum, row) => sum + row.size, file.size) > 50 * 1024 * 1024) throw new Error('单个文件不超过20MB，合计不超过50MB。');
-          const uploaded = await sharing.upload(file, taskId);
+          const uploaded = await sharing.upload(file, taskId, 'document', this.data.editingChange);
           if (!this.canContinueUpload(taskId, scope)) return;
           this._dirty = true; this._requestId = null;
           this.setData({ files: this.data.files.concat(uploaded) });
@@ -234,38 +258,41 @@ Component({
     },
     removeFile(event) { if (!this.data.busy) { this._dirty = true; this._requestId = null; this.setData({ files: this.data.files.filter(file => file.id !== event.currentTarget.dataset.id) }); } },
     async submit() {
-      if (this.data.busy || !this.data.selected || !this.data.selected.canUpload) return;
+      if (this.data.busy || !this.canEditContent()) return;
       if (!this.data.title.trim() || !this.data.cover || !this.data.files.length) { this.setData({ actionError: '请填写分享主题、上传封面和分享文件。' }); return; }
       this._requestId = this._requestId || sharing.newId();
       const taskId = this.data.selected.id, scope = sharing.identityScope();
       this.setData({ busy: true, actionError: '' });
       try {
-        const result = await sharing.call('submit', { taskId, revision: this.data.selected.revision, requestId: this._requestId,
+        const result = await sharing.call(this.data.editingChange ? 'submitChange' : 'submit', { taskId, revision: this.data.selected.revision, requestId: this._requestId,
           title: this.data.title, note: this.data.note, coverFileId: this.data.cover.id, fileIds: this.data.files.map(file => file.id) });
         if (this._detached || sharing.identityScope() !== scope || this.data.selected?.id !== taskId) return;
         // A detail read started before submission can still return the old editable version.
         this._epoch = (this._epoch || 0) + 1;
-        this._dirty = false; this._requestId = null; this.renderDetail(result);
+        this._dirty = false; this._requestId = null; this.setData({ editingChange: false }); this.renderDetail(result);
         wx.showToast({ title: '已提交审批', icon: 'success' });
       } catch (error) { if (!this._detached) this.setData({ actionError: error.message }); }
       finally { if (!this._detached) this.setData({ busy: false }); }
     },
     async review(event) {
       const decision = event.currentTarget.dataset.decision;
-      if (this.data.busy || !this.data.selected || !this.data.selected.canReview) return;
+      const selected = this.data.selected, changing = selected?.canReviewChange;
+      if (this.data.busy || !(changing || selected?.canReview)) return;
       if (decision === 'rejected' && !this.data.comment.trim()) { this.setData({ actionError: '请填写驳回原因。' }); return; }
       this.setData({ busy: true, actionError: '' });
       try {
-        const selected = this.data.selected;
-        const result = await sharing.call('review', { taskId: selected.id, revision: selected.revision, version: selected.submission.version, decision, comment: this.data.comment });
+        const version = (changing ? selected.changeRequest : selected.submission).version;
+        const result = await sharing.call(changing ? 'reviewChange' : 'review', { taskId: selected.id, revision: selected.revision, version, decision, comment: this.data.comment });
         if (this._detached) return;
-        this.renderDetail(result); wx.showToast({ title: decision === 'approved' ? '审批通过' : '已驳回', icon: 'success' });
+        this._epoch = (this._epoch || 0) + 1; this.renderDetail(result); wx.showToast({ title: decision === 'approved' ? '审批通过' : '已驳回', icon: 'success' });
       } catch (error) { if (!this._detached) this.setData({ actionError: error.message }); }
       finally { if (!this._detached) this.setData({ busy: false }); }
     },
     async openFile(event) {
-      if (this.data.downloadId || this.data.busy || !this.data.selected || !this.data.selected.submission) return;
-      const file = this.data.selected.submission.files.find(row => row.id === event.currentTarget.dataset.id);
+      if (this.data.downloadId || this.data.busy || !this.data.selected) return;
+      const { id, change } = event.currentTarget.dataset;
+      const submission = change ? this.data.selected.changeRequest : this.data.selected.submission;
+      const file = submission && [...submission.files, submission.cover].find(row => row?.id === id);
       if (!file) return;
       const taskId = this.data.selected.id, epoch = this._epoch;
       this.setData({ downloadId: file.id, progress: 0, actionError: '' });

@@ -41,14 +41,14 @@ function fixture(bytes = Buffer.from('%PDF-1.7\nprivate sharing content')) {
   const call = (id, action, data = {}) => service.dispatch(id, { ...data, action });
   const get = (id = OWNER) => call(id, 'get', { taskId: tid });
   const schedule = () => call(GAO, 'saveTask', { weekStart, assigneeId: OWNER, reminderTime: '09:00', revision: 0 });
-  const upload = async (owner = OWNER, name = 'secret-slides.pdf') => {
-    const prepared = await call(owner, 'prepareUpload', { taskId: tid, name, size: bytes.length });
+  const upload = async (owner = OWNER, name = 'secret-slides.pdf', forChange = false) => {
+    const prepared = await call(owner, 'prepareUpload', { taskId: tid, name, size: bytes.length, forChange });
     const fileID = 'cloud://well-leopon-d5glrufc6e4fd4413.7765-well-leopon-d5glrufc6e4fd4413-1516940081/' + prepared.cloudPath;
     return (await call(owner, 'finishUpload', { fileId: prepared.id, fileID })).file;
   };
-  const cover = async (owner = OWNER) => {
+  const cover = async (owner = OWNER, forChange = false) => {
     if (coverFiles.has(owner)) return coverFiles.get(owner);
-    const prepared = await call(owner, 'prepareUpload', { taskId: tid, name: 'cover.png', kind: 'cover', size: image.length });
+    const prepared = await call(owner, 'prepareUpload', { taskId: tid, name: 'cover.png', kind: 'cover', size: image.length, forChange });
     const fileID = 'cloud://well-leopon-d5glrufc6e4fd4413.7765-well-leopon-d5glrufc6e4fd4413-1516940081/' + prepared.cloudPath;
     coverPaths.add(fileID);
     const file = (await call(owner, 'finishUpload', { fileId: prepared.id, fileID })).file;
@@ -123,6 +123,81 @@ test('已发布 PNG 在旧版以单页 PDF 打开，新版和封面仍读取云�
   await assert.rejects(read('sp_' + cover.id.slice(3)), error => error.businessCode === 'NOT_FOUND');
   f.revokeOnSlice(() => f.db.put('teamMembers', OWNER, { teamId: 'IMC', status: 'removed', roles: [] }));
   await assert.rejects(read(previewId), error => error.businessCode === 'MEMBERSHIP_REQUIRED');
+});
+
+test('非上传人的值班负责人提交改稿，待办、私有文件、驳回重提和正式版本随审批更新', async () => {
+  const f = fixture(); await f.schedule();
+  const original = await f.upload(OTHER);
+  await f.submit(original, 'a'.repeat(32), OTHER); await f.review('approved');
+  const published = (await f.get(OTHER)).task.submission;
+  const todos = id => sharingHome(f.db, access, id, f.clock);
+  const approvals = sharingApprovals(f.db, access);
+  const read = (id, fileId) => f.call(id, 'downloadChunk', { taskId: tid, fileId, offset: 0 });
+  const current = async id => (await f.get(id)).task;
+  assert.equal((await current(OWNER)).canRequestChange, true);
+  assert.equal((await current(OTHER)).canRequestChange, false);
+  const newFile = await f.upload(OWNER, '改稿.pdf', true), newCover = await f.cover(OWNER, true);
+  const request = { taskId: tid, title: '修改后的主题', note: '新说明', coverFileId: published.cover.id,
+    fileIds: [original.id, newFile.id], requestId: 'b'.repeat(32), revision: (await current(OWNER)).revision };
+  await forbidden(f.call(OTHER, 'submitChange', request));
+  await f.call(OWNER, 'submitChange', request); await f.call(OWNER, 'submitChange', request);
+  const draft = (await current(ADMIN)).changeRequest;
+  assert.equal(draft.state, 'pending'); assert.equal(draft.title, request.title);
+  assert.equal((await current(OTHER)).changeRequest, undefined);
+  assert.deepEqual((await current(OTHER)).submission, published);
+  assert.equal((await current(OTHER)).status, 'completed');
+  assert.equal((await f.call(OTHER, 'previews')).items[0].title, published.title);
+  await assert.rejects(read(OTHER, newFile.id), e => e.businessCode === 'NOT_FOUND');
+  assert.equal((await read(ADMIN, newFile.id)).complete, true);
+  assert.equal((await read(OWNER, newFile.id)).complete, true);
+  assert.equal((await todos(ADMIN)).length, 1);
+  assert.equal((await todos(OTHER)).length, 0);
+  assert.equal((await approvals(ADMIN, { scope: 'pending' })).requests[0].type, '每周分享修改');
+  assert.equal((await approvals(OWNER, { scope: 'mine' })).requests[0].statusLabel, '待审批');
+  assert.equal((await f.call(GAO, 'list', { filter: 'review' })).tasks[0].reviewTitle, request.title);
+  const decision = { taskId: tid, version: draft.version, revision: (await current(ADMIN)).revision, decision: 'rejected', comment: '请换封面' };
+  await forbidden(f.call(OTHER, 'reviewChange', decision));
+  await f.call(ADMIN, 'reviewChange', decision);
+  assert.equal((await current(OWNER)).changeRequest.reviewComment, decision.comment);
+  assert.deepEqual((await current(OTHER)).submission, published);
+  assert.equal((await todos(ADMIN)).length, 0);
+  const updated = { ...request, coverFileId: newCover.id, fileIds: [newFile.id], requestId: 'c'.repeat(32), revision: (await current(OWNER)).revision };
+  await f.call(OWNER, 'submitChange', updated);
+  await assert.rejects(f.call(ADMIN, 'reviewChange', decision), e => e.businessCode === 'CONFLICT');
+  const pending = await current(ADMIN);
+  const approval = { taskId: tid, version: pending.changeRequest.version, revision: pending.revision, decision: 'approved' };
+  f.db.failNextWrite('sharingAudit');
+  await assert.rejects(f.call(ADMIN, 'reviewChange', approval));
+  assert.deepEqual((await current(OTHER)).submission, published);
+  await f.call(ADMIN, 'reviewChange', approval); await f.call(ADMIN, 'reviewChange', approval);
+  assert.equal((await current(OTHER)).submission.title, request.title);
+  assert.equal((await read(OTHER, newFile.id)).complete, true);
+  await assert.rejects(read(OTHER, original.id), e => e.businessCode === 'NOT_FOUND');
+  const preview = (await f.call(OTHER, 'previews')).items[0];
+  assert.equal(preview.cover.id, newCover.id); assert.equal(preview.version, approval.version);
+  assert.equal((await todos(ADMIN)).length, 0);
+  assert.equal(f.db.rows('sharingAudit').filter(row => row.action === 'approved' && row.change).length, 1);
+  assert.ok(f.db.rows('teamMessages').some(row => row.title === '分享修改已通过' && row.recipientKey === OWNER));
+});
+
+test('首次审核期间的改稿不能引用搭档私有文件，驳回改稿后原稿仍可审批', async () => {
+  const f = fixture(); await f.schedule(); const original = await f.upload(OTHER);
+  await f.submit(original, 'a'.repeat(32), OTHER);
+  const previous = (await f.get(GAO)).task;
+  const proposed = await f.upload(OWNER, '独立改稿.pdf', true), cover = await f.cover(OWNER, true);
+  const req = { taskId: tid, revision: previous.revision, requestId: 'd'.repeat(32), title: '改稿', coverFileId: cover.id, fileIds: [original.id] };
+  await forbidden(f.call(OWNER, 'submitChange', req));
+  await forbidden(f.call(OWNER, 'submitChange', { ...req, fileIds: [proposed.id], coverFileId: previous.submission.cover.id }));
+  await f.call(OWNER, 'submitChange', { ...req, fileIds: [proposed.id] });
+  const own = (await f.get(OWNER)).task;
+  assert.equal(own.submission, undefined); assert.equal(own.changeRequest.title, req.title);
+  assert.equal((await f.call(OWNER, 'downloadChunk', { taskId: tid, fileId: proposed.id, offset: 0 })).complete, true);
+  assert.equal((await f.get(OTHER)).task.changeRequest, undefined);
+  assert.equal((await f.call(OTHER, 'previews')).items.length, 0);
+  await assert.rejects(f.review('approved'), e => e.businessCode === 'CONFLICT');
+  await f.call(ADMIN, 'reviewChange', { taskId: tid, revision: own.revision, version: own.changeRequest.version, decision: 'rejected', comment: '沿用原稿' });
+  await f.review('approved');
+  assert.equal((await f.call(OTHER, 'previews')).items[0].title, previous.submission.title);
 });
 
 test('每周分享接受 RAR、7Z 和 ZIP 原件，审核前后按成员权限下载', async () => {

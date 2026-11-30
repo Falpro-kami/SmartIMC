@@ -165,6 +165,28 @@ test('较早的详情刷新不会在成功提交后恢复空白上传表单', as
   assert.equal(page.data.selected.canUpload, false);
 });
 
+test('负责人改稿沿用已发布内容，选文件后保留输入并提交到修改审批入口', async () => {
+  const original = { title: '原分享', note: '原说明', submittedMs: Date.now(), version: 1, files: [{ id: 'f', name: '旧.pdf', ext: 'pdf', size: 3 }], cover: { id: 'c' } };
+  const row = { ...task(false), canRequestChange: true, revision: 3, submission: original };
+  let submitted, reviewed;
+  const page = component(async (action, data) => {
+    if (action === 'submitChange') submitted = data;
+    if (action === 'reviewChange') reviewed = data;
+    return { task: { ...row, canRequestChange: false, canReviewChange: true, changeRequest: { ...original, version: 2, state: 'pending' } } };
+  }, { showToast() {} }, { download: async () => '/cover' });
+  page.renderDetail({ task: row }); page.beginChange();
+  assert.equal(page.data.title, original.title); assert.equal(page.data.files[0].id, 'f');
+  page.changeTitle({ detail: { value: '新分享' } });
+  page.renderDetail({ task: row });
+  assert.equal(page.data.editingChange, true); assert.equal(page.data.title, '新分享');
+  await page.submit();
+  assert.equal(submitted.title, '新分享'); assert.equal(submitted.coverFileId, 'c');
+  assert.deepEqual(Array.from(submitted.fileIds), ['f']);
+  assert.equal(page.data.editingChange, false);
+  await page.review({ currentTarget: { dataset: { decision: 'approved' } } });
+  assert.equal(reviewed.version, 2);
+});
+
 test('负责人上传封面后提交携带封面ID，没有封面不能提交', async () => {
   const calls = [];
   const page = component(async (action, data) => { calls.push({ action, data }); return { task: task(false) }; }, { showToast() {} }, {

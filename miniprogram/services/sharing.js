@@ -10,7 +10,7 @@ async function call(action, data = {}) {
   catch (cause) { const error = cloudError(cause); console.error('Weekly sharing call failed', action, error.code, error.sourceCode); throw error; }
   const result = response?.result;
   if (!result || !result.ok) { const error = new Error(result && result.message || '每周分享服务暂时不可用。'); error.code = result?.code || 'SHARING_FAILED'; throw error; }
-  if (['saveTask', 'setArchived', 'submit', 'review', 'importRoster'].includes(action)) cache.publish(['home', 'weekly', 'approvals', 'messages']);
+  if (['saveTask', 'setArchived', 'submit', 'submitChange', 'review', 'reviewChange', 'importRoster'].includes(action)) cache.publish(['home', 'weekly', 'approvals', 'messages']);
   return result;
 }
 const newId = () => {
@@ -56,6 +56,8 @@ function fileView(file) {
   return { ...file, ext, isImage: images.includes(ext), isArchive: archives.includes(ext),
     sizeLabel: file.size < 1024 * 1024 ? Math.ceil(file.size / 1024) + ' KB' : (file.size / 1024 / 1024).toFixed(1) + ' MB' };
 }
+const submissionView = submission => ({ ...submission, cover: submission.cover ? fileView(submission.cover) : null, files: submission.files.map(fileView),
+  submittedLabel: dateLabel(submission.submittedMs), reviewedLabel: submission.reviewedMs ? dateLabel(submission.reviewedMs) : '' });
 const taskView = task => ({ ...task,
   current: !!task.weekStart && task.weekStart <= new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10) && task.endDate >= new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10),
   monthLabel: task.weekStart ? Number(task.weekStart.slice(5, 7)) + '月' : '', dayLabel: task.weekStart ? task.weekStart.slice(8) : '',
@@ -64,15 +66,15 @@ const taskView = task => ({ ...task,
   reviewLabel: { none: '待上传', pending: '待审批', approved: '已通过', rejected: '需修改' }[task.reviewState],
   reminderLabel: task.reminderMs ? dateLabel(task.reminderMs) : '',
   archivedLabel: task.archivedMs ? dateLabel(task.archivedMs) : '',
-  ...(task.submission ? { submission: { ...task.submission, files: task.submission.files.map(fileView), submittedLabel: dateLabel(task.submission.submittedMs),
-    reviewedLabel: task.submission.reviewedMs ? dateLabel(task.submission.reviewedMs) : '' } } : {}) });
+  ...(task.submission ? { submission: submissionView(task.submission) } : {}),
+  ...(task.changeRequest ? { changeRequest: submissionView(task.changeRequest) } : {}) });
 function sortTasks(tasks) {
   const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
   const group = task => task.current ? 0 : task.weekStart > today ? 1 : 2;
   return tasks.slice().sort((a, b) => group(a) - group(b) || (group(a) === 1 ? a.weekStart.localeCompare(b.weekStart) : b.id.localeCompare(a.id)));
 }
-async function upload(file, taskId, kind = 'document') {
-  const prepared = await call('prepareUpload', { taskId, name: file.name, size: file.size, kind });
+async function upload(file, taskId, kind = 'document', forChange = false) {
+  const prepared = await call('prepareUpload', { taskId, name: file.name, size: file.size, kind, forChange });
   const fileID = await uploads.upload(prepared.cloudPath, file.path);
   const result = await call('finishUpload', { fileId: prepared.id, fileID });
   return fileView(result.file);
