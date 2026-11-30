@@ -37,4 +37,4 @@ function validAttachment(bytes, ext) {
     ['VP8 ', 'VP8L', 'VP8X'].includes(bytes.toString('latin1', 12, 16)) && bytes.readUInt32LE(16) <= bytes.length - 20;
   return !!dimensions(bytes, ext)?.every(value => value > 0);
 }
-module.exports = { LIMIT, EXTENSIONS, valid, attachmentExtensions, validAttachment };
+module.exports = { LIMIT, EXTENSIONS, valid, dimensions, attachmentExtensions, validAttachment };

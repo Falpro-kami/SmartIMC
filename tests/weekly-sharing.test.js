@@ -26,9 +26,17 @@ function fixture(bytes = Buffer.from('%PDF-1.7\nprivate sharing content')) {
   const files = new Map(), coverFiles = new Map(), coverPaths = new Set();
   const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=', 'base64');
   let copies = 0, onSlice;
-  const storage = { read: async path => coverPaths.has(path) ? image : bytes, freeze: async buffer => { const id = 'server-owned-' + ++copies; files.set(id, Buffer.from(buffer)); return id; },
+  const storage = { read: async path => {
+      if (path.startsWith('server-owned-')) return files.get(path);
+      return coverPaths.has(path) ? image : bytes;
+    },
+    freeze: async (buffer, ext, stem) => {
+      const id = 'server-owned-' + (stem || ++copies);
+      files.set(id, Buffer.from(buffer));
+      return id;
+    },
     slice: async (id, offset, length) => { if (onSlice) await onSlice(); return files.get(id).subarray(offset, offset + length); } };
-  const cloud = { deleteFile: async () => ({}) };
+  const cloud = { deleteFile: async ({ fileList }) => { fileList.forEach(key => files.delete(key)); } };
   const service = createSharing(db, cloud, access, () => now, storage);
   const call = (id, action, data = {}) => service.dispatch(id, { ...data, action });
   const get = (id = OWNER) => call(id, 'get', { taskId: tid });
@@ -78,6 +86,43 @@ test('照片、截图、GIF 和 WebP 可作正文附件，审批后团队成员�
   for (const ext of Object.keys(samples)) {
     await assert.rejects(f.upload(OWNER, '不是图片.' + ext), error => error.businessCode === 'INVALID_FILE');
   }
+});
+
+test('已发布 PNG 在旧版以单页 PDF 打开，新版和封面仍读取云端原图', async () => {
+  const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR42mNgAAAAAgAB5Sfe/AAAAABJRU5ErkJggg==', 'base64');
+  const f = fixture(bytes);
+  await f.schedule();
+  const runTransaction = f.db.runTransaction;
+  f.db.runTransaction = async action => { await runTransaction(action); };
+  const file = await f.upload(OTHER, '分享.PNG');
+  const cover = await f.cover(OTHER);
+  await f.submit(file, 'a'.repeat(32), OTHER);
+  const previewId = 'sp_' + file.id.slice(3);
+  const read = id => f.call(OWNER, 'downloadChunk', { taskId: tid, fileId: id, offset: 0 });
+  await forbidden(read(previewId));
+  await forbidden(read(file.id));
+  await f.review('approved');
+  const legacy = (await f.get(OWNER)).task.submission;
+  const native = (await f.call(OWNER, 'get', { taskId: tid, imagePreview: 'native' })).task.submission;
+  assert.deepEqual(native.files, [file]);
+  assert.deepEqual(native.cover, cover);
+  assert.deepEqual(legacy.cover, cover);
+  assert.equal(legacy.files[0].id, previewId);
+  assert.equal(legacy.files[0].name, '分享（预览）.pdf');
+  assert.equal(legacy.files[0].ext, 'pdf');
+  assert.deepEqual(Object.keys(legacy.files[0]).sort(), ['ext', 'id', 'name', 'size']);
+  const attachment = await read(previewId);
+  const pdfBytes = Buffer.from(attachment.data, 'base64');
+  const { PDFDocument } = createRequire(require.resolve('../cloudfunctions/weeklySharing/service'))('pdf-lib');
+  assert.equal(pdfBytes.length, legacy.files[0].size);
+  assert.equal((await PDFDocument.load(pdfBytes)).getPageCount(), 1);
+  assert.ok(pdfBytes.includes(Buffer.from('/Subtype /Image')));
+  assert.deepEqual(Buffer.from((await read(file.id)).data, 'base64'), bytes);
+  assert.deepEqual((await f.get(OWNER)).task.submission.files, legacy.files);
+  assert.equal(f.db.rows('sharingFiles').filter(row => row.sourceId === file.id).length, 1);
+  await assert.rejects(read('sp_' + cover.id.slice(3)), error => error.businessCode === 'NOT_FOUND');
+  f.revokeOnSlice(() => f.db.put('teamMembers', OWNER, { teamId: 'IMC', status: 'removed', roles: [] }));
+  await assert.rejects(read(previewId), error => error.businessCode === 'MEMBERSHIP_REQUIRED');
 });
 
 test('每周分享接受 RAR、7Z 和 ZIP 原件，审核前后按成员权限下载', async () => {

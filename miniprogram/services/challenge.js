@@ -36,29 +36,12 @@ async function upload(file, eventId, kind) {
   const fileID = await uploads.upload(prepared.cloudPath, file.path);
   return sharing.fileView((await call('finishUpload', { fileId: prepared.id, fileID })).file);
 }
-const fsCall = (method, data) => new Promise((resolve, reject) => wx.getFileSystemManager()[method]({ ...data, success: resolve, fail: reject }));
 async function download(eventId, file, groupId = '', progress, filePath) {
   if (!filePath) {
     const name = (file.name || 'file.' + file.ext).replace(/[\x00-\x1f<>:"/\\|?*]/g, '_');
     filePath = wx.env.USER_DATA_PATH + '/challenge-' + sharing.newId() + '-' + name;
   }
-  let offset = 0, sha1;
-  try {
-    while (offset < file.size) {
-      const result = await call('downloadChunk', { eventId, fileId: file.id, groupId, offset });
-      const next = result.nextOffset, length = next - offset;
-      if (result.total !== file.size || !Number.isSafeInteger(next) || length <= 0 || next > file.size ||
-          typeof result.data !== 'string' || result.data.length !== 4 * Math.ceil(length / 3) ||
-          result.complete !== (next === file.size)) throw new Error('文件传输不完整，请重新下载。');
-      // Decode each separately padded chunk using the native filesystem on this device.
-      await fsCall(offset ? 'appendFile' : 'writeFile', { filePath, data: result.data, encoding: 'base64' });
-      offset = next; sha1 = result.sha1;
-      if (progress) progress(Math.floor(offset * 100 / file.size));
-    }
-    const local = await fsCall('getFileInfo', { filePath, digestAlgorithm: 'sha1' });
-    if (local.size !== file.size || (sha1 && local.digest !== sha1)) throw new Error('下载的文件与云端原件不一致，请重试。');
-    return filePath;
-  } catch (error) { await sharing.removeLocal(filePath); throw error; }
+  return sharing.downloadChunks(filePath, file.size, offset => call('downloadChunk', { eventId, fileId: file.id, groupId, offset }), progress);
 }
 // Native viewers can still be reading after the page is hidden or destroyed.
 const introRequests = new Map();

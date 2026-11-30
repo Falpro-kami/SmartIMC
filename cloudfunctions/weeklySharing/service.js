@@ -3,6 +3,7 @@ const policy = require('./policy');
 const notices = require('./notifications');
 const sync = require('./sync');
 const covers = require('./cover');
+const imagePreviews = require('./image-preview');
 const { reject } = policy;
 const PREFIX = 'cloud://well-leopon-d5glrufc6e4fd4413.7765-well-leopon-d5glrufc6e4fd4413-1516940081/';
 const FILE_LIMIT = 20 * 1024 * 1024, TOTAL_LIMIT = 50 * 1024 * 1024;
@@ -18,6 +19,7 @@ const document = result => Array.isArray(result.data) ? result.data[0] : result.
 const validTask = id => typeof id === 'string' && /^sh_20\d{6}$/.test(id);
 const validFile = id => typeof id === 'string' && /^sf_[a-f0-9]{32}$/.test(id);
 module.exports = function sharing(db, cloud, access, clock = Date.now, storage = require('./storage')(cloud)) {
+  const previewsForImages = imagePreviews(db, storage);
   const read = async (store, table, id) => document(await store.collection(table).doc(id).get());
   async function authorize(id, store = db) {
     const member = await read(store, 'teamMembers', id);
@@ -33,9 +35,16 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
   async function get(id, event) {
     await authorize(id);
     const row = await task(db, event.taskId);
+    let legacyFiles;
+    if (event.imagePreview !== 'native' && policy.approved(row) && row.submission.files.some(imagePreviews.supported)) {
+      legacyFiles = await previewsForImages.forOldViewer(row);
+      if ((await task(db, row._id)).revision !== row.revision) reject('CONFLICT', '分享内容已更新，请重新打开。');
+    }
     const member = await authorize(id);
     if (!policy.canViewSchedule(row, id, member, clock()) && !policy.canRead(row, id, member)) reject('FORBIDDEN', '仅可查看本周、下周及本人的值班安排。');
-    return { ok: true, task: policy.present(row, id, member, clock(), true), canManage: policy.manager(member), isReviewer: policy.reviewer(member) };
+    const result = policy.present(row, id, member, clock(), true);
+    if (legacyFiles) result.submission.files = legacyFiles;
+    return { ok: true, task: result, canManage: policy.manager(member), isReviewer: policy.reviewer(member) };
   }
   async function list(id, event) {
     const actor = await authorize(id), manages = policy.manager(actor);
@@ -179,19 +188,23 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
     const bytes = await storage.read(PREFIX + file.path);
     if (!validUpload(bytes, file)) reject('INVALID_FILE', '文件内容与格式或大小不匹配。');
     const sha256 = createHash('sha256').update(bytes).digest('hex'), fileID = await storage.freeze(bytes, file.ext);
-    let retained = false;
+    const sha1 = createHash('sha1').update(bytes).digest('hex');
+    let transactionError;
     try {
-      const result = await db.runTransaction(async tx => {
+      await db.runTransaction(async tx => {
         await uploadable(tx, id, file.taskId);
         const current = await read(tx, 'sharingFiles', file._id);
         if (!current || current.ownerId !== id || current.path !== file.path) reject('CONFLICT', '附件已变更，请重新上传。');
-        if (current.status === 'ready') return false;
-        await tx.collection('sharingFiles').doc(file._id).update({ data: { status: 'ready', fileID, sha256 } });
-        return true;
+        if (current.status === 'ready') return;
+        await tx.collection('sharingFiles').doc(file._id).update({ data: { status: 'ready', fileID, sha256, sha1 } });
       });
-      retained = result === true || !!(result && result.result === true);
-    } finally {
-      if (!retained) await cloud.deleteFile({ fileList: [fileID] }).catch(() => {});
+    } catch (error) { transactionError = error; }
+    // The SDK can commit without returning the callback value, or lose its acknowledgement.
+    const stored = await read(db, 'sharingFiles', file._id);
+    if (stored?.status !== 'ready' || stored.fileID !== fileID) {
+      await cloud.deleteFile({ fileList: [fileID] }).catch(() => {});
+      if (transactionError) throw transactionError;
+      if (stored?.status !== 'ready' || !stored.fileID) reject('CONFLICT', '云端附件尚未就绪，请重新上传。');
     }
     await cloud.deleteFile({ fileList: [PREFIX + file.path] }).catch(() => {});
     return { ok: true, file: policy.fileView(file) };
@@ -205,16 +218,16 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
       if (!policy.canUpload(row, id, member, clock())) reject('FORBIDDEN', '当前任务不能提交。');
       if (row.revision !== event.revision) reject('CONFLICT', '任务已更新，请重新打开后提交。');
       const cover = await read(tx, 'sharingFiles', event.coverFileId);
-      if (!cover || cover.teamId !== 'IMC' || cover.taskId !== row._id || cover.ownerId !== id || cover.status !== 'ready' || cover.kind !== 'cover') reject('FORBIDDEN', '封面未完成上传或不属于本次任务。');
+      if (!cover || cover.teamId !== 'IMC' || cover.taskId !== row._id || cover.ownerId !== id || cover.status !== 'ready' || !cover.fileID || cover.kind !== 'cover') reject('FORBIDDEN', '封面未完成上传或不属于本次任务。');
       const files = [];
       for (const fid of event.fileIds) {
         const file = await read(tx, 'sharingFiles', fid);
-        if (!file || file.teamId !== 'IMC' || file.taskId !== row._id || file.ownerId !== id || file.status !== 'ready' || file.kind === 'cover') reject('FORBIDDEN', '附件未完成上传或不属于本次任务。');
-        files.push({ ...policy.fileView(file), fileID: file.fileID, sha256: file.sha256 });
+        if (!file || file.teamId !== 'IMC' || file.taskId !== row._id || file.ownerId !== id || file.status !== 'ready' || !file.fileID || file.kind === 'cover') reject('FORBIDDEN', '附件未完成上传或不属于本次任务。');
+        files.push({ ...policy.fileView(file), fileID: file.fileID, sha256: file.sha256, ...(file.sha1 ? { sha1: file.sha1 } : {}) });
       }
       if (files.reduce((sum, file) => sum + file.size, 0) > TOTAL_LIMIT) reject('FILE_LIMIT', '附件总大小不超过50MB。');
       const version = (row.submission ? row.submission.version : 0) + 1;
-      const submission = { ownerId: id, title, note, files, cover: { ...policy.fileView(cover), fileID: cover.fileID, sha256: cover.sha256 }, version, state: 'pending', submittedMs: clock(), reviewedMs: 0, reviewedBy: '', reviewComment: '' };
+      const submission = { ownerId: id, title, note, files, cover: { ...policy.fileView(cover), fileID: cover.fileID, sha256: cover.sha256, ...(cover.sha1 ? { sha1: cover.sha1 } : {}) }, version, state: 'pending', submittedMs: clock(), reviewedMs: 0, reviewedBy: '', reviewComment: '' };
       const next = { ...row, submission, reviewState: 'pending', revision: row.revision + 1, lastSubmitRequest: event.requestId, updatedMs: clock() };
       await tx.collection('sharingTasks').doc(row._id).update({ data: { submission: db.command.set(submission), reviewState: next.reviewState, revision: next.revision,
         lastSubmitRequest: event.requestId, nextReminderMs: policy.nextReminder(next, clock()), updatedMs: clock() } });
@@ -248,12 +261,18 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
   async function authorizedFile(id, event) {
     const member = await authorize(id), row = await task(db, event.taskId);
     if (!policy.canRead(row, id, member)) reject('FORBIDDEN', '审批通过前，仅上传人和分享审批人可以查看内容。');
+    if (imagePreviews.isPreviewId(event.fileId)) {
+      const original = row.submission.files.find(file => file.id === 'sf_' + event.fileId.slice(3));
+      const preview = original && policy.approved(row) && imagePreviews.supported(original) && await previewsForImages.cached(row._id, original);
+      if (!preview) reject('NOT_FOUND', '图片预览已失效，请重新打开分享。');
+      return preview;
+    }
     const file = [...row.submission.files, ...(row.submission.cover ? [row.submission.cover] : [])].find(item => item.id === event.fileId);
     if (!file) reject('NOT_FOUND', '文件不存在或已不属于当前提交版本。');
     return file;
   }
   async function downloadChunk(id, event) {
-    if (!validFile(event.fileId) || !Number.isSafeInteger(event.offset) || event.offset < 0) reject('INVALID_INPUT', '下载参数不正确。');
+    if (!(validFile(event.fileId) || imagePreviews.isPreviewId(event.fileId)) || !Number.isSafeInteger(event.offset) || event.offset < 0) reject('INVALID_INPUT', '下载参数不正确。');
     const file = await authorizedFile(id, event), length = Math.min(128 * 1024, file.size - event.offset);
     if (length <= 0) reject('INVALID_INPUT', '下载位置不正确。');
     const bytes = await storage.slice(file.fileID, event.offset, length, file.size);
@@ -261,7 +280,7 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
     if (current.sha256 !== file.sha256) reject('CONFLICT', '文件版本已变化，请重新下载。');
     // Never expose a file ID or bearer URL; every chunk checks the current membership and approval.
     return { ok: true, data: bytes.toString('base64'), nextOffset: event.offset + length, total: file.size,
-      complete: event.offset + length === file.size, file: policy.fileView(file) };
+      complete: event.offset + length === file.size, ...(event.offset + length === file.size && file.sha1 ? { sha1: file.sha1 } : {}), file: policy.fileView(file) };
   }
   async function dispatch(id, event) {
     if (typeof event.action === 'string' && event.action.startsWith('challenge.')) return require('./challenge-service')(db, cloud, access, clock, storage).dispatch(id, { ...event, action: event.action.slice(10) });

@@ -35,9 +35,13 @@ module.exports = (cloud, get = https.get) => {
   }
   return {
     read: fileID => bytes(fileID, 0, MAX),
-    async freeze(buffer, ext) {
-      const result = await cloud.uploadFile({ cloudPath: 'sharing-files/' + randomUUID() + '.' + ext, fileContent: buffer });
-      return result.fileID;
+    async freeze(buffer, ext, stem = randomUUID()) {
+      const cloudPath = 'sharing-files/' + stem + '.' + ext;
+      const { fileID } = await cloud.uploadFile({ cloudPath, fileContent: buffer });
+      if (typeof fileID !== 'string' || !fileID.startsWith('cloud://') || !fileID.endsWith('/' + cloudPath)) {
+        throw new Error('云存储未确认原件上传。');
+      }
+      return fileID;
     },
     slice: (fileID, offset, length, total) => bytes(fileID, offset, length, total)
   };
