@@ -48,18 +48,19 @@ function fixture(bytes = Buffer.from('%PDF-1.7\nprivate sharing content'), cover
   const call = (id, action, data = {}) => service.dispatch(id, { ...data, action });
   const get = (id = OWNER) => call(id, 'get', { taskId: tid });
   const schedule = () => call(GAO, 'saveTask', { weekStart, assigneeId: OWNER, reminderTime: '09:00', revision: 0 });
-  const upload = async (owner = OWNER, name = 'secret-slides.pdf', forChange = false) => {
-    const prepared = await call(owner, 'prepareUpload', { taskId: tid, name, size: bytes.length, forChange });
+  const upload = async (owner = OWNER, name = 'secret-slides.pdf', forChange = false, taskId = tid) => {
+    const prepared = await call(owner, 'prepareUpload', { taskId, name, size: bytes.length, forChange });
     const fileID = 'cloud://well-leopon-d5glrufc6e4fd4413.7765-well-leopon-d5glrufc6e4fd4413-1516940081/' + prepared.cloudPath;
     return (await call(owner, 'finishUpload', { fileId: prepared.id, fileID })).file;
   };
-  const cover = async (owner = OWNER, forChange = false) => {
-    if (coverFiles.has(owner)) return coverFiles.get(owner);
-    const prepared = await call(owner, 'prepareUpload', { taskId: tid, name: 'cover.png', kind: 'cover', size: image.length, forChange });
+  const cover = async (owner = OWNER, forChange = false, taskId = tid) => {
+    const key = taskId + ':' + owner;
+    if (coverFiles.has(key)) return coverFiles.get(key);
+    const prepared = await call(owner, 'prepareUpload', { taskId, name: 'cover.png', kind: 'cover', size: image.length, forChange });
     const fileID = 'cloud://well-leopon-d5glrufc6e4fd4413.7765-well-leopon-d5glrufc6e4fd4413-1516940081/' + prepared.cloudPath;
     coverPaths.add(fileID);
     const file = (await call(owner, 'finishUpload', { fileId: prepared.id, fileID })).file;
-    coverFiles.set(owner, file); return file;
+    coverFiles.set(key, file); return file;
   };
   const submit = async (file, requestId = 'a'.repeat(32), uploader = OWNER) => call(uploader, 'submit', { taskId: tid, revision: (await get(uploader)).task.revision,
     title: 'private-title', note: 'private-note', coverFileId: (await cover(uploader)).id, fileIds: [file.id], requestId });
@@ -71,6 +72,83 @@ function fixture(bytes = Buffer.from('%PDF-1.7\nprivate sharing content'), cover
     setTime: value => { now = timestamp(value); }, revokeOnSlice: fn => { onSlice = fn; }, member };
 }
 const forbidden = promise => assert.rejects(promise, error => error.businessCode === 'FORBIDDEN');
+
+test('成员可以独立投稿，只有审批后的正文和附件对全队公开，投稿不占用值班', async () => {
+  const f = fixture();
+  const feed = (actor, extra = {}) => f.call(actor, 'feed', { includeFree: true, ...extra });
+  assert.equal((await feed(OTHER)).canPost, true);
+  assert.equal((await feed(OTHER)).uploadTask, '');
+  const [first, retry] = await Promise.all([f.call(OTHER, 'createFree'), f.call(OTHER, 'createFree')]);
+  const { taskId } = first;
+  assert.equal(retry.taskId, taskId);
+  assert.notEqual((await f.call(OWNER, 'createFree')).taskId, taskId);
+  await assert.rejects(f.call(uid(9), 'createFree'), e => e.businessCode === 'MEMBERSHIP_REQUIRED');
+  const get = actor => f.call(actor, 'get', { taskId });
+  const todos = actor => sharingHome(f.db, access, actor, f.clock);
+  const mine = sharingApprovals(f.db, access);
+  assert.equal((await get(OTHER)).task.canUpload, true);
+  await forbidden(get(OWNER)); await forbidden(get(GAO));
+  await forbidden(f.upload(OWNER, '别人的草稿.pdf', false, taskId));
+  await forbidden(f.call(GAO, 'setArchived', { taskId, archived: true, revision: 1 }));
+  const file = await f.upload(OTHER, '研究笔记.pdf', false, taskId), cover = await f.cover(OTHER, false, taskId);
+  const dl = actor => f.call(actor, 'downloadChunk', { taskId, fileId: file.id, offset: 0 });
+  const send = revision => f.call(OTHER, 'submit', { taskId, title: '一种新方法', revision,
+    requestId: String(revision).padStart(32, '0'), fileIds: [file.id], coverFileId: cover.id });
+  const decide = async (actor, decision) => {
+    const { task } = await get(actor);
+    return f.call(actor, 'review', { taskId, decision, comment: decision === 'rejected' ? '请补充说明' : '', revision: task.revision, version: task.submission.version });
+  };
+  await send(1); await send(1);
+  await forbidden(get(OWNER)); await forbidden(dl(OWNER)); await forbidden(decide(OTHER, 'approved'));
+  assert.equal((await feed(OWNER)).items.length, 0);
+  assert.equal((await f.call(OWNER, 'previews', { includeFree: true })).items.length, 0);
+  assert.equal((await f.call(ADMIN, 'list', { filter: 'review' })).tasks[0].id, taskId);
+  assert.equal((await todos(ADMIN))[0].sharingTaskId, taskId);
+  assert.equal((await todos(OWNER)).length, 0);
+  assert.equal((await mine(OTHER, { scope: 'mine' })).requests[0].title, '一种新方法');
+  const messages = createMessages(f.db, access);
+  const reviewMessage = f.db.rows('teamMessages').find(m => m.recipientKey === 'role:academic_admin');
+  assert.equal((await messages.open(ADMIN, { id: reviewMessage._id })).url, '/pages/module/index?id=weekly-sharing&task=' + taskId);
+  await decide(ADMIN, 'rejected');
+  assert.equal((await get(OTHER)).task.canUpload, true);
+  assert.equal((await feed(OWNER)).items.length, 0);
+  await send((await get(OTHER)).task.revision);
+  await decide(ADMIN, 'approved');
+  assert.equal((await todos(ADMIN)).length, 0);
+  assert.deepEqual((await feed(OWNER)).items.map(row => row.id), [taskId]);
+  assert.equal((await feed(OWNER, { before: taskId })).items.length, 0);
+  assert.equal((await f.call(OWNER, 'previews', { includeFree: true })).items[0].id, taskId);
+  assert.equal((await f.call(OWNER, 'feed')).items.length, 0); // The old client only routes duty IDs.
+  assert.equal((await dl(OWNER)).complete, true);
+  assert.equal((await get(OTHER)).task.canRequestChange, true);
+  assert.equal((await mine(ADMIN, { scope: 'done' })).requests[0].type, '自由分享');
+  assert.notEqual((await f.call(OTHER, 'createFree')).taskId, taskId);
+  await f.schedule(); assert.equal((await feed(OTHER)).uploadTask, tid);
+  for (const actor of [OWNER, OTHER, ADMIN, GAO]) {
+    assert.deepEqual((await f.call(actor, 'list')).tasks.map(row => row.id), [tid]);
+  }
+  f.setTime('2026-11-16T09:00:00');
+  assert.deepEqual((await f.call(OTHER, 'list', { filter: 'history' })).tasks.map(row => row.id), [tid]);
+  await f.reminders();
+  assert.equal(f.db.rows('teamMessages').filter(m => m.subjectId === taskId).some(m => /值班|未完成/.test(m.title)), false);
+});
+
+test('本周值班已完成后，同一周仍可独立发布多篇自由分享', async () => {
+  const f = fixture(); await f.schedule(); await f.submit(await f.upload()); await f.review('approved');
+  const ids = [tid];
+  for (const author of [OTHER, OTHER, OWNER]) {
+    const { taskId } = await f.call(author, 'createFree');
+    const file = await f.upload(author, '记录.pdf', false, taskId), cover = await f.cover(author, false, taskId);
+    const { task } = await f.call(author, 'submit', { taskId, title: '投稿 ' + ids.length, revision: 1,
+      requestId: 'b'.repeat(32), fileIds: [file.id], coverFileId: cover.id });
+    await f.call(ADMIN, 'review', { taskId, revision: task.revision, version: 1, decision: 'approved' });
+    ids.push(taskId);
+  }
+  const result = await f.call(OWNER, 'feed', { includeFree: true });
+  assert.equal(result.canPost, true); assert.equal(result.uploadTask, '');
+  assert.deepEqual(result.items.map(row => row.id).sort(), ids.sort());
+  assert.equal((await f.get()).task.submission.title, 'private-title');
+});
 
 test('照片、截图、GIF 和 WebP 可作正文附件，审批后团队成员能下载原图', async () => {
   const jpeg = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP7//2Q==';

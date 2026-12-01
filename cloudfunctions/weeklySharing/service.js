@@ -10,7 +10,7 @@ const archiveUpload = require('./archive-upload');
 const { documents } = require('./challenge-formats');
 const EXTENSIONS = documents.concat(['rar', '7z', 'zip'], covers.attachmentExtensions);
 const document = result => Array.isArray(result.data) ? result.data[0] : result.data;
-const validTask = id => typeof id === 'string' && /^sh_20\d{6}$/.test(id);
+const validTask = id => typeof id === 'string' && /^sh_20\d{6}(?:_[a-f0-9]{32})?$/.test(id);
 const validFile = id => typeof id === 'string' && /^sf_[a-f0-9]{32}$/.test(id);
 module.exports = function sharing(db, cloud, access, clock = Date.now, storage = require('./storage')(cloud)) {
   const previewsForImages = imagePreviews(db, storage);
@@ -26,9 +26,33 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
     if (!row || row.teamId !== 'IMC') reject('NOT_FOUND', '值班任务不存在。');
     return row;
   }
+  async function createFree(id) {
+    let taskId;
+    await db.runTransaction(async tx => {
+      await authorize(id, tx);
+      // Reopening the composer, including after a lost response, reuses the author's empty draft.
+      const ref = tx.collection('sharingAudit').doc('draft_' + id);
+      const last = document(await ref.get());
+      const draft = last && await read(tx, 'sharingTasks', last.taskId);
+      if (draft?.kind === 'free' && draft.authorId === id && !draft.submission) {
+        taskId = draft._id;
+        return;
+      }
+      const now = clock(), date = new Date(now + 8 * 3600000).toISOString().slice(0, 10);
+      const weekStart = new Date(policy.weekWindow(now).startMs + 8 * 3600000).toISOString().slice(0, 10);
+      taskId = 'sh_' + date.replace(/-/g, '') + '_' + randomUUID().replace(/-/g, '');
+      await tx.collection('sharingTasks').doc(taskId).set({ data: {
+        teamId: 'IMC', kind: 'free', authorId: id, weekStart, revision: 1, reviewState: 'none',
+        archived: false, nextReminderMs: policy.NEVER, createdMs: now, updatedMs: now
+      } });
+      await ref.set({ data: { teamId: 'IMC', action: 'draft', actorId: id, taskId, createdMs: now } });
+    });
+    return { ok: true, taskId };
+  }
   async function get(id, event) {
     const member = await authorize(id);
     const row = await task(db, event.taskId);
+    if (row.kind === 'free' && event.scheduleOnly === true) reject('INVALID_INPUT', '自由分享没有值班安排。');
     if (event.scheduleOnly === true && !policy.reviewer(member)) {
       const now = clock(), week = policy.weekWindow(now);
       await authorize(id);
@@ -45,7 +69,8 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
     }
     const currentMember = await authorize(id);
     if (event.scheduleOnly === true && !policy.reviewer(currentMember)) reject('FORBIDDEN', '排班查看权限已变化，请刷新。');
-    if (!policy.canViewSchedule(row, id, currentMember, clock()) && !policy.canRead(row, id, currentMember)) reject('FORBIDDEN', '该周排班不在你的可见范围内。');
+    if (!policy.canViewSchedule(row, id, currentMember, clock()) && !policy.canRead(row, id, currentMember) &&
+        !(row.kind === 'free' && row.authorId === id)) reject('FORBIDDEN', '你暂时无法查看这条分享。');
     const result = policy.present(row, id, currentMember, clock(), true);
     if (legacyFiles) result.submission.files = legacyFiles;
     return { ok: true, task: result, canManage: policy.manager(currentMember), isReviewer: policy.reviewer(currentMember) };
@@ -58,6 +83,7 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
     const history = event.filter === 'history' || ordinary && event.filter === 'archived';
     const reviewQueue = event.filter === 'review';
     const filter = { teamId: 'IMC' }, now = clock();
+    if (!reviewQueue) filter.kind = db.command.neq('free');
     if (!history) filter.archived = event.filter === 'archived' ? true : db.command.neq(true);
     if (event.weekStart !== undefined) { policy.week(event.weekStart); filter.weekStart = event.weekStart; }
     if (event.month !== undefined) {
@@ -105,6 +131,7 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
     await authorize(id);
     if (event.before !== undefined && !validTask(event.before)) reject('INVALID_INPUT', '分享分页参数不正确。');
     const filter = { teamId: 'IMC', archived: db.command.neq(true), reviewState: 'approved', 'submission.state': 'approved' };
+    if (event.includeFree !== true) filter.kind = db.command.neq('free');
     if (event.before) filter._id = db.command.lt(event.before);
     const result = await db.collection('sharingTasks').where(filter).orderBy('_id', 'desc').limit(13).get();
     const now = clock(), monday = new Date(policy.weekWindow(now).startMs + 8 * 3600000).toISOString().slice(0, 10);
@@ -115,11 +142,12 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
       excerpt: (row.submission.note || '').slice(0, 90), publishedMs: row.submission.reviewedMs || row.submission.submittedMs,
       cover: row.submission.cover ? policy.fileView(row.submission.cover) : null })),
       next: result.data.length > rows.length ? rows[rows.length - 1]._id : '',
-      uploadTask: current?.teamId === 'IMC' && policy.canUpload(current, id, member, now) ? current._id : '' };
+      canPost: true, uploadTask: current?.teamId === 'IMC' && policy.canUpload(current, id, member, now) ? current._id : '' };
   }
-  async function previews(id) {
+  async function previews(id, event) {
     await authorize(id);
-    const result = await db.collection('sharingTasks').where({ teamId: 'IMC', archived: db.command.neq(true), reviewState: 'approved' })
+    const result = await db.collection('sharingTasks').where({ teamId: 'IMC', archived: db.command.neq(true), reviewState: 'approved',
+      ...(event.includeFree === true ? {} : { kind: db.command.neq('free') }) })
       .orderBy('weekStart', 'desc').orderBy('_id', 'desc').limit(4).get();
     await authorize(id);
     return { ok: true, items: result.data.filter(policy.approved).map(row => ({
@@ -167,6 +195,7 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
       const actor = await authorize(id, tx);
       if (!policy.manager(actor)) reject('FORBIDDEN', '仅高创可以归档或恢复值班任务。');
       const row = await task(tx, event.taskId);
+      if (row.kind === 'free') reject('FORBIDDEN', '自由分享不能作为值班任务归档。');
       if ((row.archived === true) === event.archived) return;
       if (row.revision !== event.revision) reject('CONFLICT', '任务已更新，请重新打开后处理。');
       if (event.archived && (clock() < row.endMs || !policy.needsUpdate(row))) reject('LOCKED', '仅已结束且未提交或需修改的任务可以归档，待审批内容请先完成审批。');
@@ -269,8 +298,9 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
       await tx.collection('sharingTasks').doc(row._id).update({ data: { ...fields, revision: row.revision + 1, updatedMs: submittedMs } });
       await tx.collection('sharingAudit').doc(row._id + '_' + version + '_submit').set({ data: { teamId: 'IMC', taskId: row._id,
         actorId: id, action: 'submit', change: changing, version, createdMs: submittedMs } });
-      await notices.send(tx, row, 'review:' + version, 'role:academic_admin', changing ? '每周分享修改待审批' : '每周分享待审批',
-        row.weekStart + (changing ? ' 当周负责人已提交修改，请审核改稿。' : ' 当周的分享已提交，请查看并审批。'), submittedMs);
+      const subject = row.kind === 'free' ? '自由分享' : '每周分享';
+      await notices.send(tx, row, 'review:' + version, 'role:academic_admin', subject + (changing ? '修改待审批' : '待审批'),
+        row.kind === 'free' ? '请审核《' + title + '》。' : row.weekStart + (changing ? ' 当周负责人已提交修改，请审核改稿。' : ' 当周的分享已提交，请查看并审批。'), submittedMs);
       await sync.bump(tx, ['home', 'weekly', 'messages', 'approvals']);
     });
     return get(id, event);
@@ -297,7 +327,7 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
         changeRequest: changing ? submission : row.changeRequest }, clock());
       await tx.collection('sharingTasks').doc(row._id).update({ data: { ...fields, revision: row.revision + 1, updatedMs: clock() } });
       await tx.collection('sharingAudit').doc(row._id + '_' + previous.version + '_review').set({ data: { teamId: 'IMC', taskId: row._id, actorId: id,
-        ownerId: previous.ownerId, action: event.decision, change: changing, version: previous.version, comment, createdMs: clock() } });
+        ownerId: previous.ownerId, ...(row.kind === 'free' ? { kind: 'free', title: previous.title } : {}), action: event.decision, change: changing, version: previous.version, comment, createdMs: clock() } });
       await notices.resolve(tx, row, 'review:' + previous.version);
       if (changing && publish && row.submission.state === 'pending') {
         await notices.resolve(tx, row, 'review:' + row.submission.version);
@@ -306,7 +336,9 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
       }
       const title = changing ? (publish ? '分享修改已通过' : '分享修改已驳回') : (event.decision === 'approved' ? '每周分享已通过' : '每周分享需修改');
       const body = event.decision === 'approved' ? ' 当周的分享已公开，任务已完成。' : ' 的申请未通过，请查看审批意见。';
-      await notices.send(tx, row, 'decision:' + previous.version, previous.ownerId, title, row.weekStart + body, clock());
+      await notices.send(tx, row, 'decision:' + previous.version, previous.ownerId,
+        row.kind === 'free' && !changing ? (event.decision === 'approved' ? '自由分享已通过' : '自由分享需修改') : title,
+        row.kind === 'free' ? '《' + previous.title + '》' + (event.decision === 'approved' ? '已发布到分享广场。' : '未通过，请查看审批意见。') : row.weekStart + body, clock());
       await sync.bump(tx, ['home', 'weekly', 'messages', 'approvals']);
     });
     return get(id, event);
@@ -340,7 +372,7 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
   }
   async function dispatch(id, event) {
     if (typeof event.action === 'string' && event.action.startsWith('challenge.')) return require('./challenge-service')(db, cloud, access, clock, storage).dispatch(id, { ...event, action: event.action.slice(10) });
-    const handlers = { get, list, previews, feed, members, saveTask, setArchived, prepareUpload, finishUpload, submit, submitChange: submit, review, reviewChange: review, downloadChunk,
+    const handlers = { get, createFree, list, previews, feed, members, saveTask, setArchived, prepareUpload, finishUpload, submit, submitChange: submit, review, reviewChange: review, downloadChunk,
       roster: (actor, data) => require('./roster')(db, authorize, clock).preview(actor, data),
       importRoster: (actor, data) => require('./roster')(db, authorize, clock).import(actor, data) };
     handlers.initialize = async actor => {

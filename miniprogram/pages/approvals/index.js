@@ -75,7 +75,7 @@ Page(require('../../utils/member-page')({
     if (request && /^lv_[a-f0-9]{32}$/.test(request.leaveId || '')) {
       wx.navigateTo({ url: '/pages/leave/index?id=' + request.leaveId }); return;
     }
-    if (request && /^sh_20\d{6}$/.test(request.sharingTaskId || '')) {
+    if (request && /^sh_20\d{6}(?:_[a-f0-9]{32})?$/.test(request.sharingTaskId || '')) {
       wx.navigateTo({ url: '/pages/module/index?id=weekly-sharing&task=' + request.sharingTaskId }); return;
     }
     if (this.data.activeTab !== 'pending' || !this.data.canReviewMembers || !request || !request.memberId) return;

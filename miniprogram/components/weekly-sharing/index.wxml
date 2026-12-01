@@ -13,7 +13,7 @@
       <scroll-view scroll-x class="filter-scroll"><view class="filters"><block wx:for="{{filters}}" wx:key="id"><button wx:if="{{canManage || item.id === 'all' || item.id === 'archived'}}" class="filter {{filter === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="changeFilter">{{item.label}}<view wx:if="{{filter === item.id}}" class="filter-line"></view></button></block><button wx:if="{{isReviewer}}" class="filter {{filter === 'review' ? 'active' : ''}}" data-id="review" bindtap="changeFilter">待我审批<view wx:if="{{filter === 'review'}}" class="filter-line"></view></button></view></scroll-view>
       <view class="arrangement-section"><text>值班记录</text><button wx:if="{{selectedWeek}}" class="text-button" bindtap="clearWeek">查看全部</button></view>
       <view wx:if="{{!loading && !error && !tasks.length}}" class="state">暂无值班任务</view>
-      <view wx:if="{{!error}}" class="task-list"><button wx:for="{{tasks}}" wx:key="id" class="task-row calendar-task-row" data-id="{{item.id}}" bindtap="openTask"><view wx:if="{{item.weekStart}}" class="week-chip"><text>{{item.monthLabel}}</text><text class="week-day">{{item.dayLabel}}</text></view><view class="row-main"><text class="row-title"><text wx:if="{{item.current}}" class="current-label">本周 </text>{{item.rangeLabel || item.reviewTitle}}</text><text class="meta">{{item.assigneeName ? item.assigneeName + ' · ' : ''}}{{item.canReviewChange ? '修改待审批' : item.reviewLabel}}</text><text wx:if="{{canManage && item.unboundNames.length}}" class="binding-meta">负责人账号待绑定</text><text wx:if="{{item.archived}}" class="meta">已归档，停止跟进</text></view><text wx:if="{{canManage}}" class="badge {{item.status}}">{{item.statusLabel}}</text><text class="arrow">›</text></button></view>
+      <view wx:if="{{!error}}" class="task-list"><button wx:for="{{tasks}}" wx:key="id" class="task-row calendar-task-row" data-id="{{item.id}}" bindtap="openTask"><view wx:if="{{item.weekStart}}" class="week-chip"><text>{{item.monthLabel}}</text><text class="week-day">{{item.dayLabel}}</text></view><view class="row-main"><text class="row-title"><text wx:if="{{item.current}}" class="current-label">本周 </text>{{item.rangeLabel || item.reviewTitle}}</text><text class="meta">{{item.assigneeName ? item.assigneeName + ' · ' : ''}}{{item.canReviewChange ? '修改待审批' : item.reviewLabel}}</text><text wx:if="{{canManage && item.unboundNames.length}}" class="binding-meta">负责人账号待绑定</text><text wx:if="{{item.archived}}" class="meta">已归档，停止跟进</text></view><text wx:if="{{canManage && item.kind !== 'free'}}" class="badge {{item.status}}">{{item.statusLabel}}</text><text class="arrow">›</text></button></view>
     </block>
     <block wx:else>
       <view class="filters member-tabs">
@@ -49,8 +49,9 @@
     <button wx:if="{{selected.openWork}}" class="secondary" bindtap="openSharingWork">打开分享任务</button>
   </block>
   <block wx:elif="{{mode === 'detail' && selected && !loading && !error}}">
-    <view wx:if="{{!reading}}" class="heading"><text>值班任务</text><button class="text-button" bindtap="backToList" disabled="{{busy}}">值班安排</button></view>
-    <view wx:if="{{!reading}}" class="card">
+    <view wx:if="{{!reading}}" class="heading"><text>{{selected.kind === 'free' ? '自由分享' : '值班任务'}}</text><button wx:if="{{selected.kind !== 'free'}}" class="text-button" bindtap="backToList" disabled="{{busy}}">值班安排</button></view>
+    <text wx:if="{{!reading && selected.kind === 'free' && selected.reviewState !== 'none'}}" class="meta">{{selected.reviewLabel}}</text>
+    <view wx:if="{{!reading && selected.kind !== 'free'}}" class="card">
       <view class="detail-heading"><text class="section-title task-info-title">任务信息</text><text wx:if="{{canManage}}" class="badge {{selected.status}}">{{selected.statusLabel}}</text></view>
       <text wx:if="{{selected.canViewSchedule}}" class="detail-line">负责人：{{selected.assigneeName}}</text><text class="detail-line">内容状态：{{selected.reviewLabel}}</text>
       <text wx:if="{{selected.archived}}" class="notice">已归档 · {{selected.archivedLabel}}。保留未完成记录，已停止提醒和待办跟进。</text>
@@ -74,11 +75,11 @@
       <button wx:for="{{selected.changeRequest.files}}" wx:key="id" class="file-row" data-change="{{true}}" data-id="{{item.id}}" bindtap="openFile" disabled="{{busy || downloadId}}"><view class="row-main"><text>{{item.name}}</text><text class="meta">{{item.sizeLabel}}</text></view><text class="file-action">{{downloadId === item.id ? progress + '%' : (item.isArchive ? '导出' : '查看')}}</text></button>
       <text wx:if="{{selected.changeRequest.reviewComment}}" class="review-result">驳回原因：{{selected.changeRequest.reviewComment}}</text>
     </view>
-    <text wx:if="{{selected.changePending && !selected.changeRequest}}" class="notice">本周分享的修改申请待审批</text>
+    <text wx:if="{{selected.changePending && !selected.changeRequest}}" class="notice">分享内容的修改申请待审批</text>
     <button wx:if="{{selected.canRequestChange && !editingChange && !selected.canUpload}}" class="secondary" bindtap="beginChange" disabled="{{busy}}">申请修改内容</button>
     <view wx:if="{{selected.canUpload || editingChange}}" class="card">
-      <text class="section-title">{{editingChange ? '申请修改内容' : (selected.reviewState === 'rejected' ? '修改后重新提交' : '上传本周分享')}}</text><text class="hint">审批通过前，内容仅上传人和学术管理员可见。</text>
-      <text class="label">分享主题</text><input class="field" value="{{title}}" maxlength="80" placeholder="填写本周分享主题" bindinput="changeTitle" disabled="{{busy}}" />
+      <text class="section-title">{{editingChange ? '申请修改内容' : (selected.reviewState === 'rejected' ? '修改后重新提交' : (selected.kind === 'free' ? '投稿内容' : '上传本周分享'))}}</text><text class="hint">审批通过前，内容仅上传人和学术管理员可见。</text>
+      <text class="label">分享主题</text><input class="field" value="{{title}}" maxlength="80" placeholder="填写分享主题" bindinput="changeTitle" disabled="{{busy}}" />
       <text class="label">首页封面</text><text class="hint">支持 JPG、PNG，建议使用横向图片。封面和主题随分享一起审批。</text>
       <image wx:if="{{coverPath}}" class="sharing-cover" src="{{coverPath}}" mode="aspectFill" />
       <button class="secondary" bindtap="chooseCover" disabled="{{busy}}">{{cover ? '更换封面' : '选择并上传封面'}}</button>
@@ -87,7 +88,7 @@
       <view wx:for="{{files}}" wx:key="id" class="file-row"><view class="row-main"><text>{{item.name}}</text><text class="meta">{{item.sizeLabel}}</text></view><button class="text-button danger" data-id="{{item.id}}" bindtap="removeFile" disabled="{{busy}}">移除</button></view>
       <button class="secondary" bindtap="chooseFiles" loading="{{busy}}" disabled="{{busy || files.length >= 5}}">选择并上传文件</button><button class="primary" bindtap="submit" disabled="{{busy || !files.length || !title || !cover}}" loading="{{busy}}">{{editingChange ? '提交修改申请' : '提交学术管理员审核'}}</button><button wx:if="{{editingChange}}" class="text-button" bindtap="cancelChange" disabled="{{busy}}">取消编辑</button>
     </view>
-    <view wx:if="{{(selected.canReview || selected.canReviewChange) && !editingChange}}" class="card"><text class="section-title">{{selected.canReviewChange ? '审批内容修改' : '审批分享'}}</text><text class="hint">{{selected.canReviewChange ? '通过后，团队成员将看到上方改稿。' : '通过后向团队公开，并将任务标记为已完成。'}}</text><textarea class="field textarea" value="{{comment}}" maxlength="500" bindinput="changeComment" placeholder="填写审批意见，驳回时必填" disabled="{{busy}}" /><view class="actions"><button class="secondary" data-decision="rejected" bindtap="review" disabled="{{busy}}">驳回修改</button><button class="primary" data-decision="approved" bindtap="review" disabled="{{busy}}" loading="{{busy}}">{{selected.canReviewChange ? '通过并更新' : '通过并公开'}}</button></view></view>
+    <view wx:if="{{(selected.canReview || selected.canReviewChange) && !editingChange}}" class="card"><text class="section-title">{{selected.canReviewChange ? '审批内容修改' : '审批分享'}}</text><text class="hint">{{selected.canReviewChange ? '通过后，团队成员将看到上方改稿。' : (selected.kind === 'free' ? '通过后，团队成员可在分享广场查看。' : '通过后向团队公开，并将任务标记为已完成。')}}</text><textarea class="field textarea" value="{{comment}}" maxlength="500" bindinput="changeComment" placeholder="填写审批意见，驳回时必填" disabled="{{busy}}" /><view class="actions"><button class="secondary" data-decision="rejected" bindtap="review" disabled="{{busy}}">驳回修改</button><button class="primary" data-decision="approved" bindtap="review" disabled="{{busy}}" loading="{{busy}}">{{selected.canReviewChange ? '通过并更新' : '通过并公开'}}</button></view></view>
   </block>
   <content-skeleton wx:if="{{loading}}" layout="{{mode === 'list' && tasks.length ? 'progress' : 'rows'}}" label="正在读取内容" /><view wx:if="{{error}}" class="error"><text>{{error}}</text><button bindtap="retry">重试</button></view><text wx:if="{{actionError}}" class="error">{{actionError}}</text>
 </view>

@@ -150,7 +150,7 @@ module.exports = function messages(db, access) {
       if (message.kind === 'weekly' && /^wp_[a-f0-9]{32}$/.test(message.subjectId || '')) {
         url = '/pages/module/index?id=weekly&period=' + message.subjectId;
       }
-      if (message.kind === 'sharing' && /^sh_20\d{6}$/.test(message.subjectId || '')) {
+      if (message.kind === 'sharing' && /^sh_20\d{6}(?:_[a-f0-9]{32})?$/.test(message.subjectId || '')) {
         url = '/pages/module/index?id=weekly-sharing&task=' + message.subjectId;
       }
       if (message.kind === 'challenge' && /^ce_[a-f0-9]{32}$/.test(message.subjectId || '')) {

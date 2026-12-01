@@ -169,7 +169,7 @@ Component({
     },
     openTask(event) {
       const task = this.data.tasks.find(row => row.id === event.currentTarget.dataset.id);
-      if (task) wx.navigateTo({ url: '/pages/module/index?id=weekly-sharing&view=schedule&task=' + task.id });
+      if (task) wx.navigateTo({ url: '/pages/module/index?id=weekly-sharing' + (task.kind === 'free' ? '' : '&view=schedule') + '&task=' + task.id });
     },
     backToList() {
       if (this.data.busy) return;

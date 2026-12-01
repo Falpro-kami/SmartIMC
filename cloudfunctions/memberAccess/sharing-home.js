@@ -7,7 +7,7 @@ module.exports = async function sharingHome(db, access, id, clock = Date.now) {
   const duties = policy.manager(actor) ? filter : policy.reviewer(actor)
     ? db.command.and([filter, db.command.or([{ assigneeIds: id }, { reviewState: 'pending' }])])
     : { ...filter, assigneeIds: id };
-  const query = policy.reviewer(actor) ? db.command.or([duties, { teamId: 'IMC', archived: db.command.neq(true), 'changeRequest.state': 'pending' }]) : duties;
+  const query = policy.reviewer(actor) ? db.command.or([duties, { teamId: 'IMC', kind: 'free', reviewState: 'pending', archived: db.command.neq(true) }, { teamId: 'IMC', archived: db.command.neq(true), 'changeRequest.state': 'pending' }]) : duties;
   for (let offset = 0; ; offset += 100) {
     const result = await db.collection('sharingTasks').where(query).orderBy('weekStart', 'desc').orderBy('_id', 'desc').skip(offset).limit(100).get();
     rows.push(...result.data);
@@ -17,6 +17,12 @@ module.exports = async function sharingHome(db, access, id, clock = Date.now) {
   if (!policy.active(member)) return [];
   return rows.flatMap(row => {
     if (row.archived) return [];
+    if (row.kind === 'free') {
+      const pending = row.changeRequest?.state === 'pending' ? row.changeRequest : row.submission;
+      if (!policy.reviewer(member) || pending?.state !== 'pending') return [];
+      return [{ id: row._id, sharingTaskId: row._id, title: pending.title, type: '分享审批',
+        statusLabel: '待审批', createdMs: pending.submittedMs }];
+    }
     if (policy.reviewer(member) && row.changeRequest?.state === 'pending') {
       return [{ id: row._id, sharingTaskId: row._id, title: row.weekStart + ' 每周分享修改', type: '分享审批',
         statusLabel: '待审批', createdMs: row.changeRequest.submittedMs }];

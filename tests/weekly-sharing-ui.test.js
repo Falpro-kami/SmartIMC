@@ -277,6 +277,24 @@ test('周跨月、跨年及北京时间周日起止日期正确', () => {
   assert.equal(sharing.dateLabel(Date.parse('2026-11-04T16:00:00Z')), '2026-11-05 00:00');
 });
 
+test('广场没有可上传的值班任务时仍能发分享，连续点击只打开一份投稿', async () => {
+  let component, finish, calls = 0;
+  const visits = [], taskId = 'sh_20261201_' + 'a'.repeat(32);
+  const api = { identityScope: () => 'member', call(action) {
+    if (action === 'feed') return Promise.resolve({ canPost: true, items: [], uploadTask: '', next: '' });
+    assert.equal(action, 'createFree'); calls++; return new Promise(resolve => { finish = resolve; });
+  } };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/components/sharing-feed/index.js'), 'utf8'), {
+    require: () => api, Component: value => { component = value; }, wx: { navigateTo: ({ url }) => visits.push(url) }
+  });
+  const page = { ...component.methods, _scope: 'member', data: { ...component.data }, setData(data) { Object.assign(this.data, data); } };
+  await page.refresh(); assert.equal(page.data.canPost, true); assert.equal(page.data.uploadTask, '');
+  const opening = page.createPost(); await page.createPost(); assert.equal(calls, 1);
+  finish({ taskId }); await opening;
+  assert.deepEqual(visits, ['/pages/module/index?id=weekly-sharing&task=' + taskId]);
+  assert.equal(page.data.creating, false);
+});
+
 test('消息和审批的任务链接在分享组件首次创建时已传入任务，避免落回列表', () => {
   let definition;
   vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/pages/module/index.js'), 'utf8'), {
@@ -284,7 +302,7 @@ test('消息和审批的任务链接在分享组件首次创建时已传入任�
     require: name => name.includes('member-page') ? value => value : {},
     wx: { setNavigationBarTitle() {} }
   });
-  for (const suppliedTask of ['sh_20261102', 'invalid']) {
+  for (const suppliedTask of ['sh_20261102', 'sh_20261102_' + 'a'.repeat(32), 'invalid']) {
     let initialTask;
     const page = { data: {}, setData(update) {
       const wasSharing = this.data.sharingMode;

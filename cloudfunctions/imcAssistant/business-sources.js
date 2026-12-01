@@ -117,18 +117,20 @@ module.exports = function business(db) {
   }
 
   function canShareSchedule(row, actor) {
+    if (row.kind === 'free') return false;
     const now = new Date(k.beijing());
     const monday = dateMs(k.beijing().slice(0, 10)) - (now.getUTCDay() + 6) % 7 * k.DAY;
     return shareManager(actor) || (row.assigneeIds || [row.assigneeId]).includes(actor._id) || [monday, monday + k.DAY * 7].includes(row.startMs);
   }
 
   async function sharing(actor, q) {
-    const rows = (await read('sharingTasks', team, 'weekStart', 90)).filter(row => !row.archived);
+    const visibleTypes = db.command.or([{ ...team, kind: db.command.neq('free') }, { ...team, 'submission.state': db.command.exists(true) }]);
+    const rows = (await read('sharingTasks', visibleTypes, 'weekStart', 90)).filter(row => !row.archived);
     const visible = rows.flatMap(row => {
       const schedule = canShareSchedule(row, actor);
       const approved = row.submission?.state === 'approved';
       const readable = !!row.submission && (approved || row.submission.ownerId === actor._id || is(actor, 'academic_admin'));
-      if (!schedule && !readable || q.scope === 'mine' && !(row.assigneeIds || [row.assigneeId]).includes(actor._id)) return [];
+      if (!schedule && !readable || q.scope === 'mine' && !(row.kind === 'free' ? row.authorId === actor._id : (row.assigneeIds || [row.assigneeId]).includes(actor._id))) return [];
       if (q.from || q.to) {
         const availableDate = schedule ? row.weekStart : approved && row.submission.reviewedMs ? k.beijing(row.submission.reviewedMs).slice(0, 10) : '';
         if (!availableDate || !within(availableDate, q)) return [];
@@ -246,7 +248,7 @@ module.exports = function business(db) {
     const submitted = new Set(ids.length ? (await read('weeklyReports', { ...team, ownerId: actor._id, status: 'submitted', periodId: db.command.in(ids) }, null)).map(row => row.periodId) : []);
     const rows = periods.filter(row => !submitted.has(row._id)).map(row => ref('weekly', row._id, weeklyTitle(row.startDate, row.title),
       moduleUrl('weekly', `&period=${row._id}`), { 待办: '提交周报', 截止: dateLabel(row.deadlineMs) }, { scope: 'mine' }));
-    const duties = (await read('sharingTasks', team, 'weekStart', 60)).filter(row => !row.archived && row.startMs <= now && now < row.endMs &&
+    const duties = (await read('sharingTasks', { ...team, kind: db.command.neq('free') }, 'weekStart', 60)).filter(row => !row.archived && row.startMs <= now && now < row.endMs &&
       (row.assigneeIds || [row.assigneeId]).includes(actor._id) && (!row.submission || row.submission.state === 'rejected' && row.submission.ownerId === actor._id));
     for (const row of duties) rows.push(ref('sharing', row._id, '每周分享待提交', moduleUrl('weekly-sharing', `&task=${row._id}`),
       { 值班周: row.weekStart, 周期结束: dateLabel(row.endMs) }, { revision: row.revision, schedule: true }));

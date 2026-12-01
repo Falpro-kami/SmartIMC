@@ -18,9 +18,11 @@ module.exports = (db, access) => async function sharingApprovals(id, event) {
     const change = done ? row.change : scope === 'pending' ? row.changeRequest?.state === 'pending' : row.changeRequest?.ownerId === id;
     const submission = change ? row.changeRequest : row.submission;
     const state = done ? row.action : submission?.state;
-    const type = change ? '每周分享修改' : '每周分享';
+    const type = (row.kind === 'free' ? '自由分享' : '每周分享') + (change ? '修改' : '');
+    const title = row.kind === 'free' ? (done ? row.title : submission?.title) :
+      done ? type + ' · 第' + row.version + '次提交' : row.weekStart + ' ' + type;
     return { id: row._id, sharingTaskId: done ? row.taskId : row._id,
-      title: done ? type + ' · 第' + row.version + '次提交' : row.weekStart + ' ' + type, type,
+      title, type,
       statusLabel: { approved: '已通过', rejected: '已驳回', pending: '待审批' }[state] || '待提交',
       statusTone: state === 'approved' ? 'success' : state === 'rejected' ? 'rejected' : 'pending',
       createdMs: done ? row.createdMs : submission?.submittedMs || 0 };

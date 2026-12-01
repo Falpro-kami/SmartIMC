@@ -1,5 +1,5 @@
 const home = require('../../services/home');
-const sharingReview = row => /^sh_20\d{6}$/.test(row.sharingTaskId || '') && row.type === '分享审批' && row.statusLabel === '待审批';
+const sharingReview = row => /^sh_20\d{6}(?:_[a-f0-9]{32})?$/.test(row.sharingTaskId || '') && row.type === '分享审批' && row.statusLabel === '待审批';
 Page(require('../../utils/member-page')({
   assistantHeaderLayout(event) { this.selectComponent('#assistant-bubble')?.setHeaderBottom(event.detail.bottom); },
   data: { loading: true, error: '', todos: [], allTodos: [], expandedTodos: false, announcements: [], canManage: false },
@@ -40,7 +40,7 @@ Page(require('../../utils/member-page')({
     const todo = this.data.todos.find(item => item.id === event.currentTarget.dataset.id);
     if (todo && /^user_[a-f0-9]{32}$/.test(todo.memberId)) wx.navigateTo({ url: '/pages/members/index?id=' + encodeURIComponent(todo.memberId) });
     else if (todo && /^wp_[a-f0-9]{32}$/.test(todo.periodId)) wx.navigateTo({ url: '/pages/module/index?id=weekly&period=' + todo.periodId });
-    else if (todo && /^sh_20\d{6}$/.test(todo.sharingTaskId)) wx.navigateTo({ url: '/pages/module/index?id=weekly-sharing&task=' + todo.sharingTaskId });
+    else if (todo && /^sh_20\d{6}(?:_[a-f0-9]{32})?$/.test(todo.sharingTaskId)) wx.navigateTo({ url: '/pages/module/index?id=weekly-sharing&task=' + todo.sharingTaskId });
     else if (todo && /^lv_[a-f0-9]{32}$/.test(todo.leaveId)) wx.navigateTo({ url: '/pages/leave/index?id=' + todo.leaveId });
     else if (todo && /^fc_[a-f0-9]{32}$/.test(todo.financeClaimId)) wx.navigateTo({ url: '/pages/module/index?id=finance&claim=' + todo.financeClaimId });
   },

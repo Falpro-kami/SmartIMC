@@ -20,7 +20,7 @@ function weekWindow(now) {
   return { startMs, nextStartMs: startMs + 7 * DAY };
 }
 const canViewSchedule = (task, id, member, now) => {
-  if (!active(member)) return false;
+  if (!active(member) || task.kind === 'free') return false;
   const window = weekWindow(now);
   return manager(member) || task.startMs === window.startMs || task.startMs === window.nextStartMs ||
     assignedIds(task).includes(id) && (reviewer(member) || task.startMs < window.startMs);
@@ -35,16 +35,17 @@ const needsUpdate = task => !pendingChange(task) && (!task.submission || task.su
 const status = (task, now) => approved(task) ? 'completed' : now >= task.endMs ? 'incomplete' : 'pending';
 const canRead = (task, id, member) => active(member) && !!task.submission && (approved(task) || task.submission.ownerId === id || reviewer(member));
 const canRequestChange = (task, id, member) => active(member) && !task.archived && !!task.submission &&
-  assignedIds(task).includes(id) && !pendingChange(task);
+  (task.kind === 'free' ? task.authorId === id : assignedIds(task).includes(id)) && !pendingChange(task);
 const canReadChange = (task, id, member) => active(member) && !!task.changeRequest &&
   (task.changeRequest.ownerId === id || reviewer(member));
 function canUpload(task, id, member, now) {
   if (!active(member) || task.archived || pendingChange(task) || now < task.startMs) return false;
+  if (task.kind === 'free') return task.authorId === id && needsUpdate(task);
   if (task.submission) return task.submission.state === 'rejected' && task.submission.ownerId === id;
   return now < task.endMs || assignedIds(task).includes(id);
 }
 function nextReminder(task, now) {
-  if (task.archived || approved(task) || task.endNotified) return NEVER;
+  if (task.kind === 'free' || task.archived || approved(task) || task.endNotified) return NEVER;
   if (now >= task.endMs) return task.endMs;
   if (needsUpdate(task)) {
     if (!task.midweekNotified && now >= task.midweekMs) return task.midweekMs;
@@ -62,13 +63,13 @@ function submissionView(submission) {
 }
 function present(task, id, member, now, detail = false) {
   const readable = canRead(task, id, member), scheduleVisible = canViewSchedule(task, id, member, now);
-  return { id: task._id, canViewSchedule: scheduleVisible,
+  return { id: task._id, kind: task.kind || 'duty', canViewSchedule: scheduleVisible,
     ...(scheduleVisible ? { weekStart: task.weekStart, endDate: new Date(task.endMs - 1 + 8 * 3600000).toISOString().slice(0, 10),
     assigneeId: task.assigneeId || '', assigneeName: assignedNames(task).join('、'), assigneeIds: assignedIds(task), assigneeNames: assignedNames(task),
     unboundNames: task.unboundNames || [], reminderMs: task.reminderMs } : {}), revision: task.revision,
     status: status(task, now), reviewState: task.submission ? task.submission.state : 'none', archived: task.archived === true,
     archivedMs: task.archivedMs || 0,
-    canRead: readable, canUpload: canUpload(task, id, member, now), canEdit: manager(member) && !task.archived && !task.submission,
+    canRead: readable, canUpload: canUpload(task, id, member, now), canEdit: task.kind !== 'free' && manager(member) && !task.archived && !task.submission,
     canArchive: manager(member) && !task.archived && now >= task.endMs && needsUpdate(task),
     canRestore: manager(member) && task.archived === true,
     canReview: reviewer(member) && task.submission?.state === 'pending' && !pendingChange(task),

@@ -99,7 +99,7 @@ Component({
       if (!row) return;
       if (row.type === 'challenge') wx.navigateTo({ url: '/pages/module/index?id=ai-challenge' + (/^ce_[a-f0-9]{32}$/.test(row.id) ? '&event=' + row.id : '') });
       else if (row.empty) wx.navigateTo({ url: '/pages/module/index?id=weekly-sharing' });
-      else if (/^sh_20\d{6}$/.test(row.id)) wx.navigateTo({ url: '/pages/module/index?id=weekly-sharing&task=' + row.id });
+      else if (/^sh_20\d{6}(?:_[a-f0-9]{32})?$/.test(row.id)) wx.navigateTo({ url: '/pages/module/index?id=weekly-sharing&task=' + row.id });
     }
   }
 });
