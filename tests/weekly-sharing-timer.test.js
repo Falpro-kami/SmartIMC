@@ -8,7 +8,7 @@ const createTimer = require('../cloudfunctions/weeklySharing/timer');
 test('服务端定时触发可带 APPID；客户端伪造定时事件仍走成员鉴权', async () => {
   let context = { APPID: 'owning-application' }, timerCalls = 0, memberCalls = 0;
   const sandbox = { exports: {}, console, require(name) {
-    if (name === 'wx-server-sdk') return { init() {}, database() { return {}; }, getWXContext() { return context; } };
+    if (name === 'wx-server-sdk') return { init() {}, database() { return require('./helpers/memory-db')(); }, getWXContext() { return context; } };
     if (name === './access') return { identity(value) { return value.OPENID ? 'signed-in-member' : ''; } };
     if (name === './service') return () => ({ dispatch: async () => { memberCalls++; return { ok: false, code: 'INVALID_ACTION' }; } });
     if (name === './reminders') return () => async () => ({ ok: true });

@@ -13,6 +13,7 @@ exports.main = async (event = {}) => {
   const id = access.identity(context);
   try {
     if (!id) return { ok: false, code: 'AUTH_REQUIRED', message: '请从 IMC 小程序中操作。' };
+    if ((await db.collection('teamSecurity').where({ _id: 'business-reset' }).limit(1).get()).data.length) return { ok: false, code: 'RESET_ACTIVE', message: '系统正在重置，请稍后再试。' };
     return await service.dispatch(id, event);
   } catch (error) {
     if (error.businessCode) return { ok: false, code: error.businessCode, message: error.message };

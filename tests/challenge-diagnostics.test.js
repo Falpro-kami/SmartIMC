@@ -7,7 +7,7 @@ test('挑战赛部署错误仅向高创返回诊断，普通成员保持通用�
   const source = fs.readFileSync(filename, 'utf8');
   for (const manager of [true, false]) {
     const exports = {};
-    const modules = { 'wx-server-sdk': { init() {}, database: () => ({}), getWXContext: () => ({ OPENID: 'trusted' }) },
+    const modules = { 'wx-server-sdk': { init() {}, database: () => require('./helpers/memory-db')(), getWXContext: () => ({ OPENID: 'trusted' }) },
       './access': { identity: () => 'caller', readMember: async () => ({}) }, './policy': { manager: () => manager },
       './service': () => ({ dispatch: async () => { throw new Error('Cannot find module challenge/service'); } }), './reminders': () => ({}), './timer': () => () => {} };
     vm.runInNewContext(source, { exports, require: name => modules[name], console: { error() {} } });

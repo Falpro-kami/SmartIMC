@@ -56,6 +56,7 @@ module.exports = function memoryDatabase(seed = {}, { rejectNullFieldUpdates = f
       });
       const write = () => { if (failTable === table) { failTable = ''; throw new Error('Injected database write failure'); } };
       return { ...query(), doc(id) { return {
+        async remove() { return query({ _id: id }).remove(); },
         async get() { const data = tables[table] && tables[table][id]; return { data: data ? { ...clone(data), _id: id } : null }; },
         async set({ data }) { write(); db.put(table, id, data); return { _id: id }; },
         async update({ data }) {

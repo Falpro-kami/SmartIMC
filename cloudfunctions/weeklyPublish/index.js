@@ -10,6 +10,7 @@ exports.main = async event => {
   if (context.OPENID || context.APPID || !event || event.Type !== 'Timer' || event.TriggerName !== 'weekly-publish-minute') {
     return { ok: false, code: 'TRIGGER_ONLY' };
   }
+  if ((await db.collection('teamSecurity').where({ _id: 'business-reset' }).limit(1).get()).data.length) return { ok: false, code: 'RESET_ACTIVE', message: '系统正在重置，请稍后再试。' };
   const result = await publishDue();
   return { ...result, reminded: await remindDue() };
 };

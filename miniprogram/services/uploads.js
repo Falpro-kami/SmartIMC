@@ -46,8 +46,20 @@ async function chooseImages({ count = 1, sourceType = ['album', 'camera'], sizeT
 }
 
 async function upload(cloudPath, filePath) {
+  // Avatars are account data and may be uploaded before membership approval.
+  const businessFile = !cloudPath.startsWith('avatars/');
+  const generation = async () => (await require('./access').sync('syncState')).state.businessGeneration || '';
+  const before = businessFile ? await generation() : '';
   const { fileID } = await wx.cloud.uploadFile({ cloudPath, filePath });
   if (!fileID) throw new Error('文件上传失败，请重试。');
+  if (businessFile) {
+    try {
+      if (await generation() !== before) throw new Error('上传期间系统已重置，请重新选择文件。');
+    } catch (error) {
+      await wx.cloud.deleteFile({ fileList: [fileID] }).catch(() => {});
+      throw error;
+    }
+  }
   return fileID;
 }
 

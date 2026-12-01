@@ -16,6 +16,7 @@ const chat = createService(db, retrieval.answer, retrieval, require('./assistant
 
 exports.main = async (event = {}) => {
   const { APPID, OPENID } = cloud.getWXContext();
+  if ((await db.collection('teamSecurity').where({ _id: 'business-reset' }).limit(1).get()).data.length) return { ok: false, code: 'RESET_ACTIVE', message: '系统正在重置，请稍后再试。' };
   if (!OPENID && event?.Type === 'Timer' && event.TriggerName === 'imc-knowledge-index') {
     const started = Date.now();
     const result = await knowledge.indexPending();

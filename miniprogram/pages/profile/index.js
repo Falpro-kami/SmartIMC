@@ -7,7 +7,7 @@ const PERSONAL_ENTRIES = [
 ];
 Page(require('../../utils/member-page')({
   assistantHeaderLayout(event) { this.selectComponent('#assistant-bubble')?.setHeaderBottom(event.detail.bottom); },
-  data: { loading: true, error: '', status: '', statusLabel: '', roleText: '', canManage: false, applying: false,
+  data: { loading: true, error: '', status: '', statusLabel: '', roleText: '', canManage: false, canReset: false, resetting: false, applying: false,
     personalEntries: PERSONAL_ENTRIES, expiryLabel: '-', expiryWarning: false },
   onHide() { this.setData({ tabInView: false }); },
   onShow() {
@@ -29,9 +29,9 @@ Page(require('../../utils/member-page')({
       this.setData({ status,
         statusLabel: { active: '已加入', pending: '待审核', disabled: '已停用', not_joined: '未加入' }[status] || '-',
         roleText: member && member.status === 'active' ? member.roleLabels.join('、') : '-',
-        canManage: access.can(member, 'members.manage') });
+        canManage: access.can(member, 'members.manage'), canReset: status === 'active' && member.roles.includes('super_admin') });
       if (this.data.canManage) this.loadAdminStatus(epoch);
-    } catch (error) { if (!this._unloaded && epoch === this._accessEpoch) this.setData({ error: error.message, canManage: false, expiryLabel: '-', expiryWarning: false }); }
+    } catch (error) { if (!this._unloaded && epoch === this._accessEpoch) this.setData({ error: error.message, canManage: false, canReset: false, expiryLabel: '-', expiryWarning: false }); }
     finally { if (!this._unloaded && epoch === this._accessEpoch) this.setData({ loading: false }); }
   },
   async applyJoin() {
@@ -63,6 +63,35 @@ Page(require('../../utils/member-page')({
       if (this._unloaded || epoch !== this._accessEpoch || !this.data.canManage) return;
       this.setData({ expiryLabel: adminData.expiryLabel(result.billing), expiryWarning: result.billing.daysRemaining !== null && result.billing.daysRemaining <= 14 });
     } catch (_) { /* The detailed page provides retry without blocking personal information. */ }
+  },
+  async resetSystem() {
+    if (!this.data.canReset || this._confirmingReset || this.data.resetting) return;
+    this._confirmingReset = true;
+    try {
+      const { confirm } = await wx.showModal({ title: '永久清除所有业务数据？',
+        content: '公告、比赛、周报、设备、财务、知识库、助手对话等业务记录，以及云端附件和应用内备份都将永久删除。成员账号、头像和权限管理记录保留。此操作无法撤销。',
+        confirmText: '确认重置', confirmColor: '#b42d35', cancelText: '取消' });
+      if (!confirm || this._unloaded) return;
+      this.setData({ resetting: true });
+      const { token, waitMs } = await adminData.startReset();
+      let delay = waitMs;
+      while (!this._unloaded) {
+        if (delay > 0) await new Promise(resolve => setTimeout(resolve, Math.min(delay, 5000)));
+        if (this._unloaded) return;
+        const result = await adminData.stepReset(token);
+        if (result.done) {
+          wx.showToast({ title: '业务数据已清空', icon: 'success' });
+          this.loadAccess();
+          return;
+        }
+        delay = result.waitMs || 0;
+      }
+    } catch (error) {
+      if (!this._unloaded) wx.showModal({ title: '重置未确认完成', content: error.message || '请重新进入重置系统，继续处理。', showCancel: false });
+    } finally {
+      this._confirmingReset = false;
+      if (!this._unloaded) this.setData({ resetting: false });
+    }
   },
   openDataBackup() {
     if (this.data.canManage) wx.navigateTo({ url: '/pages/module/index?id=data-backup' });

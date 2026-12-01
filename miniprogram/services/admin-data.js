@@ -68,5 +68,15 @@ async function importBackup(password, confirm, progress) {
     return { added, skipped: plan.total - added };
   } finally { await wx.cloud.deleteFile({ fileList: [fileID] }).catch(() => {}); }
 }
-module.exports = { importBackup, peek: () => cache.peek('admin:status'), status: (force = false) => cache.load('admin:status', () => call({ action: 'status' }), 60000, force), create, download,
+async function stepReset(token) {
+  const result = await call({ action: 'stepReset', token });
+  if (result.done) {
+    cache.clear();
+    require('./assistant-chats').clearHistory();
+    cache.publish(['home', 'weekly', 'messages', 'approvals', 'members']);
+    require('./access').refreshUnread().catch(() => {});
+  }
+  return result;
+}
+module.exports = { startReset: () => call({ action: 'startReset', confirmed: true }), stepReset, importBackup, peek: () => cache.peek('admin:status'), status: (force = false) => cache.load('admin:status', () => call({ action: 'status' }), 60000, force), create, download,
   expiryLabel, present, dateLabel };

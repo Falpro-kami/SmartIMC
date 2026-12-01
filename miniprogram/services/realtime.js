@@ -34,6 +34,10 @@ function notify(channels) {
 }
 function accept(state, initial = false) {
   if (!state || CHANNELS.some(channel => typeof state[channel] !== 'string')) return;
+  if (state.businessGeneration && lastState?.businessGeneration !== state.businessGeneration) {
+    cache.clear();
+    require('./assistant-chats').clearHistory();
+  }
   const changed = CHANNELS.filter(channel => initial || !lastState || lastState[channel] !== state[channel]);
   lastState = state;
   if (changed.length) notify(changed);

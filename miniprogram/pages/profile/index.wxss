@@ -13,3 +13,4 @@
 .expiry-label { color: #6b788a; font-size: 12px; white-space: nowrap; }
 .expiry-warning { color: #ad4037; }
 @media (max-width: 350px) { .account-panel { margin-left: 12px; margin-right: 12px; } }
+.reset-action { color: #ad323a; }

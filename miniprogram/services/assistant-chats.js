@@ -23,8 +23,7 @@ function id() {
 
 function notify() { for (const listener of listeners) listener({ current, list, cursor, listing, listError, deleting }); }
 
-membership.subscribe(state => {
-  if (state.approved || state.phase === 'checking') return;
+function clearHistory() {
   epoch++;
   current = null;
   chats.clear();
@@ -35,7 +34,8 @@ membership.subscribe(state => {
   listing = false;
   listError = '';
   notify();
-});
+}
+membership.subscribe(state => { if (!state.approved && state.phase !== 'checking') clearHistory(); });
 
 async function call(action, options = {}) {
   const { result } = await wx.cloud.callFunction({ name: 'imcAssistant', data: { action, ...options }, config: { timeout: 50000 } })
@@ -293,4 +293,4 @@ async function send() {
   }
 }
 
-module.exports = { PROMPT_LIMIT, subscribe, newChat, select, removeChat, input, chooseImage, chooseFile, removeAttachment, send, loadList, loadTurns };
+module.exports = { clearHistory, PROMPT_LIMIT, subscribe, newChat, select, removeChat, input, chooseImage, chooseFile, removeAttachment, send, loadList, loadTurns };

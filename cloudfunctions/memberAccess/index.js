@@ -29,6 +29,7 @@ exports.main = async (event = {}, context = {}) => {
   if (!id) return { ok: false, code: 'AUTH_REQUIRED', message: '请从 IMC 小程序中操作。' };
   try {
     if (event.action === 'get') return await self(id);
+    if ((await db.collection('teamSecurity').where({ _id: 'business-reset' }).limit(1).get()).data.length) return { ok: false, code: 'RESET_ACTIVE', message: '系统正在重置，请稍后再试。' };
     if (event.action !== 'apply') {
       const viewer = await access.readMember(db, id);
       if (!access.allowed(viewer, 'equipment.read')) reject('MEMBERSHIP_REQUIRED', '通过 IMC 成员审核后才能访问。');

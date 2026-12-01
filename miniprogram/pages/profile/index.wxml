@@ -14,6 +14,7 @@
       <view class="panel-heading"><text>数据与服务</text></view>
       <button class="section-link" bindtap="openDataBackup" hover-class="row-pressed"><view class="entry-label"><imc-icon name="backup" tone="muted" size="{{20}}" /><text>数据备份</text></view><text class="arrow">›</text></button>
       <button class="section-link" bindtap="openServiceExpiry" hover-class="row-pressed"><view class="entry-label"><imc-icon name="clock" tone="muted" size="{{20}}" /><text>到期提醒</text></view><view class="admin-row-end"><text class="expiry-label {{expiryWarning ? 'expiry-warning' : ''}}">{{expiryLabel}}</text><text class="arrow">›</text></view></button>
+      <button wx:if="{{canReset}}" class="section-link reset-action" bindtap="resetSystem" loading="{{resetting}}" disabled="{{resetting}}" hover-class="row-pressed"><text>{{resetting ? '正在重置系统…' : '重置系统'}}</text><text class="arrow">›</text></button>
     </view>
     <button class="manage-link standalone" bindtap="openSettings"><view class="entry-label"><imc-icon name="settings" tone="muted" size="{{20}}" /><text>设置与帮助</text></view><text class="arrow">›</text></button>
   </view>

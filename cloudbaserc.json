@@ -59,6 +59,7 @@
     },
     {
       "name": "adminData",
+      "triggers": [{ "name": "business-reset-worker", "type": "timer", "config": "0 * * * * * *" }],
       "runtime": "Nodejs20.19",
       "handler": "index.main",
       "memorySize": 512,

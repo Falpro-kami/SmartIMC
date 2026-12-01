@@ -1,11 +1,15 @@
 const cloud = require('wx-server-sdk');
 const access = require('./access');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
-const service = require('./service')(cloud.database({ throwOnNotFound: false }), cloud, access);
+const db = cloud.database({ throwOnNotFound: false });
+const service = require('./service')(db, cloud, access);
 exports.main = async (event = {}) => {
   const id = access.identity(cloud.getWXContext());
   if (!id) return { ok: false, code: 'AUTH_REQUIRED', message: '请从 IMC 小程序中操作。' };
-  try { return await service.dispatch(id, event); }
+  try {
+    if ((await db.collection('teamSecurity').where({ _id: 'business-reset' }).limit(1).get()).data.length) return { ok: false, code: 'RESET_ACTIVE', message: '系统正在重置，请稍后再试。' };
+    return await service.dispatch(id, event);
+  }
   catch (error) {
     if (error.businessCode) return { ok: false, code: error.businessCode, message: error.message };
     console.error('Weekly report failed:', error.errCode || error.code || 'WEEKLY_FAILED');

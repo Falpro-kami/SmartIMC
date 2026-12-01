@@ -15,7 +15,7 @@ async function bump(transaction, channels) {
 async function state(db) {
   const row = document(await db.collection('teamSync').doc('IMC').get());
   if (!row) throw new Error('Sync metadata is not initialized');
-  return Object.fromEntries(CHANNELS.map(channel => [channel, row[channel]]));
+  return { ...Object.fromEntries(CHANNELS.map(channel => [channel, row[channel]])), businessGeneration: row.businessGeneration || '' };
 }
 async function connect(db, access, id, openid) {
   await db.runTransaction(async tx => {

@@ -14,7 +14,7 @@ function document(result) { return Array.isArray(result.data) ? result.data[0] :
 function createService({ db, cloud, access, resources, envId, now = Date.now }) {
   async function authorize(id, database = db) {
     const member = await access.readMember(database, id);
-    if (!member || member.teamId !== access.TEAM_ID || member.status !== 'active' || !member.roles.includes('super_admin')) reject('FORBIDDEN', '仅系统管理员可以管理备份和到期提醒。');
+    if (!member || member.teamId !== access.TEAM_ID || member.status !== 'active' || !member.roles.includes('super_admin')) reject('FORBIDDEN', '仅系统管理员可以管理系统数据。');
     return member;
   }
   async function all(name) {
@@ -152,6 +152,13 @@ function createService({ db, cloud, access, resources, envId, now = Date.now }) 
   }
   return async (id, event) => {
     await authorize(id);
+    if (event.action === 'startReset' || event.action === 'stepReset') {
+      const reset = require('./reset')({ db, resources, envId, now });
+      return event.action === 'startReset' ? reset.start(id, event) : reset.step(id, event.token);
+    }
+    if (event.action !== 'status' && (await db.collection('teamSecurity').where({ _id: 'business-reset' }).limit(1).get()).data.length) {
+      reject('RESET_ACTIVE', '系统正在重置，请稍后操作。');
+    }
     if (event.action === 'prepareImport') return require('./restore').prepare(id);
     if (event.action === 'inspectImport' || event.action === 'applyImport') {
       return require('./restore').restore({ actor: id, event, db, cloud, resources, envId, authorize,

@@ -9,6 +9,7 @@ exports.main = async (event = {}) => {
   const context = cloud.getWXContext();
   const id = access.identity(context);
   try {
+    if ((await db.collection('teamSecurity').where({ _id: 'business-reset' }).limit(1).get()).data.length) return { ok: false, code: 'RESET_ACTIVE', message: '系统正在重置，请稍后再试。' };
     // APPID identifies an application, not a signed-in member. Client calls
     // always retain their trusted OPENID and cannot enter the timer branch.
     if (!context.OPENID && event.Type === 'Timer' && event.TriggerName === 'weekly-sharing-reminders') return await runTimer();
