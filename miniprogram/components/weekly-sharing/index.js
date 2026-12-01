@@ -30,12 +30,13 @@ Component({
       if (changed) {
         this._epoch = (this._epoch || 0) + 1;
         this.clearDetail();
+        this.setData({ filter: 'all', mine: false, selectedWeek: '' });
       }
       return changed;
     },
     clearDetail() {
       this._dirty = false; this._requestId = null; this._coverKey = '';
-      this.setData({ selected: null, editingChange: false, tasks: [], calendarWeeks: [], calendar: sharing.calendar(this.data.calendarMonth, []),
+      this.setData({ selected: null, memberScheduleDetail: false, editingChange: false, tasks: [], calendarWeeks: [], calendar: sharing.calendar(this.data.calendarMonth, []),
         files: [], cover: null, coverPath: '', title: '', note: '', comment: '', canManage: false, isReviewer: false });
       this.clearLocal();
     },
@@ -55,19 +56,22 @@ Component({
       this.setData({ loading: !(this._dirty && this._initialized), error: '', actionError: '' });
       try {
         if (this._taskId && !more) {
-          const result = await sharing.call('get', { taskId: this._taskId });
+          const result = await sharing.call('get', { taskId: this._taskId, scheduleOnly: !!this.properties.scheduleContext });
           if (this._detached || epoch !== this._epoch) return;
           this.renderDetail(result);
         } else {
           const query = { filter: this.data.filter, mine: this.data.mine };
-          const [result, monthResult] = await Promise.all([
-            sharing.call('list', { ...query, ...(this.data.selectedWeek ? { weekStart: this.data.selectedWeek } : {}), offset: more ? this._offset || 0 : 0 }),
-            more ? Promise.resolve({ tasks: this.data.calendarWeeks }) : sharing.call('list', { ...query, month: this.data.calendarMonth })
-          ]);
+          const result = await sharing.call('list', { ...query, ...(this.data.selectedWeek ? { weekStart: this.data.selectedWeek } : {}),
+            offset: more ? this._offset || 0 : 0 });
+          if (this._detached || epoch !== this._epoch) return;
+          const monthResult = result.isReviewer && !more ? await sharing.call('list', { ...query, month: this.data.calendarMonth }) :
+            { tasks: more && result.isReviewer ? this.data.calendarWeeks : [] };
           if (this._detached || epoch !== this._epoch) return;
           this._offset = result.nextOffset;
           const calendarWeeks = monthResult.tasks || [];
-          this.setData({ mode: 'list', tasks: sharing.sortTasks((more ? this.data.tasks : []).concat(result.tasks.map(sharing.taskView))),
+          const tasks = (more ? this.data.tasks : []).concat(result.tasks.map(sharing.taskView));
+          if (!result.isReviewer && query.filter === 'all') tasks.sort((a, b) => a.id.localeCompare(b.id));
+          this.setData({ mode: 'list', tasks: result.isReviewer ? sharing.sortTasks(tasks) : tasks,
             calendarWeeks, calendar: sharing.calendar(this.data.calendarMonth, calendarWeeks, this.data.selectedWeek),
             hasMore: result.hasMore, canManage: result.canManage, isReviewer: result.isReviewer });
         }
@@ -86,13 +90,18 @@ Component({
     },
     renderDetail(result) {
       const selected = sharing.taskView(result.task), submission = selected.submission;
+      if (result.scheduleOnly) {
+        this.clearDetail();
+        this.setData({ mode: 'detail', selected, memberScheduleDetail: true, loading: false });
+        return;
+      }
       const sameTask = selected.id === this.data.selected?.id;
       const editingChange = this.data.editingChange && sameTask && selected.canRequestChange && selected.revision === this.data.selected.revision;
       const preserve = this._dirty && sameTask && (editingChange || !this.data.editingChange && selected.canUpload);
       const base = editingChange && selected.ownChange && selected.changeRequest?.state === 'rejected' ? selected.changeRequest : submission;
       const editable = editingChange || selected.canUpload;
       if (!preserve) { this._dirty = false; this._requestId = null; }
-      this.setData({ mode: 'detail', selected, reading: selected.reviewState === 'approved' && !this.properties.scheduleContext, editingChange: !!editingChange, canManage: result.canManage, isReviewer: result.isReviewer, loading: false,
+      this.setData({ mode: 'detail', memberScheduleDetail: false, selected, reading: selected.reviewState === 'approved' && !this.properties.scheduleContext, editingChange: !!editingChange, canManage: result.canManage, isReviewer: result.isReviewer, loading: false,
         ...(!preserve ? { files: editable && base ? base.files : [], cover: editable && base ? base.cover || null : null,
           title: editable && base ? base.title : '', note: editable && base ? base.note : '' } : {}), comment: '' });
       if (!preserve) this.loadCover(selected.id, base?.cover);
@@ -138,7 +147,7 @@ Component({
       } catch (error) { if (!this._detached && !/cancel/.test(error.errMsg || '')) this.setData({ actionError: error.message || '封面上传失败，请重试。' }); }
       finally { if (!this._detached) this.setData({ busy: false }); }
     },
-    changeFilter(event) { if (this.data.busy) return; this.setData({ filter: event.currentTarget.dataset.id }); this.load(); },
+    changeFilter(event) { if (this.data.busy) return; this.setData({ filter: event.currentTarget.dataset.id, selectedWeek: '', tasks: [], hasMore: false }); return this.load(); },
     changeMonth(event) {
       if (this.data.busy) return;
       const calendarMonth = sharing.shiftMonth(this.data.calendarMonth, Number(event.currentTarget.dataset.step));
@@ -154,6 +163,10 @@ Component({
     clearWeek() { this.setData({ selectedWeek: '' }); return this.load(); },
     toggleMine(event) { this.setData({ mine: event.detail.value }); this.load(); },
     loadMore() { if (!this.data.loading && this.data.hasMore && !this.data.busy) return this.load(true); },
+    openSharingWork() {
+      const selected = this.data.selected;
+      if (this.data.memberScheduleDetail && selected?.openWork) wx.navigateTo({ url: '/pages/module/index?id=weekly-sharing&task=' + selected.id });
+    },
     openTask(event) {
       const task = this.data.tasks.find(row => row.id === event.currentTarget.dataset.id);
       if (task) wx.navigateTo({ url: '/pages/module/index?id=weekly-sharing&view=schedule&task=' + task.id });

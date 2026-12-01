@@ -1,18 +1,34 @@
 <view class="sharing">
   <block wx:if="{{mode === 'list'}}">
     <view class="heading calendar-heading"><text>值班安排</text><button wx:if="{{canManage}}" class="primary compact" bindtap="openSchedule">＋ 排班</button></view>
-    <view class="arrangement-toolbar"><button wx:if="{{canManage}}" class="text-button import-link" bindtap="openRoster">导入排班</button><view wx:else class="toolbar-spacer"></view><view class="mine-filter"><text>只看我的值班</text><view class="mine-toggle"><switch checked="{{mine}}" color="#2860cf" bindchange="toggleMine" aria-label="只看我的值班" /></view></view></view>
-    <text wx:if="{{importMessage}}" class="notice">{{importMessage}}</text>
-    <view class="calendar-card">
-      <view class="calendar-header"><text>{{calendar.label}}</text><view class="calendar-nav"><button data-step="-1" bindtap="changeMonth" aria-label="上个月">‹</button><button data-step="1" bindtap="changeMonth" aria-label="下个月">›</button></view></view>
-      <view class="calendar-grid"><text wx:for="{{weekdays}}" wx:key="*this" class="weekday">{{item}}</text></view>
-      <view class="calendar-grid"><button wx:for="{{calendar.days}}" wx:key="date" class="calendar-cell {{item.classes}}" data-date="{{item.date}}" bindtap="selectDay" hover-class="{{item.hasTask ? 'calendar-day-pressed' : 'none'}}" aria-disabled="{{!item.hasTask}}" aria-label="{{item.date}}"><text class="day-number">{{item.day}}</text><view wx:if="{{item.showDot}}" class="duty-dot {{item.dotClass}}"></view></button></view>
-      <view class="calendar-footer"><view class="calendar-legend"><text><text class="legend-dot current-dot">●</text> 本周</text><text><text class="legend-dot">●</text> 已排班</text></view><button wx:if="{{!calendar.isCurrentMonth}}" class="text-button calendar-reset" bindtap="currentMonth">回到本月</button></view>
-    </view>
-    <scroll-view scroll-x class="filter-scroll"><view class="filters"><block wx:for="{{filters}}" wx:key="id"><button wx:if="{{canManage || item.id === 'all' || item.id === 'archived'}}" class="filter {{filter === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="changeFilter">{{item.label}}<view wx:if="{{filter === item.id}}" class="filter-line"></view></button></block><button wx:if="{{isReviewer}}" class="filter {{filter === 'review' ? 'active' : ''}}" data-id="review" bindtap="changeFilter">待我审批<view wx:if="{{filter === 'review'}}" class="filter-line"></view></button></view></scroll-view>
-    <view class="arrangement-section"><text>值班记录</text><button wx:if="{{selectedWeek}}" class="text-button" bindtap="clearWeek">查看全部</button></view>
-    <view wx:if="{{!loading && !error && !tasks.length}}" class="state">暂无值班任务</view>
-    <view wx:if="{{!error}}" class="task-list"><button wx:for="{{tasks}}" wx:key="id" class="task-row calendar-task-row" data-id="{{item.id}}" bindtap="openTask"><view wx:if="{{item.weekStart}}" class="week-chip"><text>{{item.monthLabel}}</text><text class="week-day">{{item.dayLabel}}</text></view><view class="row-main"><text class="row-title"><text wx:if="{{item.current}}" class="current-label">本周 </text>{{item.rangeLabel || item.reviewTitle}}</text><text class="meta">{{item.assigneeName ? item.assigneeName + ' · ' : ''}}{{item.canReviewChange ? '修改待审批' : item.reviewLabel}}</text><text wx:if="{{canManage && item.unboundNames.length}}" class="binding-meta">负责人账号待绑定</text><text wx:if="{{item.archived}}" class="meta">已归档，停止跟进</text></view><text wx:if="{{canManage}}" class="badge {{item.status}}">{{item.statusLabel}}</text><text class="arrow">›</text></button></view>
+    <block wx:if="{{isReviewer}}">
+      <view class="arrangement-toolbar"><button wx:if="{{canManage}}" class="text-button import-link" bindtap="openRoster">导入排班</button><view wx:else class="toolbar-spacer"></view><view class="mine-filter"><text>只看我的值班</text><view class="mine-toggle"><switch checked="{{mine}}" color="#2860cf" bindchange="toggleMine" aria-label="只看我的值班" /></view></view></view>
+      <text wx:if="{{importMessage}}" class="notice">{{importMessage}}</text>
+      <view class="calendar-card">
+        <view class="calendar-header"><text>{{calendar.label}}</text><view class="calendar-nav"><button data-step="-1" bindtap="changeMonth" aria-label="上个月">‹</button><button data-step="1" bindtap="changeMonth" aria-label="下个月">›</button></view></view>
+        <view class="calendar-grid"><text wx:for="{{weekdays}}" wx:key="*this" class="weekday">{{item}}</text></view>
+        <view class="calendar-grid"><button wx:for="{{calendar.days}}" wx:key="date" class="calendar-cell {{item.classes}}" data-date="{{item.date}}" bindtap="selectDay" hover-class="{{item.hasTask ? 'calendar-day-pressed' : 'none'}}" aria-disabled="{{!item.hasTask}}" aria-label="{{item.date}}"><text class="day-number">{{item.day}}</text><view wx:if="{{item.showDot}}" class="duty-dot {{item.dotClass}}"></view></button></view>
+        <view class="calendar-footer"><view class="calendar-legend"><text><text class="legend-dot current-dot">●</text> 本周</text><text><text class="legend-dot">●</text> 已排班</text></view><button wx:if="{{!calendar.isCurrentMonth}}" class="text-button calendar-reset" bindtap="currentMonth">回到本月</button></view>
+      </view>
+      <scroll-view scroll-x class="filter-scroll"><view class="filters"><block wx:for="{{filters}}" wx:key="id"><button wx:if="{{canManage || item.id === 'all' || item.id === 'archived'}}" class="filter {{filter === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="changeFilter">{{item.label}}<view wx:if="{{filter === item.id}}" class="filter-line"></view></button></block><button wx:if="{{isReviewer}}" class="filter {{filter === 'review' ? 'active' : ''}}" data-id="review" bindtap="changeFilter">待我审批<view wx:if="{{filter === 'review'}}" class="filter-line"></view></button></view></scroll-view>
+      <view class="arrangement-section"><text>值班记录</text><button wx:if="{{selectedWeek}}" class="text-button" bindtap="clearWeek">查看全部</button></view>
+      <view wx:if="{{!loading && !error && !tasks.length}}" class="state">暂无值班任务</view>
+      <view wx:if="{{!error}}" class="task-list"><button wx:for="{{tasks}}" wx:key="id" class="task-row calendar-task-row" data-id="{{item.id}}" bindtap="openTask"><view wx:if="{{item.weekStart}}" class="week-chip"><text>{{item.monthLabel}}</text><text class="week-day">{{item.dayLabel}}</text></view><view class="row-main"><text class="row-title"><text wx:if="{{item.current}}" class="current-label">本周 </text>{{item.rangeLabel || item.reviewTitle}}</text><text class="meta">{{item.assigneeName ? item.assigneeName + ' · ' : ''}}{{item.canReviewChange ? '修改待审批' : item.reviewLabel}}</text><text wx:if="{{canManage && item.unboundNames.length}}" class="binding-meta">负责人账号待绑定</text><text wx:if="{{item.archived}}" class="meta">已归档，停止跟进</text></view><text wx:if="{{canManage}}" class="badge {{item.status}}">{{item.statusLabel}}</text><text class="arrow">›</text></button></view>
+    </block>
+    <block wx:else>
+      <view class="filters member-tabs">
+        <button class="filter {{filter !== 'history' ? 'active' : ''}}" data-id="all" bindtap="changeFilter">本周和下周<view wx:if="{{filter !== 'history'}}" class="filter-line"></view></button>
+        <button class="filter {{filter === 'history' ? 'active' : ''}}" data-id="history" bindtap="changeFilter">历史值班<view wx:if="{{filter === 'history'}}" class="filter-line"></view></button>
+      </view>
+      <view wx:if="{{!loading && !error && !tasks.length}}" class="state">{{filter === 'history' ? '暂无历史值班记录' : '本周和下周暂无值班安排'}}</view>
+      <view wx:if="{{!error && tasks.length}}" class="task-list">
+        <button wx:for="{{tasks}}" wx:key="id" class="task-row calendar-task-row" data-id="{{item.id}}" bindtap="openTask">
+          <view class="week-chip"><text>{{item.monthLabel}}</text><text class="week-day">{{item.dayLabel}}</text></view>
+          <view class="row-main"><text class="row-title"><text wx:if="{{item.period !== 'history'}}" class="current-label">{{item.periodLabel}} </text>{{item.rangeLabel}}</text><text class="meta">负责人：{{item.assigneeName}}</text></view>
+          <text class="arrow">›</text>
+        </button>
+      </view>
+    </block>
     <button wx:if="{{hasMore && !loading}}" class="secondary more-button" bindtap="loadMore">加载更多</button>
   </block>
   <block wx:elif="{{mode === 'schedule'}}">
@@ -26,6 +42,11 @@
   <block wx:elif="{{mode === 'roster'}}">
     <view class="heading"><text>导入值班排班</text><button class="text-button" bindtap="backToList" disabled="{{busy}}">取消</button></view>
     <view wx:if="{{roster && !error}}" class="card"><text class="hint">来源：{{roster.source}}</text><text class="hint">已有周次会保留；未绑定的成员需由高创确认账号后维护。</text><view wx:for="{{roster.weeks}}" wx:key="weekStart" class="roster-row"><text class="row-title">{{item.weekStart}} — {{item.endDate}}</text><view class="assignee-line"><text wx:for="{{item.assignees}}" wx:for-item="person" wx:key="name">{{person.name}}{{person.status === 'matched' ? '' : person.status === 'ambiguous' ? '（同名待确认）' : '（账号待绑定）'}}</text></view></view><button class="primary" bindtap="importRoster" disabled="{{busy}}" loading="{{busy}}">导入未创建的周次</button></view>
+  </block>
+  <block wx:elif="{{mode === 'detail' && selected && memberScheduleDetail && !loading && !error}}">
+    <view class="heading"><text>{{selected.periodLabel}}</text></view>
+    <view class="card"><text class="section-title">{{selected.weekStart}} — {{selected.endDate}}</text><text class="detail-line">负责人：{{selected.assigneeName}}</text></view>
+    <button wx:if="{{selected.openWork}}" class="secondary" bindtap="openSharingWork">打开分享任务</button>
   </block>
   <block wx:elif="{{mode === 'detail' && selected && !loading && !error}}">
     <view wx:if="{{!reading}}" class="heading"><text>值班任务</text><button class="text-button" bindtap="backToList" disabled="{{busy}}">值班安排</button></view>

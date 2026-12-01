@@ -59,6 +59,7 @@ function fileView(file) {
 const submissionView = submission => ({ ...submission, cover: submission.cover ? fileView(submission.cover) : null, files: submission.files.map(fileView),
   submittedLabel: dateLabel(submission.submittedMs), reviewedLabel: submission.reviewedMs ? dateLabel(submission.reviewedMs) : '' });
 const taskView = task => ({ ...task,
+  periodLabel: { current: '本周值班', next: '下周值班', history: '历史值班' }[task.period],
   current: !!task.weekStart && task.weekStart <= new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10) && task.endDate >= new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10),
   monthLabel: task.weekStart ? Number(task.weekStart.slice(5, 7)) + '月' : '', dayLabel: task.weekStart ? task.weekStart.slice(8) : '',
   rangeLabel: task.weekStart && task.endDate ? (task.weekStart.slice(0, 4) !== new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 4) ? task.weekStart.slice(0, 4) + ' · ' : '') + task.weekStart.slice(5).replace('-', '.') + ' — ' + task.endDate.slice(5).replace('-', '.') : '',

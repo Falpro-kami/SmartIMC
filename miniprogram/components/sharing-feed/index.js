@@ -54,6 +54,6 @@ Component({
     },
     retry() { return this.data.next ? this.more() : this.refresh(); },
     schedule() { wx.navigateTo({ url: moduleUrl + '&view=schedule' }); },
-    upload() { if (this.data.uploadTask) wx.navigateTo({ url: moduleUrl + '&view=schedule&task=' + this.data.uploadTask }); }
+    upload() { if (this.data.uploadTask) wx.navigateTo({ url: moduleUrl + '&task=' + this.data.uploadTask }); }
   }
 });

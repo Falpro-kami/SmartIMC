@@ -22,8 +22,14 @@ function weekWindow(now) {
 const canViewSchedule = (task, id, member, now) => {
   if (!active(member)) return false;
   const window = weekWindow(now);
-  return manager(member) || assignedIds(task).includes(id) || task.startMs === window.startMs || task.startMs === window.nextStartMs;
+  return manager(member) || task.startMs === window.startMs || task.startMs === window.nextStartMs ||
+    assignedIds(task).includes(id) && (reviewer(member) || task.startMs < window.startMs);
 };
+function scheduleSummary(task, now) {
+  const { startMs } = weekWindow(now);
+  return { id: task._id, weekStart: task.weekStart, endDate: new Date(task.endMs - 1 + 8 * 3600000).toISOString().slice(0, 10),
+    assigneeName: assignedNames(task).join('、'), period: task.startMs < startMs ? 'history' : task.startMs === startMs ? 'current' : 'next' };
+}
 const pendingChange = task => task.changeRequest?.state === 'pending';
 const needsUpdate = task => !pendingChange(task) && (!task.submission || task.submission.state === 'rejected');
 const status = (task, now) => approved(task) ? 'completed' : now >= task.endMs ? 'incomplete' : 'pending';
@@ -73,4 +79,4 @@ function present(task, id, member, now, detail = false) {
     ...(detail && canReadChange(task, id, member) && task.changeRequest.state !== 'approved'
       ? { changeRequest: submissionView(task.changeRequest), ownChange: task.changeRequest.ownerId === id } : {}) };
 }
-module.exports = { DAY, NEVER, REVIEWER_ID, active, reviewer, manager, reject, week, weekWindow, canViewSchedule, assignedIds, assignedNames, approved, needsUpdate, status, canRead, canUpload, pendingChange, canRequestChange, canReadChange, nextReminder, fileView, present };
+module.exports = { DAY, NEVER, REVIEWER_ID, active, reviewer, manager, reject, week, weekWindow, canViewSchedule, scheduleSummary, assignedIds, assignedNames, approved, needsUpdate, status, canRead, canUpload, pendingChange, canRequestChange, canReadChange, nextReminder, fileView, present };

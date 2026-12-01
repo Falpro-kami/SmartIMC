@@ -27,7 +27,7 @@ test('月历按北京时间显示42天，正确处理跨年、闰年和权限范
 });
 test('不可见的日期不触发排班查询，点击已排班日期按周筛选且保留月历范围', async () => {
   const calls = [], row = task(false);
-  const page = component(async (action, data) => { calls.push(data); return { tasks: [row], nextOffset: 1, hasMore: false, canManage: false, isReviewer: false }; });
+  const page = component(async (action, data) => { calls.push(data); return { tasks: [row], nextOffset: 1, hasMore: false, canManage: false, isReviewer: true }; });
   page.setData({ calendarMonth: '2026-11', calendar: sharing.calendar('2026-11', [row]) });
   await page.selectDay({ currentTarget: { dataset: { date: '2026-11-16' } } });
   assert.equal(calls.length, 0);
@@ -40,6 +40,33 @@ test('公开内容没有排班元数据时仍可展示，不生成无效的首�
   const shown = sharing.taskView({ id: 'sh_20261102', status: 'completed', reviewState: 'approved', canViewSchedule: false });
   assert.equal(shown.current, false); assert.equal(shown.reminderLabel, ''); assert.equal(shown.rangeLabel, '');
 });
+test('普通成员默认读取两周，历史分页保留顺序，排班详情独立于分享任务', async () => {
+  const calls = [], urls = [];
+  const page = component(async (action, data) => {
+    calls.push({ action, ...data });
+    const history = data.filter === 'history' || action === 'get';
+    const start = history ? (data.offset ? '2026-10-19' : '2026-10-26') : '2026-11-02';
+    const row = { id: 'sh_' + start.replace(/-/g, ''), weekStart: start, endDate: start, assigneeName: '值班同学', period: history ? 'history' : 'current' };
+    return action === 'get' ? { task: row, scheduleOnly: true, isReviewer: false } :
+      { tasks: [row], hasMore: history && !data.offset, nextOffset: 1, isReviewer: false };
+  }, { navigateTo: ({ url }) => urls.push(url) });
+  await page.load();
+  assert.deepEqual(calls.map(c => c.action), ['list']);
+  await page.changeFilter({ currentTarget: { dataset: { id: 'history' } } });
+  await page.loadMore();
+  assert.equal(page.data.error, '');
+  assert.equal(calls.some(c => c.month), false);
+  assert.deepEqual(Array.from(page.data.tasks, row => row.weekStart), ['2026-10-26', '2026-10-19']);
+  page.openTask({ currentTarget: { dataset: { id: 'sh_20261026' } } });
+  assert.match(urls[0], /view=schedule&task=sh_20261026/);
+  page.properties.scheduleContext = true; page._taskId = 'sh_20261026';
+  await page.load();
+  assert.equal(calls.at(-1).scheduleOnly, true); assert.equal(page.data.memberScheduleDetail, true);
+  assert.equal(page.data.selected.periodLabel, '历史值班');
+  assert.equal(page.data.selected.statusLabel, undefined);
+  assert.equal(page.data.selected.reviewLabel, undefined);
+});
+
 test('归档取消不修改任务，确认后显示可恢复的归档详情', async () => {
   let confirm = false, calls = 0;
   const page = component(async (action, data) => {

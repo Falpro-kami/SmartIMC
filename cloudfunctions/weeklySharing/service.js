@@ -27,25 +27,38 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
     return row;
   }
   async function get(id, event) {
-    await authorize(id);
+    const member = await authorize(id);
     const row = await task(db, event.taskId);
+    if (event.scheduleOnly === true && !policy.reviewer(member)) {
+      const now = clock(), week = policy.weekWindow(now);
+      await authorize(id);
+      if (row.startMs > week.nextStartMs) reject('FORBIDDEN', '该周排班尚未开放。');
+      const openWork = row.startMs === week.startMs ||
+        row.startMs < week.startMs && (policy.assignedIds(row).includes(id) || row.submission?.ownerId === id);
+      return { ok: true, task: { ...policy.scheduleSummary(row, now), openWork },
+        scheduleOnly: true, canManage: false, isReviewer: false };
+    }
     let legacyFiles;
     if (event.imagePreview !== 'native' && policy.approved(row) && row.submission.files.some(imagePreviews.supported)) {
       legacyFiles = await previewsForImages.forOldViewer(row);
       if ((await task(db, row._id)).revision !== row.revision) reject('CONFLICT', '分享内容已更新，请重新打开。');
     }
-    const member = await authorize(id);
-    if (!policy.canViewSchedule(row, id, member, clock()) && !policy.canRead(row, id, member)) reject('FORBIDDEN', '仅可查看本周、下周及本人的值班安排。');
-    const result = policy.present(row, id, member, clock(), true);
+    const currentMember = await authorize(id);
+    if (event.scheduleOnly === true && !policy.reviewer(currentMember)) reject('FORBIDDEN', '排班查看权限已变化，请刷新。');
+    if (!policy.canViewSchedule(row, id, currentMember, clock()) && !policy.canRead(row, id, currentMember)) reject('FORBIDDEN', '该周排班不在你的可见范围内。');
+    const result = policy.present(row, id, currentMember, clock(), true);
     if (legacyFiles) result.submission.files = legacyFiles;
-    return { ok: true, task: result, canManage: policy.manager(member), isReviewer: policy.reviewer(member) };
+    return { ok: true, task: result, canManage: policy.manager(currentMember), isReviewer: policy.reviewer(currentMember) };
   }
   async function list(id, event) {
     const actor = await authorize(id), manages = policy.manager(actor);
     const offset = event.offset === undefined ? 0 : event.offset;
-    if (!Number.isSafeInteger(offset) || offset < 0 || !['all', 'pending', 'completed', 'incomplete', 'review', 'archived'].includes(event.filter || 'all')) reject('INVALID_INPUT', '任务筛选参数不正确。');
+    if (!Number.isSafeInteger(offset) || offset < 0 || !['all', 'pending', 'completed', 'incomplete', 'review', 'archived', 'history'].includes(event.filter || 'all')) reject('INVALID_INPUT', '任务筛选参数不正确。');
+    const ordinary = !policy.reviewer(actor);
+    const history = event.filter === 'history' || ordinary && event.filter === 'archived';
     const reviewQueue = event.filter === 'review';
-    const filter = { teamId: 'IMC', archived: event.filter === 'archived' ? true : db.command.neq(true) }, now = clock();
+    const filter = { teamId: 'IMC' }, now = clock();
+    if (!history) filter.archived = event.filter === 'archived' ? true : db.command.neq(true);
     if (event.weekStart !== undefined) { policy.week(event.weekStart); filter.weekStart = event.weekStart; }
     if (event.month !== undefined) {
       if (typeof event.month !== 'string' || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(event.month)) reject('INVALID_INPUT', '月份参数不正确。');
@@ -54,21 +67,26 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
       for (let i = 0, start = policy.weekWindow(first).startMs; i < 6; i++) starts.push(start + i * 7 * policy.DAY);
       filter.startMs = db.command.in(starts);
     }
-    if (event.filter === 'completed') filter.reviewState = 'approved';
+    if (!ordinary && event.filter === 'completed') filter.reviewState = 'approved';
     if (reviewQueue && !policy.reviewer(actor)) reject('FORBIDDEN', '仅学术管理员可查看待审批的分享。');
-    if (['pending', 'incomplete'].includes(event.filter)) {
+    if (!ordinary && ['pending', 'incomplete'].includes(event.filter)) {
       filter.reviewState = db.command.neq('approved');
       filter.endMs = event.filter === 'pending' ? db.command.gt(now) : db.command.lte(now);
     }
-    if (event.mine === true) filter.assigneeIds = id;
     const window = policy.weekWindow(now);
-    const scopedFilter = reviewQueue ? db.command.and([filter, db.command.or([{ reviewState: 'pending' }, { 'changeRequest.state': 'pending' }])]) : manages ? filter : db.command.and([filter, db.command.or([
-      { startMs: db.command.in([window.startMs, window.nextStartMs]) }, { assigneeIds: id }
-    ])]);
+    const near = { startMs: db.command.in([window.startMs, window.nextStartMs]) };
+    const assigned = db.command.or([{ assigneeIds: id }, { assigneeIds: db.command.exists(false), assigneeId: id }]);
+    const conditions = [filter];
+    if (event.mine === true) conditions.push(assigned);
+    if (reviewQueue) conditions.push(db.command.or([{ reviewState: 'pending' }, { 'changeRequest.state': 'pending' }]));
+    else if (history) conditions.push({ startMs: db.command.lt(window.startMs) });
+    else if (ordinary) conditions.push(near);
+    else if (!manages) conditions.push(db.command.or([near, assigned]));
+    const scopedFilter = conditions.length === 1 ? filter : db.command.and(conditions);
     const result = await db.collection('sharingTasks').where(scopedFilter).orderBy('weekStart', 'desc').orderBy('_id', 'desc').skip(offset).limit(21).get();
     const member = await authorize(id), rows = result.data.slice(0, 20);
-    if (policy.manager(member) !== manages || reviewQueue && !policy.reviewer(member)) reject('FORBIDDEN', '排班查看权限已变化，请重新加载。');
-    return { ok: true, tasks: rows.map(row => ({ ...policy.present(row, id, member, clock()),
+    if (policy.manager(member) !== manages || policy.reviewer(member) !== policy.reviewer(actor)) reject('FORBIDDEN', '排班查看权限已变化，请重新加载。');
+    return { ok: true, tasks: rows.map(row => ordinary || history ? policy.scheduleSummary(row, now) : ({ ...policy.present(row, id, member, now),
       ...(reviewQueue ? { reviewTitle: policy.pendingChange(row) ? row.changeRequest.title : row.submission?.title } : {}) })),
       canManage: policy.manager(member), isReviewer: policy.reviewer(member), nextOffset: offset + rows.length, hasMore: result.data.length > 20 };
   }

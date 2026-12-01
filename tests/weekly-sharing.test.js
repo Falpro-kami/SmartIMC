@@ -358,26 +358,62 @@ function seedScopedWeeks(f) {
       assigneeId: i === 0 || i === 15 ? OWNER : OTHER, assigneeIds: [i === 0 || i === 15 ? OWNER : OTHER] });
   }
 }
-test('非高创排班在数据库分页前限制为本周、下周及本人全部周次，系统管理员也不例外', async () => {
+test('普通成员只看到本周和下周，学术管理员的管理范围按角色保留', async () => {
   const f = fixture(); await f.schedule(); seedScopedWeeks(f);
   const own = await f.call(OWNER, 'list', {});
-  assert.equal(own.tasks.length, 3); assert.equal(own.hasMore, false);
-  assert.deepEqual(own.tasks.map(row => row.weekStart), ['2027-02-15', '2026-11-09', '2026-11-02']);
+  assert.equal(own.tasks.length, 2); assert.equal(own.hasMore, false);
+  assert.deepEqual(own.tasks.map(row => row.weekStart), ['2026-11-09', '2026-11-02']);
   for (const id of [ADMIN, SUPER]) assert.equal((await f.call(id, 'list', {})).tasks.length, 2);
   const all = await f.call(GAO, 'list', {});
   assert.equal(all.tasks.length, 20); assert.equal(all.hasMore, true);
   assert.equal((await f.call(GAO, 'list', { offset: 20 })).tasks.length, 11);
   await forbidden(f.call(SUPER, 'get', { taskId: 'sh_20261116' }));
 });
-test('日历月份和指定周筛选不能绕过排班范围，支持本人跨年的安排', async () => {
+test('指定月份、周次和直达链接不能提前展示本人后续排班', async () => {
   const f = fixture(); await f.schedule(); seedScopedWeeks(f);
   assert.equal((await f.call(OWNER, 'list', { weekStart: '2026-11-16' })).tasks.length, 0);
-  assert.equal((await f.call(OWNER, 'list', { month: '2027-02' })).tasks[0].weekStart, '2027-02-15');
+  assert.equal((await f.call(OWNER, 'list', { month: '2027-02' })).tasks.length, 0);
+  await forbidden(f.call(OWNER, 'get', { taskId: 'sh_20270215', scheduleOnly: true }));
+  await forbidden(f.call(OWNER, 'get', { taskId: 'sh_20270215' }));
   assert.equal((await f.call(ADMIN, 'list', { month: '2027-02' })).tasks.length, 0);
   assert.equal((await f.call(GAO, 'list', { month: '2027-02' })).tasks.length, 6);
-  assert.equal((await f.call(OWNER, 'list', { mine: true })).tasks.length, 2);
+  assert.equal((await f.call(OWNER, 'list', { mine: true })).tasks.length, 1);
   await assert.rejects(f.call(OWNER, 'list', { month: '2026-13' }), error => error.businessCode === 'INVALID_INPUT');
 });
+test('普通成员可翻页查看全队历史，归档、审核及完成状态不影响排班摘要或泄露私有内容', async () => {
+  const f = fixture(); await f.schedule();
+  const file = await f.upload(); await f.submit(file);
+  const base = f.db.rows('sharingTasks')[0];
+  for (let index = 1; index <= 25; index++) {
+    const start = base.startMs - index * 7 * policy.DAY;
+    const weekStart = new Date(start + 8 * 3600000).toISOString().slice(0, 10);
+    f.db.put('sharingTasks', 'sh_' + weekStart.replace(/-/g, ''), { ...base, weekStart, ...policy.week(weekStart),
+      archived: index % 2 === 0, reviewState: index % 3 === 0 ? 'approved' : 'pending' });
+  }
+  const history = offset => f.call(OTHER, 'list', { filter: 'history', offset });
+  const first = await history(0), second = await history(first.nextOffset);
+  assert.equal(first.tasks.length, 20); assert.equal(first.hasMore, true);
+  assert.equal(second.tasks.length, 5); assert.equal(second.hasMore, false);
+  assert.deepEqual((await f.call(ADMIN, 'list', { filter: 'history' })).tasks, first.tasks);
+  const all = first.tasks.concat(second.tasks);
+  assert.equal(new Set(all.map(row => row.id)).size, 25);
+  assert.deepEqual(all.map(row => row.id), all.map(row => row.id).sort().reverse());
+  for (const row of all) {
+    assert.deepEqual(Object.keys(row).sort(), ['assigneeName', 'endDate', 'id', 'period', 'weekStart']);
+    assert.equal(row.period, 'history');
+  }
+  const { task: summary, scheduleOnly } = await f.call(OTHER, 'get', { taskId: first.tasks[1].id, scheduleOnly: true });
+  assert.equal(scheduleOnly, true); assert.deepEqual(summary, { ...first.tasks[1], openWork: false });
+  await forbidden(f.call(OTHER, 'get', { taskId: first.tasks[1].id }));
+  await forbidden(f.call(OTHER, 'downloadChunk', { taskId: first.tasks[1].id, fileId: file.id, offset: 0 }));
+  const current = (await f.call(OTHER, 'list')).tasks;
+  for (const filter of ['pending', 'completed', 'incomplete']) assert.deepEqual((await f.call(OTHER, 'list', { filter })).tasks, current);
+  f.setTime('2026-11-09T00:00:00');
+  assert.equal((await history(0)).tasks[0].id, tid);
+  f.db.put('teamMembers', OTHER, { ...f.member([]), status: 'removed' });
+  await assert.rejects(history(0), error => error.businessCode === 'MEMBERSHIP_REQUIRED');
+});
+
 test('排班周范围在北京时间周一零点更新，跨年时保持正确', () => {
   assert.equal(new Date(policy.weekWindow(timestamp('2026-11-08T23:59:59')).startMs + 8 * 3600000).toISOString().slice(0, 10), '2026-11-02');
   assert.equal(new Date(policy.weekWindow(timestamp('2026-11-09T00:00:00')).startMs + 8 * 3600000).toISOString().slice(0, 10), '2026-11-09');
@@ -664,13 +700,13 @@ test('禁止跨任务附件与伪造上传路径；值班修改受版本控制',
 });
 test('过滤按任务状态分页且列表不暴露私密内容', async () => {
   const f = fixture(); await f.schedule(); const file = await f.upload(); await f.submit(file);
-  const pending = await f.call(OTHER, 'list', { filter: 'pending' });
+  const pending = await f.call(GAO, 'list', { filter: 'pending' });
   assert.equal(pending.tasks.length, 1);
   assert.equal(pending.tasks[0].submission, undefined);
-  assert.equal((await f.call(OTHER, 'list', { filter: 'completed' })).tasks.length, 0);
+  assert.equal((await f.call(GAO, 'list', { filter: 'completed' })).tasks.length, 0);
   await f.review('approved');
-  assert.equal((await f.call(OTHER, 'list', { filter: 'completed' })).tasks.length, 1);
-  assert.equal((await f.call(OTHER, 'list', { filter: 'pending' })).tasks.length, 0);
+  assert.equal((await f.call(GAO, 'list', { filter: 'completed' })).tasks.length, 1);
+  assert.equal((await f.call(GAO, 'list', { filter: 'pending' })).tasks.length, 0);
   assert.equal(policy.manager(f.member(['academic_admin'])), false);
 });
 test('成员管理拒绝旧角色，学术管理员可审核，仅高创可维护排班', async () => {
