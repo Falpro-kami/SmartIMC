@@ -7,7 +7,8 @@ const db = cloud.database({ throwOnNotFound: false });
 exports.main = async (event = {}) => {
   const context = cloud.getWXContext();
   const id = access.identity(context);
-  const worker = !context.OPENID && event.action === 'resumeReset';
+  const timed = !context.OPENID && event.Type === 'Timer' && /^imc-due-\d+$/.test(event.TriggerName);
+  const worker = !context.OPENID && (timed || event.action === 'resumeReset');
   if (!id && !worker) return { ok: false, code: 'AUTH_REQUIRED', message: '请从 IMC 小程序中操作。' };
   let resourcePromise;
   const resources = () => resourcePromise || (resourcePromise = Promise.resolve().then(() => {
@@ -16,8 +17,22 @@ exports.main = async (event = {}) => {
     return { manager, api: (Action, body = {}) => manager.commonService('tcb').call({ Action, Param: { EnvId: ENV, ...body } }) };
   }));
   try {
-    if (worker) return await require('./reset')({ db, resources, envId: ENV }).step(null, event.token, true);
-    return await createService({ db, cloud, access, resources, envId: ENV })(id, event);
+    if (worker) {
+      let lane = 'reset', outcome = 'failed';
+      try {
+        const stored = timed ? (await db.collection('teamSecurity').doc('business-reset').get()).data : null;
+        const token = timed ? (Array.isArray(stored) ? stored[0] : stored)?.token : event.token;
+        if (timed && !token) return {ok: true, done: true};
+        const result = await require('./reset')({ db, resources, envId: ENV }).step(null, token, true);
+        outcome = 'done';
+        if (result.done) lane = 'all';
+        return result;
+      } finally { await require('./schedule-wake')(cloud, lane, outcome); }
+    }
+    const result = await createService({ db, cloud, access, resources, envId: ENV })(id, event);
+    if (result.ok && event.action === 'startReset') await require('./schedule-wake')(cloud, 'reset');
+    if (result.ok && (event.action === 'applyImport' || (event.action === 'stepReset' && result.done))) await require('./schedule-wake')(cloud, 'all');
+    return result;
   } catch (error) {
     if (error.businessCode) return { ok: false, code: error.businessCode, message: error.message };
     console.error('Admin data operation failed:', error.code || 'ADMIN_DATA_FAILED');

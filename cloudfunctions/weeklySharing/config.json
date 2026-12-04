@@ -1,1 +1,1 @@
-{ "triggers": [{ "name": "weekly-sharing-reminders", "type": "timer", "config": "0 */5 * * * * *" }] }
+{ "triggers": [{ "name": "imc-schedule-repair", "type": "timer", "config": "0 15 * * * * *" }] }

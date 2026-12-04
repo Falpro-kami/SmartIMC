@@ -50,30 +50,18 @@ test('失败退避、到期续做、每小时补漏及租约回收', async () =>
   assert.deepEqual(db.rows('teamSecurity'), []);
 });
 
-test('周报时钟在空闲时只检查一次维护状态；仅唤起到期的后台工作', async () => {
+test('周报任务只处理发布和催交，并重新安排下次唤醒', async () => {
   const db = database(), calls = [];
-  let queries = 0, published = 0, reminded = 0;
-  const cloud = { init() {}, database: () => ({ command: db.command, collection(name) { queries++; return db.collection(name); } }),
-    getWXContext: () => ({}), callFunction: async options => { calls.push(options); } };
+  const cloud = { init() {}, database: () => db, getWXContext: () => ({}) };
   const entry = {};
   require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../cloudfunctions/weeklyPublish/index'), 'utf8'), {
     exports: entry, console, require: name => ({ 'wx-server-sdk': cloud, './access': {},
-      './publisher': () => async () => { published++; return { ok: true }; }, './reminders': () => async () => ++reminded })[name]
+      './publisher': () => async () => ({ok: true}), './reminders': () => async () => 2,
+      './schedule-wake': async (_, lane) => calls.push(lane) })[name]
   });
-  const tick = () => entry.main({ Type: 'Timer', TriggerName: 'weekly-publish-minute' });
-  await tick();
-  assert.equal(queries, 1);
-  assert.equal(calls.length, 0);
-  await db.runTransaction(work.enqueue);
-  await tick();
-  assert.equal(calls[0].data.action, 'resumeIndex');
-  db.put('teamSecurity', 'business-reset', { token: 'test', readyAt: Date.now() + 65000, until: 0 });
-  await tick();
-  assert.equal(calls.length, 1);
-  db.put('teamSecurity', 'business-reset', { token: 'test', readyAt: 0, until: 0 });
-  await tick();
-  assert.equal(calls[1].data.action, 'resumeReset');
-  assert.equal(calls[1].data.token, 'test');
-  assert.equal(published, 2);
-  assert.equal(reminded, 2);
+  const tick = () => entry.main({ Type: 'Timer', TriggerName: 'imc-due-123' });
+  assert.equal((await tick()).reminded, 2);
+  db.put('teamSecurity', 'business-reset', {token: 'test'});
+  assert.equal((await tick()).code, 'RESET_ACTIVE');
+  assert.deepEqual(calls, ['report','report']);
 });

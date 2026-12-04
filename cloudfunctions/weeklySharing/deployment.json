@@ -87,8 +87,8 @@
   ],
   "function": "weeklySharing",
   "trigger": {
-    "name": "weekly-sharing-reminders",
+    "name": "imc-schedule-repair",
     "type": "timer",
-    "config": "0 */5 * * * * *"
+    "config": "0 15 * * * * *"
   }
 }

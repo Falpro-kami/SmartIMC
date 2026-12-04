@@ -248,7 +248,7 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
         schema, templateName: typeof e.templateName === 'string' ? e.templateName.slice(0, 60) : previous && previous.templateName || '',
         missingAtMs: missingMs, allowLateSubmit: missingMs ? true : e.allowLateSubmit, allowLateEdit: e.allowLateEdit, roster: selected,
         publishAtMs, repeatWeekly: e.status === 'scheduled' && (e.repeatWeekly ?? (previous?.repeatWeekly === true)),
-        publishError: '', publishedMs: ['scheduled', 'cancelled'].includes(e.status) ? 0 : previous && previous.publishedMs || clock(),
+        publishRetryAt: 0, publishError: '', publishedMs: ['scheduled', 'cancelled'].includes(e.status) ? 0 : previous && previous.publishedMs || clock(),
         edition: previous && previous.edition || 1, rootPeriodId: previous && previous.rootPeriodId || e.id, previousPeriodId: previous && previous.previousPeriodId || '',
         hasActivity: !!(activity || previous && previous.hasActivity), schemaRevision: (previous && previous.schemaRevision || 1) + (schemaChanged ? 1 : 0),
         revision: e.revision + 1, createdMs: previous ? previous.createdMs : clock(), updatedMs: clock(), updatedBy: id };

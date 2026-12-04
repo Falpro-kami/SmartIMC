@@ -33,10 +33,10 @@ module.exports = function publisher(db, access, clock = Date.now) {
     for (const candidate of rows) {
       const value = await db.runTransaction(async tx => {
         const ref = tx.collection('weeklyPeriods').doc(candidate._id), p = doc(await ref.get());
-        if (!p || p.teamId !== 'IMC' || p.status !== 'scheduled' || p.publishAtMs > now) return 'skipped';
+        if (!p || p.teamId !== 'IMC' || p.status !== 'scheduled' || p.publishAtMs > now || p.publishRetryAt > now) return 'skipped';
         const actor = doc(await tx.collection('teamMembers').doc(p.updatedBy).get());
         if (!access.allowed(actor, 'weekly.manage')) {
-          if (p.publishError !== '发布人已失去周报管理权限') await ref.update({ data: { publishError: '发布人已失去周报管理权限' } });
+          await ref.update({ data: { publishError: '发布人已失去周报管理权限', publishRetryAt: now + 3600000 } });
           return 'blocked';
         }
         const messageId = key('msg_', 'weekly:' + p._id + ':scheduled-publish');

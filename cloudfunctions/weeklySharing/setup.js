@@ -64,7 +64,7 @@ async function initialize(db, actorId, providedManager) {
   if (!storagePrivate) throw new Error('Private storage rules are not yet applied');
   stage = 'reminder.trigger';
   let trigger = 'created';
-  try { await manager.functions.createFunctionTriggers('weeklySharing', [{ name: 'weekly-sharing-reminders', type: 'timer', config: '0 */5 * * * * *' }]); }
+  try { await require('./schedule-triggers')(manager).create('weeklySharing', 'imc-schedule-repair', '0 15 * * * * *'); }
   catch (error) { if (/ResourceInUse|already exist|已存在/i.test(String(error.code) + ' ' + error.message)) trigger = 'exists'; else throw error; }
   stage = 'reviewer.binding';
   await db.collection('sharingAudit').doc(randomUUID()).set({ data: { teamId: 'IMC', actorId, action: 'initialize', createdMs: Date.now() } });

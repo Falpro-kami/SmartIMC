@@ -28,9 +28,9 @@
       "installDependency": true,
       "triggers": [
         {
-          "name": "weekly-sharing-reminders",
+          "name": "imc-schedule-repair",
           "type": "timer",
-          "config": "0 */5 * * * * *"
+          "config": "0 15 * * * * *"
         }
       ]
     },
@@ -40,14 +40,7 @@
       "handler": "index.main",
       "memorySize": 256,
       "timeout": 60,
-      "installDependency": true,
-      "triggers": [
-        {
-          "name": "weekly-publish-minute",
-          "type": "timer",
-          "config": "0 * * * * * *"
-        }
-      ]
+      "installDependency": true
     },
     {
       "name": "weeklyReport",

@@ -64,7 +64,7 @@ AI挑战赛当前使用本地示意图片，明确标注“赛事预览 / 示意
 
 已上传并等待审批的任务不会被误报为“尚未更新”。周结束时若仍待审批，任务显示“未完成 · 待审批”，原审批通知与待办继续保留。
 
-`weekly-sharing-reminders` 定时触发器每5分钟扫描到期任务，因此正常通知延迟不超过一个扫描周期。使用服务端时间判断业务边界，不依赖浏览页面触发。通知 ID 固定，发送标记与消息在同一事务中提交；重复调度不会重复发消息，停机后会补发当前阶段提醒，不集中补发过期阶段。
+`weekly-sharing-reminders` 定时触发器已由按下一次业务到期时间创建的一次性触发器替代，值班调整和审批后重新安排提醒。使用服务端时间判断业务边界，不依赖浏览页面触发。通知 ID 固定，发送标记与消息在同一事务中提交；重复调度不会重复发消息，停机后会补发当前阶段提醒，不集中补发过期阶段。
 
 定时入口根据服务端提供的成员身份区分客户端调用：带 OPENID 的调用始终走成员鉴权，不能用伪造的定时事件启动任务。后台触发可保留应用标识 APPID。最近一次执行开始、结束、处理数量或失败错误码保存在私有 `sharingAudit/weekly-sharing-reminders` 中；仅高创可通过 `weeklySharing` 的 `status` 操作读取触发器与执行摘要。
 
@@ -81,7 +81,7 @@ AI挑战赛当前使用本地示意图片，明确标注“赛事预览 / 示意
 1. 创建 `sharingTasks`、`sharingFiles`、`sharingAudit` 三个集合，均设为 **仅管理员可读写 / ADMINONLY**。禁止小程序直接读取未审批文件或提交记录。索引建议见 `deployment/weekly-sharing.json`，也可根据云控制台的索引提示补充组合索引。
 2. 云存储已有 `PRIVATE`（仅创建者及管理员可读写）时直接沿用：临时上传属于上传人，定稿为服务端创建的私有副本，成员通过经鉴权的云函数读取。该方式不要求套餐支持自定义规则。其他权限模式下，初始化会保留原有路径规则，并为 `sharing-files/` 添加客户端禁止读写、为 `sharing-uploads/` 添加仅创建者上传的限制；自定义规则不可用时会报出具体失败步骤，不能当作初始化成功。
 3. 上传并部署 `weeklySharing` 和更新后的 `memberAccess` 云函数，选择“云端安装依赖”。新云函数使用现有项目同版本的 `wx-server-sdk`。其他云函数的 `access.js` 也同步了角色定义，后续部署时一起更新。
-4. 为 `weeklySharing` 创建定时触发器：名称 `weekly-sharing-reminders`，表达式 `0 */5 * * * * *`。定义已同时写入 `cloudbaserc.json` 和 `cloudfunctions/weeklySharing/config.json`。
+4. 为 `weeklySharing` 创建定时触发器：名称 `imc-schedule-repair`，表达式 `0 15 * * * * *`，每小时检查并修复一次性触发器。定义已同时写入 `cloudbaserc.json` 和 `cloudfunctions/weeklySharing/config.json`。
 5. 核对已绑定的高创账号为启用中的学术管理员。若记录还包含旧分享审批角色，通过成员管理移除，保留成员审计并刷新 `teamSync` 游标。
 6. 使用高创登录的小程序调用 `weeklySharing` 的 `initialize`，核实集合为 ADMINONLY、文件规则生效、定时器存在。随后预览 `roster` 并以返回的 SHA-256 调用 `importRoster`，或通过页面进行排班导入。
 7. 模拟器刷新后核实值班表、本周双人排班、维护权限及错误提示；上传小程序正式版本需要另行执行发布流程。

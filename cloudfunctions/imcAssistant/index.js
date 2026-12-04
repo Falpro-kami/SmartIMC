@@ -59,18 +59,28 @@ async function nextBatchAt() {
 
 exports.main = async (event = {}) => {
   const { APPID, OPENID } = cloud.getWXContext();
-  if (!OPENID && event.Type === 'Timer' && event.TriggerName === 'imc-knowledge-index') return work.run(db, processBatch, true);
-  if (!OPENID && event.action === 'resumeIndex') return work.run(db, processBatch);
+  async function index(sweep = false) {
+    try { return await work.run(db, processBatch, sweep); }
+    finally { await require('./schedule-wake')(cloud, 'index'); }
+  }
+  if (!OPENID && event.Type === 'Timer' && event.TriggerName === 'imc-knowledge-index') return index(true);
+  if (!OPENID && event.Type === 'Timer' && /^imc-due-\d+$/.test(event.TriggerName)) return index();
+  if (!OPENID && event.action === 'resumeIndex') return index();
   if ((await db.collection('teamSecurity').where({ _id: 'business-reset' }).limit(1).get()).data.length) return { ok: false, code: 'RESET_ACTIVE', message: '系统正在重置，请稍后再试。' };
   if (APPID !== APP_ID || !OPENID) return { ok: false, code: 'AUTH_REQUIRED', message: '请从 IMC 小程序中操作。' };
   const id = 'user_' + createHash('sha256').update(`${APPID}:${OPENID}`).digest('hex').slice(0, 32);
   try {
     if (event.action === 'knowledge.runPending') {
       await require('./knowledge-data').member(db, id);
-      return await work.run(db, processBatch);
+      return await index();
     }
     if (event?.action === 'knowledge.finance') return { ok: true, fields: await retrieval.financeDetail(id, event.id) };
-    if (typeof event?.action === 'string' && event.action.startsWith('knowledge.')) return await knowledge.dispatch(id, event.action.slice(10), event);
+    if (typeof event?.action === 'string' && event.action.startsWith('knowledge.')) {
+      const action = event.action.slice(10);
+      const result = await knowledge.dispatch(id, action, event);
+      if (result.ok && ['save', 'publishDriveFile', 'restore', 'rollback'].includes(action)) await require('./schedule-wake')(cloud, 'index');
+      return result;
+    }
     return await chat(id, event || {}, process.env.DEEPSEEK_API_KEY?.trim());
   } catch (error) {
     if (error.providerPhase) console.error('IMC assistant provider failure', error.providerPhase, error.businessCode, error.providerStatus);
