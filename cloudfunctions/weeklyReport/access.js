@@ -37,7 +37,7 @@ async function readMember(db, id) {
 }
 function roleLabels(roles) {
   const labels = ROLES.filter(role => (roles || []).includes(role.value)).map(role => role.label);
-  return labels.length ? labels : ['普通成员'];
+  return labels.length ? labels : ['成员'];
 }
 function present(member) {
   return member ? { id: member._id, teamId: member.teamId, status: member.status,

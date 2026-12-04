@@ -14,21 +14,30 @@
   <view wx:if="{{mode !== 'form' && (mode !== 'detail' || isLeader || !own || !selected || !selected.canEdit)}}" class="toolbar {{mode === 'list' ? 'list-toolbar' : ''}}">
     <text class="section-title {{mode === 'list' ? 'page-title' : ''}}">{{mode === 'list' ? (isLeader ? '周报列表' : '我的周报') : mode === 'team' ? '团队提交' : mode === 'form' ? (form.revision ? '周期设置' : '发布周报') : own && (!isLeader || (selected.required && selected.missingAtMs)) && selected && selected.canEdit ? '填写周报' : '周报详情'}}</text>
     <button wx:if="{{mode !== 'list'}}" class="text-button" bindtap="backToList" disabled="{{busy}}">周报列表</button>
+    <view wx:elif="{{canManage}}" class="toolbar-actions list-management"><button class="text-button" bindtap="manageTemplates" disabled="{{busy}}">表单模板</button><button class="text-button" bindtap="newPeriod" disabled="{{busy}}">发布周报</button></view>
   </view>
-  <view wx:if="{{mode === 'list' && canManage}}" class="toolbar-actions list-management"><button class="text-button" bindtap="manageTemplates" disabled="{{busy}}">表单模板</button><button class="text-button" bindtap="newPeriod" disabled="{{busy}}">发布周报</button></view>
   <content-skeleton wx:if="{{loading && !(mode === 'list' && listGroups.length && appending)}}" layout="cards" label="正在读取内容" />
   <view wx:elif="{{error}}" class="error"><text>{{error}}</text><button class="secondary" bindtap="refresh">重试</button></view>
   <block wx:elif="{{mode === 'list'}}">
     <view wx:if="{{!listGroups.length}}" class="card empty">暂无周报周期</view>
     <view wx:for="{{listGroups}}" wx:for-item="group" wx:key="id" class="period-group motion-enter">
-      <text wx:if="{{group.id !== 'current'}}" class="group-label">{{group.label}}</text>
+      <text wx:if="{{group.id !== 'history'}}" class="group-label">{{group.label}}</text>
       <view wx:for="{{group.rows}}" wx:key="id" class="card period-card {{item.current ? 'current-period' : 'history-period'}}">
-        <view class="period-topline"><text class="meta">{{item.current ? '本期周报' : item.periodLabel}}</text><view class="period-status"><text wx:if="{{item.showOwnStatus}}" class="badge {{item.ownBadgeClass}}">{{item.statusLabel}}</text><button wx:if="{{canManage}}" class="more-button" data-id="{{item.id}}" bindtap="periodMenu" disabled="{{busy}}" aria-label="周报管理操作">•••</button></view></view>
+        <view class="period-topline"><text class="lifecycle lifecycle-{{item.status}}">{{item.periodLabel}}</text><view class="period-status"><text wx:if="{{item.showOwnStatus}}" class="badge {{item.ownBadgeClass}}">{{item.statusLabel}}</text><button wx:if="{{canManage}}" class="more-button" data-id="{{item.id}}" bindtap="periodMenu" disabled="{{busy}}" aria-label="周报管理操作">•••</button></view></view>
         <button class="period-row" data-id="{{item.id}}" bindtap="choosePeriod" disabled="{{busy}}"><text class="period-title">{{item.displayTitle}}</text></button>
-        <text wx:if="{{item.showDateRange}}" class="meta">{{item.startDate}} 至 {{item.endDate}}</text>
-        <text class="meta period-deadline">{{item.missingAtMs ? '晚交起算' : '截止'}} {{item.deadlineShort}}</text>
-        <text wx:if="{{item.status === 'scheduled'}}" class="meta">{{item.repeatWeekly ? '每周重复 · 下次发布' : '发布'}} {{item.publishLabel}}</text>
+        <view class="period-window">
+          <view class="window-row"><text class="window-label">规定提交时间</text><scroll-view class="window-value" scroll-x enhanced show-scrollbar="{{false}}">{{item.windowStart}} – {{item.windowEnd}}</scroll-view></view>
+          <view class="window-row"><text class="window-label">缺交截止时间</text><text class="window-value">{{item.missingCutoff}}</text></view>
+          <view wx:if="{{item.missingAtMs}}" class="window-row"><text class="window-label">晚交规则</text><text class="window-value">规定时间后，缺交截止前记为晚交</text></view>
+          <view wx:if="{{item.status === 'scheduled'}}" class="window-row"><text class="window-label">{{item.repeatWeekly ? '下次发布' : '发布时间'}}</text><text class="window-value">{{item.publishLabel}}{{item.repeatWeekly ? ' · 每周重复' : ''}}</text></view>
+        </view>
         <text wx:if="{{item.edition > 1 || item.supersededBy}}" class="meta">第{{item.edition || 1}}版{{item.supersededBy ? ' · 已修订' : ''}}</text>
+        <view wx:if="{{item.submissionSummary}}" class="submission-summary">
+          <view><text class="summary-number">{{item.submissionSummary.required}}</text><text>应交</text></view>
+          <view><text class="summary-number">{{item.submissionSummary.onTime}}</text><text>按时提交</text></view>
+          <view><text class="summary-number">{{item.submissionSummary.late}}</text><text>晚交</text></view>
+          <view><text class="summary-number">{{item.missingAtMs ? item.submissionSummary.missing : '—'}}</text><text>缺交</text></view>
+        </view>
         <view class="period-entry-actions {{item.current || item.planned ? 'prominent-actions' : ''}}"><button class="{{item.current || item.planned ? 'primary' : 'text-button'}}" data-id="{{item.id}}" bindtap="enterPeriod" disabled="{{busy}}">{{item.entryLabel}}</button><button wx:if="{{item.secondaryTeam}}" class="{{item.current || item.planned ? 'secondary' : 'text-button'}}" data-id="{{item.id}}" bindtap="teamFromList" disabled="{{busy}}">团队提交</button></view>
       </view>
     </view>
@@ -80,11 +89,10 @@
   <block wx:elif="{{mode === 'team' && selected}}">
     <view class="card team-summary">
       <text class="section-title">{{selected.displayTitle || selected.title}}</text>
-      <view wx:if="{{selected.missingAtMs && counts}}" class="timing-counts"><button wx:for="{{['onTime','late','missing']}}" wx:key="*this" class="secondary {{filter === item ? 'selected-count' : ''}}" data-value="{{item}}" bindtap="setFilter">{{item === 'onTime' ? '按时提交' : item === 'late' ? '晚交' : '缺交'}} {{counts[item]}}</button></view>
-      <view wx:if="{{selected.missingAtMs}}" class="field"><text>应交人数</text><text>{{total}}</text></view><text wx:if="{{selected.missingAtMs && counts.missing}}" class="meta">缺交人数包含已补交成员</text><view wx:if="{{!selected.missingAtMs}}" class="field"><text>已提交 / 应提交</text><text>{{submitted}} / {{total}}</text></view>
       <view wx:if="{{(canRemind && selected.status === 'open') || canExport}}" class="team-management-actions"><button wx:if="{{canRemind && selected.status === 'open'}}" class="secondary" bindtap="remind" disabled="{{busy}}">催交</button><button wx:if="{{canExport}}" class="secondary" bindtap="exportStats" disabled="{{busy}}">导出统计</button></view>
     </view>
     <view class="filters"><button class="{{filter === 'all' ? 'active' : ''}}" data-value="all" bindtap="setFilter">全部</button><button class="{{filter === 'pending' ? 'active' : ''}}" data-value="pending" bindtap="setFilter">未提交</button><button class="{{filter === 'submitted' ? 'active' : ''}}" data-value="submitted" bindtap="setFilter">已提交</button><button class="{{filter === 'exempt' ? 'active' : ''}}" data-value="exempt" bindtap="setFilter">免交</button></view>
+    <view wx:if="{{selected.missingAtMs}}" class="filters"><button wx:for="{{['onTime','late','missing']}}" wx:key="*this" class="{{filter === item ? 'active' : ''}}" data-value="{{item}}" bindtap="setFilter">{{item === 'onTime' ? '按时提交' : item === 'late' ? '晚交' : '缺交'}}</button></view>
     <view class="team-list"><text wx:if="{{!filteredRows.length}}" class="card empty">暂无记录</text>
       <view wx:for="{{filteredRows}}" wx:key="id" class="card team-entry">
         <view class="team-row"><view class="file-info"><view class="team-member-name"><view class="member-symbol"><imc-icon name="user" tone="muted" size="{{17}}" /></view><text class="row-title">{{item.name}}</text></view><text wx:if="{{item.status === 'submitted'}}" class="meta">{{item.dateLabel}}</text><text wx:if="{{item.exemption}}" class="meta">{{item.exemption}}</text></view><text class="badge {{item.status === 'submitted' ? 'success' : ''}}">{{item.statusLabel}}</text></view>

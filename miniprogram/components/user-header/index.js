@@ -7,11 +7,11 @@ Component({
   properties: {
     title: { type: String, value: '' }
   },
-  observers: { 'roleTags, error, statusBarHeight, navHeight': function() { this.reportLayout(); } },
+  observers: { 'roleTags, error, statusBarHeight, navHeight, missingFields, phone, email, loading': function() { this.reportLayout(); } },
   data: {
     top: 32, statusBarHeight: 24, navHeight: 44, titleWidth: 120,
     identityWidth: 230, loading: true, error: '', name: '正在识别',
-    avatar: '', initials: '人', teamName: team.name,
+    avatar: '', initials: '人', teamName: team.name, presence: '', phone: '', email: '', missingFields: '',
     drawerOpen: false, roleTags: [], hasUnread: false, unreadCount: 0, unreadLabel: ''
   },
   lifetimes: {
@@ -74,7 +74,7 @@ Component({
         let roleTags = [];
         if (member && member.status === 'active') {
           roleTags = (result.roleOptions || []).filter(role => member.roles.includes(role.value));
-          if (!roleTags.length) roleTags = [{ value: 'member', label: '普通成员' }];
+          if (!roleTags.length) roleTags = [{ value: 'member', label: '成员' }];
         } else if (member) roleTags = [{ value: 'inactive', label: { pending: '待审核', disabled: '已停用', removed: '已移出' }[member.status] || '-' }];
         const currentUnread = access.notificationCurrent ? access.notificationCurrent() : result.hasUnread;
         this.setData({ roleTags });
@@ -89,6 +89,18 @@ Component({
         fail() { wx.showToast({ title: '页面打开失败，请重试', icon: 'none' }); },
         complete: () => { this._navigating = false; } });
     },
+    editProfile() { wx.navigateTo({ url: '/pages/profile/edit' }); },
+    async choosePresence() {
+      if (this._choosingPresence || this.data.loading) return;
+      this._choosingPresence = true;
+      const options = ['在位', '出差', '下班'];
+      try {
+        const { tapIndex } = await wx.showActionSheet({ itemList: options.map(s => s === this.data.presence ? s + '（当前）' : s) });
+        if (options[tapIndex] && options[tapIndex] !== this.data.presence) await profiles.setPresence(options[tapIndex]);
+      } catch (error) {
+        if (!/cancel/i.test(error.errMsg || '')) wx.showToast({ title: error.message || '状态保存失败，请重试', icon: 'none' });
+      } finally { this._choosingPresence = false; }
+    },
     renderProfile(result) {
       if (this._detached) return;
       const profile = result.profile;
@@ -96,7 +108,9 @@ Component({
       const changed = this._avatarFileId !== fileId;
       this._avatarFileId = fileId;
       const avatar = fileId ? profiles.cachedAvatar(fileId) : '';
-      const patch = { name: profile ? profile.name : '-',
+      const phone = profile?.phone || '', email = profile?.email || '';
+      const patch = { name: profile ? profile.name : '-', phone, email, presence: profile?.presence || '',
+        missingFields: [!fileId && '头像', !phone && '电话', !email && '邮箱'].filter(Boolean).join('、'),
         initials: profile ? Array.from(profile.name).slice(-2).join('') : '人',
         loading: false, error: '' };
       if (changed || (avatar && this.data.avatar !== avatar)) patch.avatar = avatar;

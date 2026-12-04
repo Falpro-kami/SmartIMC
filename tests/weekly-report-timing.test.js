@@ -77,6 +77,13 @@ for (const scheduled of [false, true]) test((scheduled ? '定时' : '手动') + 
   await assert.rejects(submit(3), { businessCode: 'NOT_REQUIRED' });
   const result = await call('team');
   assert.deepEqual(result.counts, { onTime: 1, late: 1, missing: 1 });
+  const memberList = await call('list', {}, users[3]);
+  const card = memberList.periods.find(p => p.id === pid);
+  assert.deepEqual(card.submissionSummary, { required: 3, onTime: 1, late: 1, missing: 1 });
+  assert.equal(memberList.canReadTeam, false);
+  assert.equal(card.roster, undefined);
+  assert.equal(card.rows, undefined);
+  await assert.rejects(call('team', {}, users[3]), { businessCode: 'FORBIDDEN' });
   assert.equal(result.submitted, 3);
   assert.equal(result.rows[2].timingLabel, '缺交（已补交）');
   assert.match((await call('exportStats')).csv, /缺交（已补交）/);

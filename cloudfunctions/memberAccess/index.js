@@ -76,10 +76,12 @@ exports.main = async (event = {}, context = {}) => {
           for (const file of response.fileList || []) if (file.tempFileURL && /^https:\/\//.test(file.tempFileURL)) urls.set(file.fileID, file.tempFileURL);
         } catch (_) { /* A failed avatar must not prevent viewing the directory. */ }
       }
+      if (!access.allowed(await access.readMember(db, id), 'equipment.read')) reject('MEMBERSHIP_REQUIRED', '通过 IMC 成员审核后才能查看团队成员。');
       return { ok: true, members: rows.map(row => {
         const profile = profileMap.get(row._id) || {};
         return { id: row._id, name: profile.name || '-', roleLabels: access.present(row).roleLabels,
-          avatarUrl: urls.get(profile.avatarFileId) || '' };
+          avatarUrl: urls.get(profile.avatarFileId) || '', presence: profile.presence || '',
+          phone: profile.phone || '', email: profile.email || '' };
       }), nextOffset: offset + rows.length, hasMore: result.data.length > 50 };
     }
     if (event.action === 'apply') {
@@ -177,7 +179,9 @@ exports.main = async (event = {}, context = {}) => {
   } catch (error) {
     if (error.businessCode) return { ok: false, code: error.businessCode, message: error.message };
     console.error('Member access failed:', String(event.action || '').slice(0, 40), error.errCode || error.code || error.name, context.requestId || '');
-    const messageErrors = { messages: '消息列表读取失败，请刷新重试。', deleteMessages: '消息删除请求失败，请刷新列表后重试。' };
+    const messageErrors = { messages: '消息列表读取失败，请刷新重试。', deleteMessages: '消息删除请求失败，请刷新列表后重试。',
+      openMessage: '消息详情读取失败，请重试。', readMessage: '标记已读失败，请重试。',
+      readAllMessages: '批量标记已读中断，请重试以继续处理剩余消息。', notificationState: '未读消息数量更新失败，请重试。' };
     if (Object.hasOwn(messageErrors, event.action)) return { ok: false, code: 'MESSAGE_SERVICE_FAILED', message: messageErrors[event.action] };
     return { ok: false, code: 'ACCESS_FAILED', message: '成员服务暂时不可用，请稍后重试。' };
   }

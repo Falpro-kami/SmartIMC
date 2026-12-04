@@ -37,10 +37,12 @@ function csvCell(value) {
 }
 module.exports = function weekly(db, cloud, access, clock = Date.now, storage = require('./storage')(cloud)) {
   const read = async (store, table, id) => document(await store.collection(table).doc(id).get());
-  async function all(table, filter) {
+  async function all(table, filter, fields) {
     const rows = [];
     for (let offset = 0; ; offset += 100) {
-      const page = (await db.collection(table).where(filter).orderBy('_id', 'asc').skip(offset).limit(100).get()).data;
+      let query = db.collection(table).where(filter).orderBy('_id', 'asc').skip(offset).limit(100);
+      if (fields) query = query.field(fields);
+      const page = (await query.get()).data;
       rows.push(...page);
       if (page.length < 100) return rows;
     }
@@ -105,10 +107,30 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
     if (!Number.isSafeInteger(offset) || offset < 0) reject('INVALID_INPUT', '分页参数不正确。');
     const periods = (await db.collection('weeklyPeriods').where({ teamId: TEAM, status: db.command.in(access.allowed(actor, 'weekly.manage') ? ['scheduled', 'cancelled', 'open', 'closed', 'archived'] : ['open', 'closed', 'archived']) }).orderBy('startDate', 'desc').orderBy('_id', 'desc').skip(offset).limit(21).get()).data;
     const rows = periods.slice(0, 20);
-    const own = rows.length ? (await db.collection('weeklyReports').where({ teamId: TEAM, ownerId: id, periodId: db.command.in(rows.map(p => p._id)) }).limit(20).get()).data : [];
-    const reports = new Map(own.map(r => [r.periodId, r]));
+    const byPeriod = new Map(rows.map(p => [p._id, new Map()]));
+    const publishedIds = rows.filter(p => !unpublished(p)).map(p => p._id);
+    if (publishedIds.length) {
+      const reports = await all('weeklyReports', { teamId: TEAM, periodId: db.command.in(publishedIds) },
+        { periodId: true, ownerId: true, status: true, firstSubmittedMs: true, submittedMs: true, late: true });
+      for (const r of reports) byPeriod.get(r.periodId).set(r.ownerId, r);
+    }
     const current = await authorize(id);
-    return { ok: true, periods: rows.map(p => periodView(p, id, reports.get(p._id))), ...rights(current),
+    const now = clock();
+    const visible = rows.filter(p => !unpublished(p) || access.allowed(current, 'weekly.manage'));
+    return { ok: true, periods: visible.map(p => {
+      const reports = byPeriod.get(p._id), view = periodView(p, id, reports.get(id));
+      if (!unpublished(p)) {
+        const summary = { required: 0, onTime: 0, late: 0, missing: 0 };
+        for (const person of p.roster) {
+          if (person.exempt) continue;
+          summary.required++;
+          const bucket = timing(p, person, reports.get(person.id), now);
+          if (['onTime', 'late', 'missing'].includes(bucket)) summary[bucket]++;
+        }
+        view.submissionSummary = summary;
+      }
+      return view;
+    }), ...rights(current),
       nextOffset: offset + rows.length, hasMore: periods.length > 20 };
   }
   async function get(id, event) {

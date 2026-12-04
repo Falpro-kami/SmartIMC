@@ -3,7 +3,10 @@
   <view class="membership-card">
     <block wx:if="{{phase === 'apply' || phase === 'removed'}}">
       <text class="gate-title">{{phase === 'removed' ? '重新申请加入 IMC' : '申请加入 IMC'}}</text>
-      <button class="avatar-button" open-type="chooseAvatar" bindchooseavatar="chooseAvatar" disabled="{{saving}}" aria-label="选择微信头像"><image wx:if="{{draftAvatar || avatar}}" src="{{draftAvatar || avatar}}" mode="aspectFill" binderror="avatarFailed" /><text wx:else>头像</text></button>
+      <button class="avatar-button" open-type="chooseAvatar" bindchooseavatar="chooseAvatar" disabled="{{saving}}">
+        <view class="avatar-preview"><image wx:if="{{draftAvatar || avatar}}" src="{{draftAvatar || avatar}}" mode="aspectFill" binderror="avatarFailed" /><text wx:else>头像</text></view>
+        <view class="avatar-caption"><text>{{draftAvatar || avatar ? '更换头像' : '选择头像'}}</text><text class="avatar-note">选填，也可入组后在个人资料中设置</text></view>
+      </button>
       <text class="field-label">姓名</text><input class="name-input" value="{{name}}" maxlength="32" bindinput="changeName" disabled="{{saving}}" placeholder="请输入真实姓名" />
       <text wx:if="{{error}}" class="gate-error">{{error}}</text>
       <button class="gate-primary" bindtap="submitApplication" loading="{{saving}}" disabled="{{saving}}">提交加入申请</button>
