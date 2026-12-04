@@ -52,7 +52,7 @@ function listEntry(p, rights = {}) {
   return { action: 'detail', label: p.ownStatus === 'submitted' ? '查看周报' : '查看详情' };
 }
 function listLayout(periods = [], rights = {}, now = Date.now()) {
-  const today = new Date(now + 8 * 3600000).toISOString().slice(0, 10), year = today.slice(0, 4);
+  const today = new Date(now + 8 * 3600000).toISOString().slice(0, 10);
   const groups = [{ id: 'current', label: '本期周报', rows: [] }, { id: 'planned', label: '发布计划', rows: [] }, { id: 'upcoming', label: '即将开始', rows: [] }, { id: 'history', label: '历史周报', rows: [] }];
   for (const p of periods) {
     if (p.status === 'deleted' || ['scheduled', 'cancelled'].includes(p.status) && !rights.canManage) continue;
@@ -60,11 +60,15 @@ function listLayout(periods = [], rights = {}, now = Date.now()) {
     const current = p.status === 'open' && !p.supersededBy && p.startDate <= today && p.endDate >= today;
     const upcoming = p.status === 'open' && !p.supersededBy && p.startDate > today;
     const entry = listEntry(p, rights), group = groups[planned ? 1 : current ? 0 : upcoming ? 2 : 3];
+    const deadline = dateLabel(p.deadlineMs);
+    const sameDay = deadline.slice(0, 10) === p.startDate;
     group.rows.push({ ...p, ...periodTitle(p), entryLabel: entry.label, entryAction: entry.action,
       secondaryTeam: !!rights.canReadTeam && !planned && entry.action !== 'team',
       showOwnStatus: !rights.isLeader && !planned,
       ownBadgeClass: p.ownStatus === 'submitted' ? 'success' : p.canEdit ? 'accent-badge' : '',
-      deadlineShort: dateLabel(p.deadlineMs).replace(new RegExp('^' + year + '-'), '').replace(/^(\d{2})-(\d{2}) /, (_, m, d) => Number(m) + '月' + Number(d) + '日 '),
+      windowStart: p.startDate + ' 00:00',
+      windowEnd: sameDay ? deadline.slice(11) : deadline.slice(0, 4) === p.startDate.slice(0, 4) ? deadline.slice(5) : deadline,
+      missingCutoff: p.missingAtMs ? dateLabel(p.missingAtMs) : '未设置',
       current, planned });
   }
   return groups.filter(group => group.rows.length);

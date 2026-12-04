@@ -69,7 +69,7 @@ button[disabled] { opacity: .5; }
 .period-card .period-row { padding: 0; margin: 0; border: 0; border-radius: 0; background: #fff; }
 .list-toolbar { margin-bottom: 8px; }
 .page-title { font-size: 24px; line-height: 34px; }
-.list-management { margin-bottom: 16px; }
+.list-toolbar .list-management { margin: 0 0 0 auto; gap: 6px; flex-wrap: nowrap; }
 .list-management .text-button { padding-left: 0; padding-right: 0; }
 .period-group { margin-bottom: 8px; }
 .group-label { display: block; margin: 26px 0 12px; font-size: 14px; color: #6b788a; }
@@ -78,12 +78,22 @@ button[disabled] { opacity: .5; }
 .more-button { width: 44px; min-height: 44px; padding: 0; color: #6b788a; font-size: 16px; letter-spacing: 2px; }
 .period-title { display: block; color: #101b2b; font-size: 20px; line-height: 29px; font-weight: 600; overflow-wrap: anywhere; }
 .period-card .period-row { min-height: 44px; display: flex; align-items: center; }
-.period-deadline { margin-top: 4px; }
+.lifecycle { padding: 3px 9px; border-radius: 5px; font-size: 12px; font-weight: 500; line-height: 18px; color: #495666; background: #edf0f4; }
+.lifecycle-open { color: #21664c; background: #def3e8; }
+.lifecycle-scheduled { color: #315998; background: #e6efff; }
+.lifecycle-closed { color: #835315; background: #fbedd5; }
+.lifecycle-archived { color: #5c5279; background: #efeaf7; }
+.period-window { margin: 6px 0 12px; font-size: 12px; line-height: 1.65; font-variant-numeric: tabular-nums; }
+.window-row { display: flex; align-items: center; gap: 8px; }
+.window-row + .window-row { margin-top: 5px; }
+.window-label { flex: none; width: 6em; color: #5c6c80; }
+.window-value { flex: 1; min-width: 0; color: #394b60; white-space: nowrap; }
+@media (max-width: 350px) { .period-window { font-size: 11px; } .window-row { gap: 5px; } }
 .accent-badge { color: #2860cf; background: #edf2ff; }
-.period-entry-actions { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 8px; }
-.period-entry-actions .text-button { padding-left: 0; padding-right: 0; }
-.prominent-actions { flex-wrap: nowrap; gap: 12px; margin-top: 18px; }
-.prominent-actions > button { flex: 1; min-width: 0; padding: 9px 8px; white-space: nowrap; }
+.period-entry-actions { display: flex; align-items: stretch; border-top: 1px solid #e7ecf4; padding-top: 8px; margin-top: 8px; gap: 12px; }
+.period-entry-actions > button { flex: 1 1 0; min-width: 0; margin: 0; padding: 9px 4px; text-align: center; }
+.period-entry-actions:not(.prominent-actions) > button + button { position: relative; }
+.period-entry-actions:not(.prominent-actions) > button + button::before { content: ''; position: absolute; left: -6px; top: 14px; bottom: 14px; width: 1px; background: #e1e7ee; }
 .detail-heading { align-items: flex-start; }
 .detail-heading .section-title { flex: 1; min-width: 0; }
 .detail-heading .badge { margin-top: 3px; }
@@ -117,7 +127,6 @@ button[disabled] { opacity: .5; }
 .group-label { font-size: 13px; font-weight: 500; margin: 24px 0 10px; }
 .section-title { font-size: 19px; line-height: 29px; }
 .page-title { font-size: 24px; line-height: 34px; }
-.list-management { gap: 12px; margin-top: -2px; }
 .list-management .text-button { border: 1px solid #e5eaf2; padding: 3px 10px; min-height: 36px; line-height: 26px; background: #fff; border-radius: 7px; font-size: 13px; }
 .field { border-color: #edf0f4; min-height: 57px; font-size: 15px; padding: 10px 0; }
 .field > text:first-child { font-size: 14px; color: #6b788a; }
@@ -151,6 +160,6 @@ button[disabled] { opacity: .5; }
 .personal-edit-summary { border: 0; background: transparent; padding: 0; margin-bottom: 18px; }
 .personal-edit-summary .section-title { font-size: 20px; line-height: 30px; }
 
-.timing-counts { display: flex; gap: 12rpx; margin: 16rpx 0; }
-.timing-counts .secondary { flex: 1; margin: 0; padding: 8rpx 0; }
-.timing-counts .selected-count { color: #2459aa; background: #eaf1ff; }
+.submission-summary { display: flex; padding: 20rpx 0; margin-top: 16rpx; border-top: 1rpx solid #e7ecf4; }
+.submission-summary > view { flex: 1; text-align: center; font-size: 24rpx; color: #52647c; }
+.summary-number { display: block; margin-bottom: 4rpx; font-size: 34rpx; font-weight: 600; color: #152337; }

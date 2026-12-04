@@ -21,3 +21,5 @@
 .roles { font-size: 12px; line-height: 19px; margin-top: 3px; color: #6b788a; }
 .invite-row { font-weight: 500; min-height: 77px; }
 .invite-avatar { background: #edf2ff; color: #2860cf; }
+.directory-contact { display:block; font-size:13px; line-height:1.5; margin-top:3px; color:#51647a; word-break:break-all; }
+.directory-status { flex:none; font-size:12px; text-align:center; color:#52647a; }

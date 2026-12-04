@@ -1,4 +1,5 @@
 {
+  "usingComponents": { "presence-person": "/components/presence-person/index" },
   "navigationStyle": "default",
   "navigationBarTitleText": "团队成员",
   "navigationBarBackgroundColor": "#ffffff",

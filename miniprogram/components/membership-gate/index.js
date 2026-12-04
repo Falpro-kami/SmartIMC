@@ -22,7 +22,7 @@ Component({
       } catch (error) { if (!this._detached) this.setData({ error: error.message }); }
     },
     changeName(event) { if (!this.data.saving) { this._nameEdited = true; this.setData({ name: event.detail.value, error: '' }); } },
-    chooseAvatar(event) { if (!this.data.saving) this.setData({ draftAvatar: event.detail.avatarUrl || '' }); },
+    chooseAvatar(event) { if (!this.data.saving && event.detail.avatarUrl) this.setData({ draftAvatar: event.detail.avatarUrl, error: '' }); },
     avatarFailed() { this.setData({ avatar: '', draftAvatar: '' }); },
     async submitApplication() {
       if (this.data.saving || !['apply', 'removed'].includes(this.data.phase)) return;

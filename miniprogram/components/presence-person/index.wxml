@@ -1,0 +1,1 @@
+<view aria-hidden="true" class="sprite {{compact ? 'mini' : ''}}"><image class="frames" mode="scaleToFill" src="/assets/ui/presence-{{status === '出差' ? 'trip' : status === '在位' ? 'desk' : status === '下班' ? 'off' : 'idle'}}.png" /></view>

@@ -72,7 +72,7 @@ Page(require('../../utils/member-page')({
         { label: '登录方式', value: '微信身份识别' },
         { label: '账号标识', value: code || '-', copy: !!code },
         { label: '成员状态', value: { active: '已加入', pending: '待审核', disabled: '已停用', removed: '已移出' }[member && member.status] || '未加入' },
-        { label: '当前角色', value: member && (member.roleLabels || []).join('、') || '普通成员' }
+        { label: '当前角色', value: member && (member.roleLabels || []).join('、') || '成员' }
       ] });
     } catch (_) { if (!this._unloaded) this.setData({ accountError: '账号信息读取失败，请重试。' }); }
     finally { this._loadingAccount = false; if (!this._unloaded) this.setData({ accountLoading: false }); }

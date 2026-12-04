@@ -13,7 +13,8 @@ const months = Array.from({ length: 24 }, (_, i) => {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)).toISOString().slice(0, 7);
 });
 const titleFor = { list: '知识库', detail: '资料详情', edit: '编辑条目', create: '新建条目', trash: '回收站', rank: '贡献榜', versions: '版本记录', suggestions: '处理建议', finance: '报销记录' };
-const showError = error => wx.showToast({ title: error.message || '操作失败，请重试', icon: 'none' });
+const errorText = error => String(error?.message || error?.errMsg || '请重试').replace(/https?:\/\/[^\s]+/gi, '云存储地址');
+const showError = error => wx.showToast({ title: errorText(error), icon: 'none' });
 const confirm = (title, content) => knowledge.api('showModal', { title, content }).then(result => result.confirm);
 const retrievalLabels = { extracting: '分片处理中', vectorizing: '向量索引中', ready: '可检索', partial: '部分可检索',
   preview: '附件仅预览', summary: '简介可检索', failed: '处理失败' };
@@ -50,6 +51,7 @@ Page(require('../../utils/member-page')({
   onHide() { clearTimeout(this._indexTimer); this._token = (this._token || 0) + 1; },
   onUnload() {
     clearTimeout(this._indexTimer);
+    clearInterval(this._uploadTimer);
     this._unloaded = true;
     for (const path of this._downloads || []) knowledge.fs('unlink', { filePath: path }).catch(() => {});
   },
@@ -217,44 +219,64 @@ Page(require('../../utils/member-page')({
     } catch (error) { showError(error); }
     finally { if (!this._unloaded) this.setData({ saving: false }); }
   },
-  async uploadDriveFiles() {
-    if (this.data.uploading || this.data.category !== '团队云盘') return;
-    this.setData({ uploading: true });
-    let saved = 0;
+  uploadDriveFiles() { if (this.data.category === '团队云盘') return this.selectUpload(true); },
+  addFiles() { return this.selectUpload(false); },
+  async selectUpload(drive) {
+    if (this.data.uploading || this.data.saving) return;
+    const count = drive ? 9 : 6 - this.data.form.files.length;
+    if (!count) { showError(new Error('每条知识最多附6个文件。')); return; }
+    this.setData({uploading: true});
     try {
-      const selected = await knowledge.selectFiles(9, true);
-      for (const file of selected) {
-        const uploaded = await knowledge.upload(file, true);
-        await knowledge.call('publishDriveFile', { fileId: uploaded.id });
-        saved++;
-      }
-      if (saved && !this._unloaded) wx.showToast({ title: `已上传 ${saved} 个文件`, icon: 'success' });
+      const files = await knowledge.selectFiles(count, drive);
+      if (!files.length || this._unloaded) return;
+      this._uploadBatch = {files, drive, index: 0, transfer: {}};
+      await this.runUploads();
     } catch (error) {
-      if (!this._unloaded && !/cancel/i.test(error.errMsg || error.message || '')) {
-        showError(saved ? new Error(`已上传 ${saved} 个，后续文件上传失败`) : error);
+      if (!this._unloaded && !/cancel/i.test(error.errMsg || error.message || '')) showError(error);
+    } finally { if (!this._unloaded) this.setData({uploading: false}); }
+  },
+  async retryUpload() {
+    if (!this._uploadBatch || this.data.uploading || this.data.saving) return;
+    this.setData({uploading: true});
+    try { await this.runUploads(); }
+    finally { if (!this._unloaded) this.setData({uploading: false}); }
+  },
+  async runUploads() {
+    const batch = this._uploadBatch;
+    const meter = require('../../services/upload-progress')(batch.files, progress => {
+      if (!this._unloaded) this.setData({transferProgress: progress});
+    });
+    this.setData({uploadError: ''});
+    this._uploadTimer = setInterval(() => { if (!this._unloaded) meter.draw(); }, 350);
+    try {
+      for (; batch.index < batch.files.length; batch.index++) {
+        if (this._unloaded) return;
+        const file = batch.files[batch.index];
+        meter.start(batch.index, !!batch.transfer.fileID);
+        const uploaded = await knowledge.upload(file, batch.drive, batch.transfer, meter.update);
+        if (batch.drive) {
+          meter.update('正在加入云盘', file.size);
+          await knowledge.call('publishDriveFile', {fileId: uploaded.id});
+        } else if (!this._unloaded) {
+          this.setData({'form.files': [...this.data.form.files, knowledge.fileView(uploaded)]});
+        }
+        batch.transfer = {};
+      }
+      this._uploadBatch = null;
+      if (!this._unloaded) {
+        meter.update('上传完成', batch.files[batch.files.length - 1].size);
+        wx.showToast({title: '已上传 ' + batch.files.length + ' 个文件', icon: 'success'});
+      }
+    } catch (error) {
+      if (!this._unloaded) {
+        meter.draw();
+        const reason = error.message || error.errMsg || '请检查网络后重试。';
+        this.setData({uploadError: this.data.transferProgress.phase + '失败 · ' + reason});
       }
     } finally {
-      if (!this._unloaded) {
-        this.setData({ uploading: false });
-        if (saved) await this.load();
-      }
+      clearInterval(this._uploadTimer);
+      if (batch.drive && batch.index && !this._unloaded) await this.load();
     }
-  },
-  async addFiles() {
-    if (this.data.uploading || this.data.saving) return;
-    const count = 6 - this.data.form.files.length;
-    if (!count) { showError(new Error('每条知识最多附6个文件。')); return; }
-    this.setData({ uploading: true });
-    try {
-      const drive = this.data.form.category === '团队云盘';
-      const selected = await knowledge.selectFiles(count, drive);
-      for (const file of selected) {
-        const uploaded = knowledge.fileView(await knowledge.upload(file, drive));
-        if (this._unloaded) return;
-        this.setData({ 'form.files': [...this.data.form.files, uploaded] });
-      }
-    } catch (error) { if (!/cancel/i.test(error.errMsg || '')) showError(error); }
-    finally { if (!this._unloaded) this.setData({ uploading: false }); }
   },
   removeFile(event) { this.setData({ 'form.files': this.data.form.files.filter(file => file.id !== event.currentTarget.dataset.id) }); },
   async save() {
@@ -319,11 +341,25 @@ Page(require('../../utils/member-page')({
     if (this.data.downloading) return;
     if (!file) return;
     this.setData({ downloading: file.id });
+    let stage = '下载文件', drivePath;
     try {
+      if (file.drive) {
+        const device = wx.getDeviceInfo?.().platform;
+        const host = wx.getSystemInfoSync?.().platform;
+        const desktop = [device, host].some(value => ['devtools', 'windows', 'mac', 'linux'].includes(String(value).toLowerCase()));
+        const method = desktop ? 'saveFileToDisk' : 'shareFileMessage';
+        if (typeof wx[method] !== 'function' || wx.canIUse?.(method) === false) throw new Error('当前微信环境未提供' + (desktop ? '磁盘保存' : '文件转发') + '功能。');
+        drivePath = await knowledge.download(entryId, file);
+        if (this._unloaded || !this._memberActive) return;
+        stage = desktop ? '保存到电脑' : '导出文件';
+        await knowledge.api(method, {filePath: drivePath, ...(desktop ? {} : {fileName: file.name})});
+        if (desktop) wx.showToast({title:'文件已保存', icon:'success'});
+        return;
+      }
       const path = await knowledge.download(entryId, file);
       if (this._unloaded || !this._memberActive) { await knowledge.fs('unlink', { filePath: path }); return; }
       (this._downloads ||= new Set()).add(path);
-      if (download || file.drive) {
+      if (download) {
         if (typeof wx.saveFileToDisk === 'function' && ['windows', 'mac'].includes(wx.getDeviceInfo?.().platform)) {
           await knowledge.api('saveFileToDisk', { filePath: path });
         } else if (!file.drive && ['png', 'jpg', 'jpeg'].includes(file.ext)) {
@@ -337,8 +373,21 @@ Page(require('../../utils/member-page')({
         const result = await knowledge.fs('readFile', { filePath: path, encoding: 'utf8' });
         this.setData({ fileText: result.data.slice(0, 60000), fileTitle: file.name });
       } else await knowledge.api('openDocument', { filePath: path, fileType: file.ext, showMenu: true });
-    } catch (error) { if (!this._unloaded && !/cancel/i.test(error.errMsg || '')) showError(error); }
-    finally { if (!this._unloaded) this.setData({ downloading: '' }); }
+    } catch (error) {
+      if (this._unloaded || !this._memberActive || /cancel|取消/i.test(errorText(error))) return;
+      if (!file.drive) return showError(error);
+      try {
+        const answer = await knowledge.api('showModal', {title: stage + '失败', confirmText: '复制链接',
+          content: errorText(error).slice(0,150) + '\n可复制临时下载链接，在电脑浏览器中保存文件。'});
+        if (answer.confirm && !this._unloaded && this._memberActive) {
+          const url = await knowledge.driveURL(entryId, file);
+          if (!this._unloaded && this._memberActive) await knowledge.api('setClipboardData', {data: url});
+        }
+      } catch (fallbackError) { if (!this._unloaded) showError(fallbackError); }
+    } finally {
+      if (drivePath) await knowledge.fs('unlink', {filePath: drivePath}).catch(() => {});
+      if (!this._unloaded) this.setData({ downloading: '' });
+    }
   },
   closeFile() { this.setData({ fileTitle: '', fileText: '' }); }
 }));

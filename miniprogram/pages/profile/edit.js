@@ -10,12 +10,13 @@ Page(require('../../utils/member-page')({
       const result = await profiles.load(true);
       if (this._unloaded) return;
       const profile = result.profile;
-      this.setData({ name: profile ? profile.name : '', avatar: profile && profile.avatarFileId || '',
+      this.setData({ name: profile ? profile.name : '', phone: profile?.phone || '', email: profile?.email || '', avatar: profile && profile.avatarFileId || '',
         initials: profile ? Array.from(profile.name).slice(-2).join('') : '人' });
     } catch (error) { if (!this._unloaded) this.setData({ error: error.message || '个人资料读取失败，请重试' }); }
     finally { if (!this._unloaded) this.setData({ loading: false }); }
   },
   onNameInput(event) { this.setData({ name: event.detail.value, error: '' }); },
+  onContactInput(event) { this.setData({ [event.currentTarget.dataset.key]: event.detail.value, error: '' }); },
   onChooseAvatar(event) {
     if (!this.data.saving && event.detail.avatarUrl) this.setData({ draftAvatar: event.detail.avatarUrl, error: '' });
   },
@@ -26,7 +27,7 @@ Page(require('../../utils/member-page')({
     if (!name) { this.setData({ error: '请先填写姓名' }); return; }
     this.setData({ saving: true, error: '' });
     try {
-      const result = await profiles.save({ name, avatarPath: this.data.draftAvatar });
+      const result = await profiles.save({ name, avatarPath: this.data.draftAvatar, phone: this.data.phone, email: this.data.email });
       if (this._unloaded) return;
       this.setData({ name: result.profile.name, avatar: result.profile.avatarFileId || '', draftAvatar: '',
         initials: Array.from(result.profile.name).slice(-2).join('') });

@@ -1,3 +1,12 @@
+<template name="knowledgeUpload">
+  <view wx:if="{{progress}}" class="upload-meter">
+    <view class="upload-caption"><text>{{failed ? '上传中断' : progress.phase}} · {{progress.position}}</text><text>{{progress.percent}}%</text></view>
+    <text class="upload-filename">{{progress.name}} · {{progress.size}}</text>
+    <progress percent="{{progress.percent}}" stroke-width="4" activeColor="#3976d6" backgroundColor="#e6ecf4" border-radius="3" />
+    <view class="upload-details"><text>{{progress.sent}} / {{progress.total}}</text><text wx:if="{{!failed}}">{{progress.speed}}</text></view>
+    <view wx:if="{{failed}}" class="upload-failure">{{failed}}<button class="text-action" bindtap="retryUpload">重试</button></view>
+  </view>
+</template>
 <view wx:if="{{membershipAllowed}}" class="knowledge-page {{mode === 'list' ? 'library-page' : ''}}">
   <block wx:if="{{mode === 'list'}}">
     <view class="library-layout">
@@ -17,6 +26,7 @@
           <button class="menu-trigger" aria-label="知识库更多操作" bindtap="libraryMenu">···</button>
         </view>
         <block wx:if="{{category === '团队云盘'}}">
+          <template is="knowledgeUpload" data="{{progress: transferProgress, failed: uploadError}}" />
           <view class="article-file" wx:for="{{driveFiles}}" wx:key="key">
             <button class="file-preview" data-id="{{item.entryId}}" bindtap="open">
               <image src="/assets/ui/file-muted.png" mode="aspectFit" />
@@ -104,7 +114,7 @@
       <view wx:for="{{form.files}}" wx:key="id" class="file-row"><view><text class="file-name">{{item.name}}</text><text class="entry-meta">{{item.sizeLabel}}</text></view><button class="text-action danger" data-id="{{item.id}}" disabled="{{uploading || saving}}" bindtap="removeFile">移除</button></view>
       <view class="article-actions"><button class="text-action" disabled="{{uploading || saving}}" bindtap="addFiles">上传</button></view>
       <text class="entry-meta">支持的附件格式：{{form.category === '团队云盘' ? '所有格式' : attachmentFormats}}</text>
-      <text wx:if="{{uploading}}" class="entry-meta">正在上传…</text>
+      <template is="knowledgeUpload" data="{{progress: transferProgress, failed: uploadError}}" />
     </view>
     <button class="primary-action publish" loading="{{saving}}" disabled="{{saving || uploading}}" bindtap="save">{{mode === 'create' ? '发布条目' : '保存修改'}}</button>
   </block>

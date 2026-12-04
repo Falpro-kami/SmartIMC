@@ -114,8 +114,9 @@ Page(require('../../utils/member-page')({
       this._reading = true;
       this._epoch = (this._epoch || 0) + 1;
       this._loading = false;
-      for (let i = 0; i < ids.length; i += 40) {
-        const batch = ids.slice(i, i + 40);
+      const batchSize = 8;
+      for (let i = 0; i < ids.length; i += batchSize) {
+        const batch = ids.slice(i, i + batchSize);
         const result = await access.deleteMessages(batch);
         if (this._unloaded) return;
         const removed = new Set(batch);
@@ -245,16 +246,22 @@ Page(require('../../utils/member-page')({
     if (this._reading || !this.data.hasUnread) return;
     this._reading = true; this.setData({ readingAll: true });
     try {
-      let result, readBeforeMs;
-      do {
-        result = await access.readAllMessages(readBeforeMs);
+      const knownIds = this.data.messages.filter(row => !row.read).map(row => row.id);
+      let result, readBeforeMs, afterId;
+      for (;;) {
+        const ids = knownIds.length ? knownIds.splice(0, 8) : undefined;
+        result = await access.readAllMessages(readBeforeMs, afterId, ids);
         readBeforeMs = result.readBeforeMs;
         if (!this._locallyRead) this._locallyRead = new Set();
         result.readIds.forEach(id => this._locallyRead.add(id));
         if (this._unloaded) return;
         this.receiveUnread(result); this.updateView();
-        if (result.hasMore && !result.readIds.length) throw new Error('消息权限已变化，请刷新后重试。');
-      } while (result.hasMore);
+        // Finish the loaded inbox first, then scan for older, unpaged messages.
+        if (ids) continue;
+        if (!result.hasMore) break;
+        if (result.hasMore && !result.readIds.length && (!result.afterId || result.afterId === afterId)) throw new Error('消息状态已变化，请刷新后重试。');
+        afterId = result.afterId;
+      }
       wx.showToast({ title: result.hasUnread ? '原有消息已读' : '已全部标记为已读', icon: 'success' });
     } catch (error) { if (!this._unloaded) wx.showToast({ title: error.message, icon: 'none' }); }
     finally {

@@ -2,6 +2,7 @@ const { createHash } = require('node:crypto');
 const sync = require('./sync');
 const sharingPolicy = require('./sharing-policy');
 const collection = 'teamMessages';
+const readBatchSize = 8;
 function key(value) { return 'msg_' + createHash('sha256').update(value).digest('hex').slice(0, 32); }
 function document(result) { return Array.isArray(result.data) ? result.data[0] : result.data; }
 
@@ -18,15 +19,18 @@ module.exports = function messages(db, access) {
   }
   // Filter personal deletions after the recipient query; older messages can have
   // a deletion marker without a corresponding read marker.
-  async function unreadRows(id, member, limit, before) {
-    const where = filter(id, member, true);
+  async function unreadRows(id, member, limit, before, afterId) {
+    // For a read-all operation, page over a stable recipient list. Its unread
+    // predicate changes after each commit and must not drive the next page.
+    const where = filter(id, member, before === undefined);
     if (before !== undefined) where.createdMs = db.command.lte(before);
+    if (afterId) where._id = db.command.gt(afterId);
     const rows = [];
     for (let offset = 0; rows.length < limit; offset += 100) {
       const { data } = await db.collection(collection).where(where).orderBy('_id', 'asc').skip(offset)
-        .field({ _id: true, deletedBy: true }).limit(100).get();
+        .field({ _id: true, deletedBy: true, readBy: true }).limit(100).get();
       for (const row of data) {
-        if (!row.deletedBy?.includes(id)) rows.push(row);
+        if (!row.deletedBy?.includes(id) && !row.readBy?.includes(id)) rows.push(row);
         if (rows.length === limit) break;
       }
       if (data.length < 100) break;
@@ -69,7 +73,8 @@ module.exports = function messages(db, access) {
       const member = document(await tx.collection('teamMembers').doc(id).get());
       if (!access.allowed(member, 'equipment.read')) return { ok: false, code: 'MEMBERSHIP_REQUIRED', message: '当前账号无法访问消息。' };
       const refs = ids.map(value => tx.collection(collection).doc(value));
-      const rows = await Promise.all(refs.map(async ref => document(await ref.get())));
+      const rows = [];
+      for (const ref of refs) rows.push(document(await ref.get()));
       if (rows.some(row => !addressedTo(row, id, member))) return { ok: false, code: 'FORBIDDEN', message: '部分消息已不可访问，请刷新后重试。' };
       const changed = refs.filter((_, i) => !rows[i].deletedBy?.includes(id));
       for (const ref of changed) await ref.update({ data: { deletedBy: db.command.addToSet(id), readBy: db.command.addToSet(id) } });
@@ -87,22 +92,35 @@ module.exports = function messages(db, access) {
     if (!Number.isSafeInteger(readBeforeMs) || readBeforeMs < 0 || readBeforeMs > now) return { ok: false, code: 'INVALID_INPUT', message: '消息参数不正确。' };
     const member = await access.readMember(db, id);
     if (!access.allowed(member, 'equipment.read')) return { ok: false, code: 'MEMBERSHIP_REQUIRED', message: '通过 IMC 成员审核后才能访问。' };
-    const rows = await unreadRows(id, member, 40, readBeforeMs);
+    if (event.afterId !== undefined && (typeof event.afterId !== 'string' || !/^msg_[a-f0-9]{32}$/.test(event.afterId))) {
+      return { ok: false, code: 'INVALID_INPUT', message: '消息分页参数不正确。' };
+    }
+    const knownIds = event.ids;
+    if (knownIds !== undefined && (!Array.isArray(knownIds) || !knownIds.length || knownIds.length > readBatchSize ||
+        new Set(knownIds).size !== knownIds.length || knownIds.some(value => typeof value !== 'string' || !/^msg_[a-f0-9]{32}$/.test(value)))) {
+      return { ok: false, code: 'INVALID_INPUT', message: '消息参数不正确。' };
+    }
+    const rows = knownIds ? knownIds.map(_id => ({ _id })) : await unreadRows(id, member, readBatchSize + 1, readBeforeMs, event.afterId);
     const result = await db.runTransaction(async transaction => {
       const current = document(await transaction.collection('teamMembers').doc(id).get());
       if (!access.allowed(current, 'equipment.read')) return { ok: false, code: 'MEMBERSHIP_REQUIRED', message: '通过 IMC 成员审核后才能访问。' };
-      const records = await Promise.all(rows.map(row => transaction.collection(collection).doc(row._id).get()));
-      const marked = records.map(document).filter(message => visible(message, id, current) && message.createdMs <= readBeforeMs && !(message.readBy || []).includes(id));
-      for (const message of marked) await transaction.collection(collection).doc(message._id).update({ data: { readBy: db.command.addToSet(id) } });
+      const marked = [];
+      for (const row of rows.slice(0, readBatchSize)) {
+        const ref = transaction.collection(collection).doc(row._id);
+        const message = document(await ref.get());
+        if (!visible(message, id, current) || message.createdMs > readBeforeMs || (message.readBy || []).includes(id)) continue;
+        await ref.update({ data: { readBy: db.command.addToSet(id) } });
+        marked.push(message);
+      }
       if (marked.length) await sync.bump(transaction, ['messages']);
       return { ok: true, readIds: marked.map(message => message._id) };
     });
     const response = result && result.result || result;
     if (!response.ok) return response;
-    const current = await access.readMember(db, id);
-    if (!access.allowed(current, 'equipment.read')) return { ok: false, code: 'MEMBERSHIP_REQUIRED', message: '通过 IMC 成员审核后才能访问。' };
-    const remaining = await unreadRows(id, current, 1, readBeforeMs);
-    return { ok: true, readBeforeMs, readIds: response.readIds, hasMore: remaining.length > 0, ...await state(id, current) };
+    const hasMore = rows.length > readBatchSize;
+    return { ok: true, readBeforeMs, readIds: response.readIds, hasMore,
+      ...(hasMore ? { afterId: rows[readBatchSize - 1]._id } : {}),
+      ...await optionalState(id, null, 'readAllMessages') };
   }
   function present(message, id) {
     const body = message.kind === 'member_change' && typeof message.body === 'string'

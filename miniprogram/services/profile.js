@@ -41,7 +41,7 @@ async function call(data) {
   if (!result || !result.ok) {
     const error = new Error(result && result.message || '个人资料服务返回异常，请重试。');
     // Only validation rejection proves that the server did not commit this avatar.
-    error.safeToRemoveUpload = !!(result && ['INVALID_NAME', 'INVALID_AVATAR', 'AUTH_REQUIRED', 'INVALID_ACTION'].includes(result.code));
+    error.safeToRemoveUpload = !!(result && ['INVALID_NAME', 'INVALID_AVATAR', 'INVALID_CONTACT', 'AUTH_REQUIRED', 'INVALID_ACTION'].includes(result.code));
     throw error;
   }
   return result;
@@ -54,7 +54,7 @@ function load(force = false) {
   return pending;
 }
 
-async function save({ name, avatarPath = '' }) {
+async function save({ name, avatarPath = '', phone, email }) {
   const trimmed = String(name || '').trim();
   if (!trimmed || trimmed.length > 32) throw new Error('请填写姓名，最多32个字。');
   if (saving) throw new Error('资料正在保存，请稍候。');
@@ -71,7 +71,8 @@ async function save({ name, avatarPath = '' }) {
       const cloudPath = current.avatarPrefix + Date.now() + '_' + Math.random().toString(36).slice(2, 10) + '.' + extension;
       avatarFileId = uploaded = await uploads.upload(cloudPath, avatarPath);
     }
-    const result = await call({ action: 'save', name: trimmed, avatarFileId });
+    const result = await call({ action: 'save', name: trimmed, avatarFileId,
+      ...(phone !== undefined ? { phone } : {}), ...(email !== undefined ? { email } : {}) });
     committed = true;
     if (uploaded && result.profile?.avatarFileId === uploaded) avatarCache = { fileId: uploaded, path: avatarPath };
     publish(result);
@@ -94,4 +95,12 @@ function subscribe(listener) {
   return () => subscribers.delete(listener);
 }
 
-module.exports = { load, save, subscribe, cachedAvatar, loadAvatar, discardAvatar };
+async function setPresence(presence) {
+  if (saving) throw new Error('资料正在保存，请稍候。');
+  saving = true;
+  try {
+    if (pending) await pending;
+    return publish(await call({ action: 'setPresence', presence }));
+  } finally { saving = false; }
+}
+module.exports = { load, save, setPresence, subscribe, cachedAvatar, loadAvatar, discardAvatar };

@@ -1,1 +1,1 @@
-{ "component": true }
+{ "component": true, "usingComponents": { "presence-person": "/components/presence-person/index" } }

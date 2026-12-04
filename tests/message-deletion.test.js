@@ -53,8 +53,29 @@ test('连续的历史删除记录不会漏掉下一页或早期未读消息', as
   assert.equal(last.hasMore, false);
   assert.equal(first.unreadCount, 55);
   assert.deepEqual([...first.messages, ...last.messages].map(m => m.id), Array.from({ length: 55 }, (_, i) => id(54 - i)));
-  assert.equal((await inbox.readAll('a', {})).readIds.length, 40);
-  assert.equal((await inbox.readAll('a', {})).hasUnread, false);
+  const marked = [];
+  let batch;
+  do {
+    batch = await inbox.readAll('a', { readBeforeMs: 54, afterId: batch?.afterId });
+    assert.ok(batch.readIds.length > 0 && batch.readIds.length <= 8);
+    marked.push(...batch.readIds);
+  } while (batch.hasMore);
+  assert.equal(new Set(marked).size, 55);
+  assert.equal(batch.hasUnread, false);
+});
+
+test('旧客户端无游标也能读完指定时间前的消息，保留之后到达的未读', async () => {
+  const rows = Object.fromEntries(Array.from({ length: 25 }, (_, n) => [id(n), {
+    teamId: 'IMC', recipientKey: 'a', createdMs: n, readBy: []
+  }]));
+  const db = database({ teamMembers: { a: { teamId: 'IMC', status: 'active', roles: [] } }, teamMessages: rows, teamSync: { IMC: {} } });
+  const inbox = createMessages(db, access);
+  for (let i = 0; i < 3; i++) {
+    const result = await inbox.readAll('a', { readBeforeMs: 23 });
+    assert.equal(result.readIds.length, 8);
+    assert.equal(result.hasMore, i < 2);
+  }
+  assert.deepEqual((await inbox.list('a', {})).messages.filter(row => !row.read).map(row => row.id), [id(24)]);
 });
 
 test('未读计数独立失败时仍可打开消息并确认已提交的删除', async () => {
@@ -76,6 +97,16 @@ test('未读计数独立失败时仍可打开消息并确认已提交的删除',
   assert.deepEqual(await inbox.remove('a', { ids: [id(1)] }), { ok: true });
   assert.deepEqual((await inbox.list('a', {})).messages, []);
   assert.deepEqual(db.rows('teamMessages')[0].readBy, ['a']);
+});
+
+test('按页面已知消息标记已读时逐条检查接收人、删除状态与时间', async () => {
+  const row = { teamId: 'IMC', recipientKey: 'a', createdMs: 1, readBy: [] };
+  const db = database({ teamMembers: { a: { teamId: 'IMC', status: 'active', roles: [] } }, teamSync: { IMC: {} },
+    teamMessages: { [id(1)]: row, [id(2)]: { ...row, recipientKey: 'b' }, [id(3)]: { ...row, createdMs: 2 },
+      [id(4)]: { ...row, deletedBy: ['a'] } } });
+  const inbox = createMessages(db, access);
+  assert.deepEqual((await inbox.readAll('a', { ids: [1, 2, 3, 4].map(id), readBeforeMs: 1 })).readIds, [id(1)]);
+  assert.deepEqual((await inbox.readAll('a', { ids: [id(1)], readBeforeMs: 1 })).readIds, []);
 });
 
 test('删除消息按收件人隔离，支持重试并即时更新角标', async () => {
@@ -126,9 +157,9 @@ test('多选不会展开或标记已读，取消删除保留选择，跨页可�
     return { hasUnread: batches === 1, unreadCount: batches === 1 ? 2 : 0 };
   };
   await page.deleteSelected();
-  assert.equal(page.data.selectedCount, 2);
+  assert.equal(page.data.selectedCount, 34);
   await page.deleteSelected();
   assert.equal(page.data.selecting, false);
   assert.equal(page.data.messages.length, 0);
-  assert.equal(batches, 3);
+  assert.equal(batches, 7);
 });

@@ -4,7 +4,7 @@ Page(require('../../utils/member-page')({
   onLoad() {
     if (typeof wx.showShareMenu === 'function') wx.showShareMenu({ menus: ['shareAppMessage'] });
   },
-  onShow() { return this.loadMembers(); },
+  onShow() { return this.loadMembers(true); },
   onUnload() { this._unloaded = true; },
   onShareAppMessage() {
     return { title: '邀请你加入 IMC', path: '/pages/profile/index' };
