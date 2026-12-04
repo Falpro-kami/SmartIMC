@@ -1,1 +1,1 @@
-{ "triggers": [{ "name": "business-reset-worker", "type": "timer", "config": "0 * * * * * *" }] }
+{ "triggers": [] }

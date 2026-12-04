@@ -116,5 +116,6 @@ module.exports = function knowledgeVectors(db, makeEmbedding = embed) {
   return { indexPending, search };
 };
 
+module.exports.version = VERSION;
 module.exports.mergeRanks = mergeRanks;
 module.exports.ready = row => row.vectorVersion === VERSION;

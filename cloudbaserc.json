@@ -17,7 +17,7 @@
       "memorySize": 512,
       "timeout": 45,
       "installDependency": false,
-      "triggers": [{ "name": "imc-knowledge-index", "type": "timer", "config": "0 */2 * * * * *" }]
+      "triggers": [{ "name": "imc-knowledge-index", "type": "timer", "config": "0 0 * * * * *" }]
     },
     {
       "name": "weeklySharing",
@@ -59,7 +59,6 @@
     },
     {
       "name": "adminData",
-      "triggers": [{ "name": "business-reset-worker", "type": "timer", "config": "0 * * * * * *" }],
       "runtime": "Nodejs20.19",
       "handler": "index.main",
       "memorySize": 512,

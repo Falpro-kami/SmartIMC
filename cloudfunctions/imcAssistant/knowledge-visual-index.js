@@ -115,4 +115,5 @@ module.exports = function createVisualIndex(db, cloud, analyze = describe) {
   return { run };
 };
 
+module.exports.version = VERSION;
 module.exports.pending = row => row.visionVersion !== VERSION && (row.files || []).some(stagedFile);

@@ -321,6 +321,7 @@ module.exports = function knowledge(db, cloud, makeEmbedding) {
         fingerprint, teamId: k.TEAM, ownerId: previous?.ownerId || actor._id, author: previous?.author || author, status: 'published',
         revision: (previous?.revision || 0) + 1, updatedBy: actor._id, editorName: author, createdMs: previous?.createdMs || now,
         updatedMs: now, rolledBack: previous?.rolledBack || [], indexStatus: 'pending', indexMs: 0, indexAttempts: 0, driveIndexSchema: 1 };
+      await require('./index-work').enqueue(tx);
       await tx.collection(store.entries).doc(id).set({ data: row });
       await tx.collection(store.versions).doc(`${id}_${row.revision}`).set({ data: { ...row, entryId: id } });
       const oldTerms = new Set(k.terms([previous?.summary, previous?.plain].filter(Boolean).join(' ')));
@@ -356,6 +357,7 @@ module.exports = function knowledge(db, cloud, makeEmbedding) {
         patch = { ...Object.fromEntries(fields.map(field => [field, version[field]])), ...patch,
           rolledBack: [...row.rolledBack, [event.version + 1, row.revision]] };
       }
+      if (operation !== 'trash') await require('./index-work').enqueue(tx);
       const data = { ...createGraph.reset(row), ...patch };
       const { _id, ...snapshot } = data;
       await tx.collection(store.entries).doc(_id).set({ data: snapshot });

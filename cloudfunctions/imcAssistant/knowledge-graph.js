@@ -202,4 +202,5 @@ module.exports = function createGraph(db, analyze = extract) {
   }
   return { run, list, details, status };
 };
+module.exports.version = VERSION;
 module.exports.reset = row => Object.fromEntries(Object.entries(row).filter(([key]) => !graphFields.has(key)));

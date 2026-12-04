@@ -14,29 +14,61 @@ const chat = createService(db, retrieval.answer, retrieval, require('./assistant
   summarize: (...args) => require('./model').summarize(...args)
 });
 
+const work = require('./index-work');
+async function processBatch() {
+  let failed = false;
+  const started = Date.now();
+  const result = await knowledge.indexPending();
+  const graphJob = knowledge.indexGraph(process.env.DEEPSEEK_API_KEY?.trim(), started + 36000)
+    .catch(error => { failed = true; console.warn('IMC knowledge graph indexing unavailable', Number(error.status) || 'INDEX_FAILED'); return 0; });
+  if (Date.now() - started < 12000) {
+    try { result.visualIndexed = await visualIndex.run(process.env.DEEPSEEK_API_KEY?.trim(), started + 29000); }
+    catch (_) { failed = true; console.warn('IMC knowledge visual indexing unavailable'); }
+  }
+  if (Date.now() - started < 30000) {
+    try { result.vectorsIndexed = await knowledge.indexVectors(); }
+    catch (_) { failed = true; console.warn('IMC knowledge vector indexing unavailable'); }
+  }
+  result.graphIndexed = await graphJob;
+  if (result.processed || result.graphIndexed) console.info('IMC knowledge index completed', JSON.stringify(result));
+  return { failed, nextAt: await nextBatchAt() };
+}
+
+// Probe only after work, never during idle minute ticks. A missing due time
+// is runnable (old records); a future one is a stage lease or retry delay.
+async function nextBatchAt() {
+  const base = { teamId: 'IMC', status: 'published' };
+  const indexed = { ...base, indexStatus: 'indexed' };
+  const neq = value => db.command.neq(value);
+  const stages = [
+    [{ ...base, indexStatus: 'pending' }, 'indexMs'],
+    [{ ...indexed, driveIndexSchema: neq(1) }],
+    [{ ...indexed, vectorVersion: neq(require('./knowledge-vectors').version) }]
+  ];
+  if (process.env.DEEPSEEK_API_KEY?.trim()) stages.push(
+    [{ ...indexed, visionVersion: neq(require('./knowledge-visual-index').version) }, 'visionDue'],
+    [{ ...indexed, graphVersion: neq(require('./knowledge-graph').version) }, 'graphDue']);
+  const due = await Promise.all(stages.map(async ([filter, field]) => {
+    const entries = db.collection('knowledgeEntries').where(filter);
+    const { data } = await (field ? entries.orderBy(field, 'asc') : entries).limit(1).field(field ? { _id: true, [field]: true } : { _id: true }).get();
+    return data.length ? Number(data[0][field]) || 0 : Infinity;
+  }));
+  const first = Math.min(...due);
+  return Number.isFinite(first) ? first : null;
+}
+
 exports.main = async (event = {}) => {
   const { APPID, OPENID } = cloud.getWXContext();
+  if (!OPENID && event.Type === 'Timer' && event.TriggerName === 'imc-knowledge-index') return work.run(db, processBatch, true);
+  if (!OPENID && event.action === 'resumeIndex') return work.run(db, processBatch);
   if ((await db.collection('teamSecurity').where({ _id: 'business-reset' }).limit(1).get()).data.length) return { ok: false, code: 'RESET_ACTIVE', message: '系统正在重置，请稍后再试。' };
-  if (!OPENID && event?.Type === 'Timer' && event.TriggerName === 'imc-knowledge-index') {
-    const started = Date.now();
-    const result = await knowledge.indexPending();
-    const graphJob = knowledge.indexGraph(process.env.DEEPSEEK_API_KEY?.trim(), started + 36000)
-      .catch(error => { console.warn('IMC knowledge graph indexing unavailable', Number(error.status) || 'INDEX_FAILED'); return 0; });
-    if (Date.now() - started < 12000) {
-      try { result.visualIndexed = await visualIndex.run(process.env.DEEPSEEK_API_KEY?.trim(), started + 29000); }
-      catch (_) { console.warn('IMC knowledge visual indexing unavailable'); }
-    }
-    if (Date.now() - started < 30000) {
-      try { result.vectorsIndexed = await knowledge.indexVectors(); }
-      catch (_) { console.warn('IMC knowledge vector indexing unavailable'); }
-    }
-    result.graphIndexed = await graphJob;
-    if (result.processed || result.graphIndexed) console.info('IMC knowledge index completed', JSON.stringify(result));
-    return result;
-  }
   if (APPID !== APP_ID || !OPENID) return { ok: false, code: 'AUTH_REQUIRED', message: '请从 IMC 小程序中操作。' };
   const id = 'user_' + createHash('sha256').update(`${APPID}:${OPENID}`).digest('hex').slice(0, 32);
   try {
+    if (event.action === 'knowledge.runPending') {
+      await require('./knowledge-data').member(db, id);
+      return await work.run(db, processBatch);
+    }
     if (event?.action === 'knowledge.finance') return { ok: true, fields: await retrieval.financeDetail(id, event.id) };
     if (typeof event?.action === 'string' && event.action.startsWith('knowledge.')) return await knowledge.dispatch(id, event.action.slice(10), event);
     return await chat(id, event || {}, process.env.DEEPSEEK_API_KEY?.trim());

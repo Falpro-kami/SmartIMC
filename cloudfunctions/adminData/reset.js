@@ -60,7 +60,7 @@ module.exports = function resetService({ db, resources, envId, now = Date.now })
   async function step(id, token, timer = false) {
     const initial = data(await control(db).get());
     if (!initial) return { ok: true, done: true };
-    if (!timer && token !== initial.token) reject('RESET_CHANGED', '重置任务已变更，请重新打开。');
+    if (token !== initial.token) reject('RESET_CHANGED', '重置任务已变更，请重新打开。');
     const lease = randomUUID();
     let job, waitMs;
     await db.runTransaction(async tx => {
@@ -112,7 +112,10 @@ module.exports = function resetService({ db, resources, envId, now = Date.now })
         if (current?.lease !== lease) throw new Error('RESET_LEASE_LOST');
         if (index === total) {
           const revision = randomUUID();
+          const pending = tx.collection('teamSecurity').doc('knowledge-index-work');
+          const hasWork = data(await pending.get());
           await tx.collection('teamSync').doc('IMC').update({ data: { ...Object.fromEntries(SYNC.map(name => [name, revision])), businessGeneration: revision } });
+          if (hasWork) await pending.remove();
           await ref.remove();
         } else await ref.update({ data: { index, lease: '', until: 0 } });
       });

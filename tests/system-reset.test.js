@@ -70,7 +70,7 @@ test('确认和双重管理员校验先于删除，等待期间旧请求可结�
   assert.ok((await f.service.step('admin', plan.token)).waitMs > 0);
   f.drain();
   f.db.put('teamMembers', 'admin', { teamId: 'IMC', status: 'active', roles: [] });
-  await assert.rejects(f.service.step(null, null, true), { businessCode: 'FORBIDDEN' });
+  await assert.rejects(f.service.step(null, plan.token, true), { businessCode: 'FORBIDDEN' });
   assert.equal(f.db.rows('weeklyPeriods').length, 205);
 });
 
@@ -80,7 +80,7 @@ test('重置跨批次清除业务、备份和附件，部分失败后后台续�
   f.drain(); f.fail();
   let failures = 0, done = false;
   for (let i = 0; i < 15 && !done; i++) {
-    try { done = (await f.service.step(null, null, true)).done; }
+    try { done = (await f.service.step(null, token, true)).done; }
     catch (error) { assert.match(error.message, /partial storage/); failures++; }
   }
   assert.ok(done);

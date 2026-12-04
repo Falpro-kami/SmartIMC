@@ -18,5 +18,5 @@
     { "name": "knowledgeCredits", "indexes": [{ "name": "knowledge_month", "fields": { "month": 1, "_id": 1 } }] },
     { "name": "knowledgeSuggestions", "indexes": [{ "name": "knowledge_suggestions", "fields": { "entryId": 1, "status": 1, "_id": 1 } }] }
   ],
-  "trigger": { "name": "imc-knowledge-index", "type": "timer", "config": "0 */2 * * * * *" }
+  "trigger": { "name": "imc-knowledge-index", "type": "timer", "config": "0 0 * * * * *" }
 }

@@ -11,6 +11,10 @@ async function call(action, data = {}) {
   const response = await wx.cloud.callFunction({ name: 'imcAssistant', data: { ...data, action: `knowledge.${action}` }, config: { timeout: 50000 } })
     .catch(() => { throw new Error('团队知识库暂时无法连接，请重试。'); });
   if (!response.result?.ok) throw Object.assign(new Error(response.result?.message || '知识库操作失败，请重试。'), { code: response.result?.code });
+  if (['save', 'publishDriveFile', 'restore', 'rollback'].includes(action)) {
+    // Best effort immediate wake. The server has already persisted the work.
+    call('runPending').catch(() => {});
+  }
   return response.result;
 }
 
