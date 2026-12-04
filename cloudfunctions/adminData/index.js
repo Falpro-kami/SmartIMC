@@ -9,7 +9,8 @@ exports.main = async (event = {}) => {
   const id = access.identity(context);
   const timed = !context.OPENID && event.Type === 'Timer' && /^imc-due-\d+$/.test(event.TriggerName);
   const worker = !context.OPENID && (timed || event.action === 'resumeReset');
-  if (!id && !worker) return { ok: false, code: 'AUTH_REQUIRED', message: '请从 IMC 小程序中操作。' };
+  const driveCopy = !context.OPENID && event.action === 'copyDriveUpload';
+  if (!id && !worker && !driveCopy) return { ok: false, code: 'AUTH_REQUIRED', message: '请从 IMC 小程序中操作。' };
   let resourcePromise;
   const resources = () => resourcePromise || (resourcePromise = Promise.resolve().then(() => {
     const CloudBase = require('@cloudbase/manager-node');
@@ -17,6 +18,7 @@ exports.main = async (event = {}) => {
     return { manager, api: (Action, body = {}) => manager.commonService('tcb').call({ Action, Param: { EnvId: ENV, ...body } }) };
   }));
   try {
+    if (driveCopy) return await require('./drive-copy')(db, (await resources()).manager.storage, ENV, event.fileId, event.ownerId);
     if (worker) {
       let lane = 'reset', outcome = 'failed';
       try {
@@ -36,6 +38,7 @@ exports.main = async (event = {}) => {
   } catch (error) {
     if (error.businessCode) return { ok: false, code: error.businessCode, message: error.message };
     console.error('Admin data operation failed:', error.code || 'ADMIN_DATA_FAILED');
+    if (driveCopy) return { ok: false, code: 'DRIVE_COPY_FAILED', message: '云端文件归档失败，可重试入库。' };
     if (worker || ['startReset', 'stepReset'].includes(event.action)) return { ok: false, code: 'RESET_FAILED', message: '重置暂时中断，请重新进入重置系统以继续。' };
     return { ok: false, code: 'ADMIN_DATA_FAILED', message: '备份或到期信息暂时不可用，请稍后重试。' };
   }

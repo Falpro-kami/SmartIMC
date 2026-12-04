@@ -22,10 +22,19 @@ function selectFiles(count, drive = false) {
   return uploads.chooseDocuments({ count, extensions: drive ? undefined : EXTENSIONS });
 }
 
-async function upload(file, drive = false) {
-  const prepared = await call('prepare', { name: file.name, size: file.size, drive });
-  const fileID = await uploads.upload(prepared.cloudPath, file.path);
-  return (await call('finish', { fileId: prepared.file.id, fileID })).file;
+async function upload(file, drive = false, state = {}, update = () => {}) {
+  if (!state.prepared) state.prepared = await call('prepare', {name: file.name, size: file.size, drive});
+  if (!state.fileID) {
+    update('正在上传', 0);
+    state.fileID = await uploads.upload(state.prepared.cloudPath, file.path, event => {
+      const bytes = event.totalBytesSent;
+      if (Number.isFinite(bytes)) update('正在上传', Math.min(bytes, file.size));
+      else if (Number.isFinite(event.progress)) update('正在上传', Math.floor(file.size * event.progress / 100));
+    });
+  }
+  update('正在校验文件', file.size);
+  if (!state.finished) state.finished = (await call('finish', {fileId: state.prepared.file.id, fileID: state.fileID})).file;
+  return state.finished;
 }
 
 async function download(id, file) {

@@ -9,24 +9,13 @@ const { countTokens, systemPrompt, fitEvidence, OUTPUT_TOKENS } = require('../cl
 const active = { teamId: 'IMC', status: 'active', roles: [] };
 test('云盘接收超出普通附件限制的任意格式，移动分区保留附件和版本校验', async t => {
   const prefix = require('../cloudfunctions/imcAssistant/knowledge-files').storagePrefix;
-  const chunk = Buffer.alloc(1024 * 1024, 42);
-  const size = 101 * chunk.length;
-  t.mock.method(global, 'fetch', async () => {
-    let sent = 0;
-    const body = new ReadableStream({ pull(controller) {
-      controller.enqueue(chunk);
-      sent += chunk.length;
-      if (sent === size) controller.close();
-    } });
-    return new Response(body, { headers: { 'content-length': String(size) } });
-  });
-  const cloud = { getTempFileURL: async () => ({ fileList: [{ status: 0, tempFileURL: 'https://example.invalid/file' }] }),
-    uploadFile: async ({ fileContent, cloudPath }) => {
-      let count = 0;
-      for await (const chunk of fileContent) count += chunk.length;
-      assert.equal(count, size);
-      return { fileID: prefix + cloudPath };
-    }, deleteFile: async () => {} };
+  const size = 101 * 1024 ** 2;
+  const cloud = { getTempFileURL: async () => ({fileList:[{status:0, tempFileURL:'https://example.invalid/file'}]}), callFunction: async ({name, data}) => {
+    assert.equal(name, 'adminData');
+    assert.equal(data.action, 'copyDriveUpload');
+    assert.equal(data.ownerId, 'owner');
+    return {result:{ok:true, fileID: prefix + 'knowledge-files/' + data.fileId + '.raw', fingerprint: 'cos:test:' + size}};
+  }, deleteFile: async () => {} };
   const service = knowledge(database(seed()), cloud);
   const payload = { name: '实验数据.raw', size, drive: true };
   const { file, cloudPath } = await service.dispatch('owner', 'prepare', payload);

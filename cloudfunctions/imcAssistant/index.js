@@ -67,6 +67,18 @@ exports.main = async (event = {}) => {
   if (!OPENID && event.Type === 'Timer' && /^imc-due-\d+$/.test(event.TriggerName)) return index();
   if (!OPENID && event.action === 'resumeIndex') return index();
   if ((await db.collection('teamSecurity').where({ _id: 'business-reset' }).limit(1).get()).data.length) return { ok: false, code: 'RESET_ACTIVE', message: '系统正在重置，请稍后再试。' };
+  // Operator recovery is limited to an existing upload explicitly approved for publication.
+  if (!OPENID && event.action === 'recoverDriveUpload') {
+    const data = require('./knowledge-data');
+    const row = data.fileId(event.fileId) && await data.read(db, data.TABLE.files, event.fileId);
+    if (!row?.drive || row.recoverForPublication !== true) return {ok:false, code:'NOT_PENDING'};
+    const file = {fileId: row._id, fileID: require('./knowledge-files').storagePrefix + row.path};
+    await knowledge.dispatch(row.ownerId, 'finish', file);
+    const result = await knowledge.dispatch(row.ownerId, 'publishDriveFile', file);
+    await db.collection(data.TABLE.files).doc(row._id).update({data:{recoverForPublication:db.command.remove()}});
+    await require('./schedule-wake')(cloud, 'index');
+    return {ok:true, id:result.entry.id};
+  }
   if (APPID !== APP_ID || !OPENID) return { ok: false, code: 'AUTH_REQUIRED', message: '请从 IMC 小程序中操作。' };
   const id = 'user_' + createHash('sha256').update(`${APPID}:${OPENID}`).digest('hex').slice(0, 32);
   try {

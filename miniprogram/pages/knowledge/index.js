@@ -50,6 +50,7 @@ Page(require('../../utils/member-page')({
   onHide() { clearTimeout(this._indexTimer); this._token = (this._token || 0) + 1; },
   onUnload() {
     clearTimeout(this._indexTimer);
+    clearInterval(this._uploadTimer);
     this._unloaded = true;
     for (const path of this._downloads || []) knowledge.fs('unlink', { filePath: path }).catch(() => {});
   },
@@ -217,44 +218,64 @@ Page(require('../../utils/member-page')({
     } catch (error) { showError(error); }
     finally { if (!this._unloaded) this.setData({ saving: false }); }
   },
-  async uploadDriveFiles() {
-    if (this.data.uploading || this.data.category !== '团队云盘') return;
-    this.setData({ uploading: true });
-    let saved = 0;
+  uploadDriveFiles() { if (this.data.category === '团队云盘') return this.selectUpload(true); },
+  addFiles() { return this.selectUpload(false); },
+  async selectUpload(drive) {
+    if (this.data.uploading || this.data.saving) return;
+    const count = drive ? 9 : 6 - this.data.form.files.length;
+    if (!count) { showError(new Error('每条知识最多附6个文件。')); return; }
+    this.setData({uploading: true});
     try {
-      const selected = await knowledge.selectFiles(9, true);
-      for (const file of selected) {
-        const uploaded = await knowledge.upload(file, true);
-        await knowledge.call('publishDriveFile', { fileId: uploaded.id });
-        saved++;
-      }
-      if (saved && !this._unloaded) wx.showToast({ title: `已上传 ${saved} 个文件`, icon: 'success' });
+      const files = await knowledge.selectFiles(count, drive);
+      if (!files.length || this._unloaded) return;
+      this._uploadBatch = {files, drive, index: 0, transfer: {}};
+      await this.runUploads();
     } catch (error) {
-      if (!this._unloaded && !/cancel/i.test(error.errMsg || error.message || '')) {
-        showError(saved ? new Error(`已上传 ${saved} 个，后续文件上传失败`) : error);
+      if (!this._unloaded && !/cancel/i.test(error.errMsg || error.message || '')) showError(error);
+    } finally { if (!this._unloaded) this.setData({uploading: false}); }
+  },
+  async retryUpload() {
+    if (!this._uploadBatch || this.data.uploading || this.data.saving) return;
+    this.setData({uploading: true});
+    try { await this.runUploads(); }
+    finally { if (!this._unloaded) this.setData({uploading: false}); }
+  },
+  async runUploads() {
+    const batch = this._uploadBatch;
+    const meter = require('../../services/upload-progress')(batch.files, progress => {
+      if (!this._unloaded) this.setData({transferProgress: progress});
+    });
+    this.setData({uploadError: ''});
+    this._uploadTimer = setInterval(() => { if (!this._unloaded) meter.draw(); }, 350);
+    try {
+      for (; batch.index < batch.files.length; batch.index++) {
+        if (this._unloaded) return;
+        const file = batch.files[batch.index];
+        meter.start(batch.index, !!batch.transfer.fileID);
+        const uploaded = await knowledge.upload(file, batch.drive, batch.transfer, meter.update);
+        if (batch.drive) {
+          meter.update('正在加入云盘', file.size);
+          await knowledge.call('publishDriveFile', {fileId: uploaded.id});
+        } else if (!this._unloaded) {
+          this.setData({'form.files': [...this.data.form.files, knowledge.fileView(uploaded)]});
+        }
+        batch.transfer = {};
+      }
+      this._uploadBatch = null;
+      if (!this._unloaded) {
+        this.setData({transferProgress:null});
+        wx.showToast({title: '已上传 ' + batch.files.length + ' 个文件', icon: 'success'});
+      }
+    } catch (error) {
+      if (!this._unloaded) {
+        meter.draw();
+        const reason = error.message || error.errMsg || '请检查网络后重试。';
+        this.setData({uploadError: this.data.transferProgress.phase + '失败 · ' + reason});
       }
     } finally {
-      if (!this._unloaded) {
-        this.setData({ uploading: false });
-        if (saved) await this.load();
-      }
+      clearInterval(this._uploadTimer);
+      if (batch.drive && batch.index && !this._unloaded) await this.load();
     }
-  },
-  async addFiles() {
-    if (this.data.uploading || this.data.saving) return;
-    const count = 6 - this.data.form.files.length;
-    if (!count) { showError(new Error('每条知识最多附6个文件。')); return; }
-    this.setData({ uploading: true });
-    try {
-      const drive = this.data.form.category === '团队云盘';
-      const selected = await knowledge.selectFiles(count, drive);
-      for (const file of selected) {
-        const uploaded = knowledge.fileView(await knowledge.upload(file, drive));
-        if (this._unloaded) return;
-        this.setData({ 'form.files': [...this.data.form.files, uploaded] });
-      }
-    } catch (error) { if (!/cancel/i.test(error.errMsg || '')) showError(error); }
-    finally { if (!this._unloaded) this.setData({ uploading: false }); }
   },
   removeFile(event) { this.setData({ 'form.files': this.data.form.files.filter(file => file.id !== event.currentTarget.dataset.id) }); },
   async save() {

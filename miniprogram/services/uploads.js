@@ -45,12 +45,16 @@ async function chooseImages({ count = 1, sourceType = ['album', 'camera'], sizeT
   return tempFiles.map(file => ({ path: file.tempFilePath, size: file.size }));
 }
 
-async function upload(cloudPath, filePath) {
+async function upload(cloudPath, filePath, onProgress) {
   // Avatars are account data and may be uploaded before membership approval.
   const businessFile = !cloudPath.startsWith('avatars/');
   const generation = async () => (await require('./access').sync('syncState')).state.businessGeneration || '';
   const before = businessFile ? await generation() : '';
-  const { fileID } = await wx.cloud.uploadFile({ cloudPath, filePath });
+  const { fileID } = onProgress ? await new Promise((resolve, reject) => {
+    const task = wx.cloud.uploadFile({ cloudPath, filePath, success: resolve, fail: reject });
+    task?.onProgressUpdate?.(onProgress);
+    task?.then?.(resolve, reject);
+  }) : await wx.cloud.uploadFile({ cloudPath, filePath });
   if (!fileID) throw new Error('文件上传失败，请重试。');
   if (businessFile) {
     try {

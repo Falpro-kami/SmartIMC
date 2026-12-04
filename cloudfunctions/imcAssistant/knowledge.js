@@ -287,12 +287,16 @@ module.exports = function knowledge(db, cloud, makeEmbedding) {
 
   async function save(actor, event, driveUpload = false) {
     const values = input(event);
-    const id = event.id || 'kb_' + k.hash(randomUUID());
+    const id = event.id || 'kb_' + k.hash(driveUpload ? 'drive:' + values.ids[0] : randomUUID());
     if (!k.entryId(id)) missing();
     const author = await name(actor._id);
     const row = await db.runTransaction(async tx => {
       actor = await k.member(tx, actor._id);
       const previous = await get(id, tx);
+      if (driveUpload && previous) {
+        if (!k.live(previous) || previous.ownerId !== actor._id || !previous.files.some(f => f.id === values.ids[0])) noEdit();
+        return previous;
+      }
       if (event.id && !previous) missing();
       if (previous) {
         if (!k.live(previous) || !k.editor(previous, actor)) noEdit();
@@ -310,7 +314,7 @@ module.exports = function knowledge(db, cloud, makeEmbedding) {
         const file = await k.read(tx, store.files, fid);
         if (!file || file.status !== 'ready' || file.ownerId !== actor._id && !previous?.files.some(item => item.id === fid)) noEdit();
         selected.push(fileService.publicFile(file));
-        fingerprints.push(file.sha256);
+        fingerprints.push(file.contentFingerprint || file.sha256);
       }
       const plain = k.textOf(values.html);
       const fingerprint = k.hash(`${[values.summary, plain].join('\n').replace(/\s/g, '').toLowerCase()}|${fingerprints.sort().join('|')}`);

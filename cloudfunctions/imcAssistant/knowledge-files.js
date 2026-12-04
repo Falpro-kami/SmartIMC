@@ -1,11 +1,6 @@
 const { createHash, randomUUID } = require('node:crypto');
 const k = require('./knowledge-data');
 const { visualOnly } = require('./knowledge-visual-files');
-const { Readable, Transform } = require('node:stream');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const { pipeline } = require('node:stream/promises');
 const LIMIT = 12 * 1024 * 1024;
 // Whole-document parsers materialize archives/pages in memory inside the index worker.
 const fitsParser = file => file.size <= 32 * 1024 * 1024;
@@ -118,50 +113,18 @@ module.exports = function files(db, cloud) {
   }
 
   async function finishDrive(actor, row) {
-    const response = await fetch(await signedURL(PREFIX + row.path));
-    if (!response.ok || Number(response.headers.get('content-length')) !== row.size) {
-      await response.body?.cancel();
-      k.reject('INVALID_FILE', '上传的文件大小发生变化。');
-    }
-    let bytes = 0;
-    const hash = createHash('sha256');
-    const meter = new Transform({ transform(chunk, encoding, next) {
-      bytes += chunk.length;
-      if (bytes > row.size) return next(new Error('FILE_TOO_LARGE'));
-      hash.update(chunk);
-      next(null, chunk);
-    } });
-    const source = Readable.fromWeb(response.body);
-    const cloudPath = `knowledge-files/${row._id}-${randomUUID()}.${row.ext}`;
-    const temp = path.join(os.tmpdir(), randomUUID() + '.drive');
-    let uploaded;
-    let redundant = false;
-    try {
-      await pipeline(source, meter, fs.createWriteStream(temp, { flags: 'wx', mode: 0o600 }));
-      if (bytes !== row.size) k.reject('INVALID_FILE', '文件传输不完整。');
-      const input = fs.createReadStream(temp);
-      try { uploaded = await cloud.uploadFile({ cloudPath, fileContent: input }); }
-      finally { input.destroy(); }
-      if (!uploaded.fileID || bytes !== row.size) k.reject('INVALID_FILE', '文件传输不完整。');
-      const sha256 = hash.digest('hex');
-      const file = await db.runTransaction(async tx => {
-        await k.member(tx, actor._id);
-        const current = await k.read(tx, k.TABLE.files, row._id);
-        if (!current || current.ownerId !== actor._id) k.reject('INVALID_FILE', '附件不可用。');
-        if (current.status === 'ready') return current;
-        const fields = { status: 'ready', indexState: canExtract(row.ext) || visualOnly(row.ext) ? 'pending' : 'attachment', sha256, fileID: uploaded.fileID };
-        await tx.collection(k.TABLE.files).doc(row._id).update({ data: fields });
-        return { ...current, ...fields };
-      });
-      redundant = file.fileID !== uploaded.fileID;
-      await cloud.deleteFile({ fileList: [PREFIX + row.path] }).catch(() => {});
-      return { file: publicFile(file) };
-    } finally {
-      source.destroy();
-      meter.destroy();
-      await fs.promises.rm(temp, { force: true });
-      if (redundant) await cloud.deleteFile({ fileList: [uploaded.fileID] }).catch(() => {});
-    }
+    const { result } = await cloud.callFunction({ name: 'adminData', data: { action: 'copyDriveUpload', fileId: row._id, ownerId: actor._id } });
+    if (!result?.ok || !result.fileID) k.reject('DRIVE_COPY_FAILED', result?.message || '云端文件归档失败，可重试入库。');
+    const fields = { status: 'ready', indexState: canExtract(row.ext) || visualOnly(row.ext) ? 'pending' : 'attachment',
+      contentFingerprint: result.fingerprint, fileID: result.fileID };
+    await db.runTransaction(async tx => {
+      await k.member(tx, actor._id);
+      const current = await k.read(tx, k.TABLE.files, row._id);
+      if (!current || current.ownerId !== actor._id) k.reject('INVALID_FILE', '附件不可用。');
+      if (current.status !== 'ready') await tx.collection(k.TABLE.files).doc(row._id).update({ data: fields });
+    });
+    await cloud.deleteFile({fileList: [PREFIX + row.path]}).catch(() => {});
+    return {file: publicFile({...row, ...fields})};
   }
 
   async function finish(actor, event) {
