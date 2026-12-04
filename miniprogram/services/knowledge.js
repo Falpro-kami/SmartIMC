@@ -37,21 +37,31 @@ async function upload(file, drive = false, state = {}, update = () => {}) {
   return state.finished;
 }
 
+async function driveURL(id, file) {
+  const {url, total} = await call('download', {id, fileId: file.id, offset: 0});
+  if (!/^https:\/\//.test(url) || total !== file.size) throw new Error('文件信息已变化，请刷新云盘后重试。');
+  return url;
+}
+
 async function download(id, file) {
+  if (file.drive) {
+    const url = await driveURL(id, file);
+    // Let WeChat allocate a temporary download. Persistent USER_DATA_PATH shares
+    // a quota with other saved files and can fill up after just a few archives.
+    const result = await api('downloadFile', {url, timeout: 600000});
+    const path = result.tempFilePath;
+    try {
+      if (result.statusCode !== 200) throw new Error('云存储返回 HTTP ' + result.statusCode);
+      if (!path || (await fs('stat', {path})).stats.size !== file.size) throw new Error('文件下载不完整，请重试。');
+      return path;
+    } catch (error) {
+      if (path) await fs('unlink', {filePath: path}).catch(() => {});
+      throw error;
+    }
+  }
   const suffix = Math.random().toString(36).slice(2, 10).padEnd(8, '0');
   const path = `${wx.env.USER_DATA_PATH}/knowledge-${file.id}-${suffix}.${file.ext}`;
   return localCache.withFile(path, async () => {
-    if (file.drive) {
-      try {
-        const { url } = await call('download', { id, fileId: file.id, offset: 0 });
-        const result = await api('downloadFile', { url, filePath: path });
-        if (result.statusCode !== 200 || (await fs('stat', { path })).stats.size !== file.size) throw new Error('云盘文件下载不完整。');
-        return path;
-      } catch (error) {
-        await fs('unlink', { filePath: path }).catch(() => {});
-        throw error;
-      }
-    }
     let offset = 0;
     try {
       await fs('writeFile', { filePath: path, data: '' });
@@ -74,4 +84,4 @@ const fileView = file => ({ ...file, sizeLabel: file.size >= 1048576 ? `${(file.
   indexLabel: { indexed: '正文可检索', partial: '部分内容可检索', failed: '正文提取失败', pending: '等待提取',
     attachment: file.fileInfoIndexed ? '仅文件信息可检索' : file.drive ? '云盘文件' : '仅附件预览' }[file.indexState] || '' });
 
-module.exports = { ROOT, CATEGORIES, EXTENSIONS, call, date, selectFiles, upload, download, fileView, fs, api };
+module.exports = { ROOT, CATEGORIES, EXTENSIONS, call, date, selectFiles, upload, download, driveURL, fileView, fs, api };

@@ -13,7 +13,8 @@ const months = Array.from({ length: 24 }, (_, i) => {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)).toISOString().slice(0, 7);
 });
 const titleFor = { list: '知识库', detail: '资料详情', edit: '编辑条目', create: '新建条目', trash: '回收站', rank: '贡献榜', versions: '版本记录', suggestions: '处理建议', finance: '报销记录' };
-const showError = error => wx.showToast({ title: error.message || '操作失败，请重试', icon: 'none' });
+const errorText = error => String(error?.message || error?.errMsg || '请重试').replace(/https?:\/\/[^\s]+/gi, '云存储地址');
+const showError = error => wx.showToast({ title: errorText(error), icon: 'none' });
 const confirm = (title, content) => knowledge.api('showModal', { title, content }).then(result => result.confirm);
 const retrievalLabels = { extracting: '分片处理中', vectorizing: '向量索引中', ready: '可检索', partial: '部分可检索',
   preview: '附件仅预览', summary: '简介可检索', failed: '处理失败' };
@@ -263,7 +264,7 @@ Page(require('../../utils/member-page')({
       }
       this._uploadBatch = null;
       if (!this._unloaded) {
-        this.setData({transferProgress:null});
+        meter.update('上传完成', batch.files[batch.files.length - 1].size);
         wx.showToast({title: '已上传 ' + batch.files.length + ' 个文件', icon: 'success'});
       }
     } catch (error) {
@@ -340,11 +341,25 @@ Page(require('../../utils/member-page')({
     if (this.data.downloading) return;
     if (!file) return;
     this.setData({ downloading: file.id });
+    let stage = '下载文件', drivePath;
     try {
+      if (file.drive) {
+        const device = wx.getDeviceInfo?.().platform;
+        const host = wx.getSystemInfoSync?.().platform;
+        const desktop = [device, host].some(value => ['devtools', 'windows', 'mac', 'linux'].includes(String(value).toLowerCase()));
+        const method = desktop ? 'saveFileToDisk' : 'shareFileMessage';
+        if (typeof wx[method] !== 'function' || wx.canIUse?.(method) === false) throw new Error('当前微信环境未提供' + (desktop ? '磁盘保存' : '文件转发') + '功能。');
+        drivePath = await knowledge.download(entryId, file);
+        if (this._unloaded || !this._memberActive) return;
+        stage = desktop ? '保存到电脑' : '导出文件';
+        await knowledge.api(method, {filePath: drivePath, ...(desktop ? {} : {fileName: file.name})});
+        if (desktop) wx.showToast({title:'文件已保存', icon:'success'});
+        return;
+      }
       const path = await knowledge.download(entryId, file);
       if (this._unloaded || !this._memberActive) { await knowledge.fs('unlink', { filePath: path }); return; }
       (this._downloads ||= new Set()).add(path);
-      if (download || file.drive) {
+      if (download) {
         if (typeof wx.saveFileToDisk === 'function' && ['windows', 'mac'].includes(wx.getDeviceInfo?.().platform)) {
           await knowledge.api('saveFileToDisk', { filePath: path });
         } else if (!file.drive && ['png', 'jpg', 'jpeg'].includes(file.ext)) {
@@ -358,8 +373,21 @@ Page(require('../../utils/member-page')({
         const result = await knowledge.fs('readFile', { filePath: path, encoding: 'utf8' });
         this.setData({ fileText: result.data.slice(0, 60000), fileTitle: file.name });
       } else await knowledge.api('openDocument', { filePath: path, fileType: file.ext, showMenu: true });
-    } catch (error) { if (!this._unloaded && !/cancel/i.test(error.errMsg || '')) showError(error); }
-    finally { if (!this._unloaded) this.setData({ downloading: '' }); }
+    } catch (error) {
+      if (this._unloaded || !this._memberActive || /cancel|取消/i.test(errorText(error))) return;
+      if (!file.drive) return showError(error);
+      try {
+        const answer = await knowledge.api('showModal', {title: stage + '失败', confirmText: '复制链接',
+          content: errorText(error).slice(0,150) + '\n可复制临时下载链接，在电脑浏览器中保存文件。'});
+        if (answer.confirm && !this._unloaded && this._memberActive) {
+          const url = await knowledge.driveURL(entryId, file);
+          if (!this._unloaded && this._memberActive) await knowledge.api('setClipboardData', {data: url});
+        }
+      } catch (fallbackError) { if (!this._unloaded) showError(fallbackError); }
+    } finally {
+      if (drivePath) await knowledge.fs('unlink', {filePath: drivePath}).catch(() => {});
+      if (!this._unloaded) this.setData({ downloading: '' });
+    }
   },
   closeFile() { this.setData({ fileTitle: '', fileText: '' }); }
 }));
