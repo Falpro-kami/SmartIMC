@@ -6,7 +6,12 @@
     <view class="field"><text class="field-label">团队</text><text>{{teamName}}</text></view>
     <view class="field"><text class="field-label">电话</text><input value="{{phone}}" maxlength="25" data-key="phone" placeholder="填写联系电话" bindinput="onContactInput" disabled="{{loading || saving}}" /></view>
     <view class="field"><text class="field-label">邮箱</text><input value="{{email}}" maxlength="254" data-key="email" placeholder="填写常用邮箱" bindinput="onContactInput" disabled="{{loading || saving}}" /></view>
-    <text class="contact-note">电话和邮箱仅在团队成员名录内共享，可随时修改或清空。</text>
+    <view wx:if="{{showEmailGuide}}" class="contact-note">
+      <text>为及时收到小程序的消息提醒，建议填写常用的 QQ 邮箱，并开启以下两项设置：</text>
+      <view>1. 在手机系统的通知设置中，允许「QQ 邮箱」发送通知。</view>
+      <view>2. 在 QQ 邮箱 App 中，为这个邮箱开启「新邮件提醒」。</view>
+    </view>
+    <text class="contact-note">团队成员可在名录中查看你的联系方式，你可以随时修改或清空。</text>
   </view>
   <text wx:if="{{error}}" class="error">{{error}}</text>
   <button class="save-button" bindtap="saveProfile" loading="{{loading || saving}}" disabled="{{loading || saving}}">保存</button>

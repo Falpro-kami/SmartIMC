@@ -10,7 +10,7 @@ Page(require('../../utils/member-page')({
       const result = await profiles.load(true);
       if (this._unloaded) return;
       const profile = result.profile;
-      this.setData({ name: profile ? profile.name : '', phone: profile?.phone || '', email: profile?.email || '', avatar: profile && profile.avatarFileId || '',
+      this.setData({ name: profile ? profile.name : '', phone: profile?.phone || '', email: profile?.email || '', showEmailGuide: !profile?.email, avatar: profile && profile.avatarFileId || '',
         initials: profile ? Array.from(profile.name).slice(-2).join('') : '人' });
     } catch (error) { if (!this._unloaded) this.setData({ error: error.message || '个人资料读取失败，请重试' }); }
     finally { if (!this._unloaded) this.setData({ loading: false }); }
@@ -29,7 +29,7 @@ Page(require('../../utils/member-page')({
     try {
       const result = await profiles.save({ name, avatarPath: this.data.draftAvatar, phone: this.data.phone, email: this.data.email });
       if (this._unloaded) return;
-      this.setData({ name: result.profile.name, avatar: result.profile.avatarFileId || '', draftAvatar: '',
+      this.setData({ name: result.profile.name, avatar: result.profile.avatarFileId || '', draftAvatar: '', showEmailGuide: !result.profile.email,
         initials: Array.from(result.profile.name).slice(-2).join('') });
       wx.showToast({ title: '资料已保存', icon: 'success' });
     } catch (error) { if (!this._unloaded) this.setData({ error: error.message || '保存失败，请重试' }); }
