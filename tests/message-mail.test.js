@@ -6,6 +6,22 @@ const access = require('../cloudfunctions/memberAccess/access');
 const policy = require('../cloudfunctions/memberAccess/sharing-policy');
 const inbox = require('../cloudfunctions/memberAccess/messages');
 
+test('单成员启用覆盖个人、多人和角色消息，仅投递本人且跳过启用前的消息', async () => {
+  const db = database(), sent = [];
+  for (const id of ['pilot','other']) {
+    db.put('teamMembers',id,{teamId:'IMC', status:'active',roles:['super_admin']});
+    db.put('userProfiles',id,{email:id+'@example.org'});
+  }
+  for (const [id,key,time] of [['direct','pilot',10],['group',['other','pilot'],10],['role','role:super_admin',11],
+    ['ineligible','role:finance_admin',11],['private','other',11],['old','pilot',9]]) {
+    db.put('teamMessages',id,{teamId:'IMC',recipientKey:key,title:id,createdMs:time});
+  }
+  const run = delivery(db,async (email,title) => sent.push(email+':'+title),() => 20);
+  await Promise.all([run(10,'pilot'),run(10,'pilot')]);
+  assert.deepEqual(sent.sort(),['pilot@example.org:direct','pilot@example.org:group','pilot@example.org:role']);
+  assert.equal(db.rows('teamMessages').find(m => m._id === 'private').mailDone,undefined);
+});
+
 test('各业务使用同一消息记录，邮件收件人与消息中心一致', async () => {
   const people = {one:[], two:[], finance:['finance_admin'], leader:['leader'], sys:['super_admin'],
     academic:['academic_admin'], [policy.REVIEWER_ID]:['academic_admin']};

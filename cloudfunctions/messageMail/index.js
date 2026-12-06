@@ -14,7 +14,16 @@ exports.main = async (event = {}) => {
     return {ok:true};
   }
   if (event.Type !== 'Timer' || event.TriggerName !== 'imc-message-mail') return {ok:false, code:'TRIGGER_ONLY'};
+  const db = cloud.database({throwOnNotFound:false});
+  const {data} = await db.collection('teamSecurity').doc('message-mail-pilot').get();
+  const pilot = Array.isArray(data) ? data[0] : data;
+  if (pilot) {
+    if (!/^user_[a-f0-9]{32}$/.test(pilot.memberId) || !Number.isSafeInteger(pilot.startMs) || pilot.startMs <= 0) {
+      return {ok:false, code:'INVALID_PILOT'};
+    }
+    return {...await delivery(db,send)(pilot.startMs,pilot.memberId), scope:'member'};
+  }
   const since = Date.parse(process.env.MAIL_START_AT || '');
   if (!Number.isFinite(since)) return {ok:true, status:'TEST_ONLY'};
-  return delivery(cloud.database({throwOnNotFound:false}),send)(since);
+  return delivery(db,send)(since);
 };

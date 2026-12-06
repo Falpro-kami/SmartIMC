@@ -34,14 +34,14 @@ async function audience(db, row) {
 
 module.exports = function delivery(db, send, clock = Date.now) {
   const messages = db.collection('teamMessages');
-  async function deliver(row) {
-    const initial = row.mailPending || (await audience(db, row)).map(id => ({id}));
+  async function deliver(row, onlyMember) {
+    const initial = row.mailPending || (onlyMember ? [onlyMember] : await audience(db, row)).map(id => ({id}));
     const token = randomUUID();
     const claim = await db.runTransaction(async tx => {
       const ref = tx.collection('teamMessages').doc(row._id);
       const fresh = await get(ref);
       if (!fresh || fresh.mailDue > clock() || fresh.mailDone) return {};
-      const pending = fresh.mailPending || initial;
+      const pending = (fresh.mailPending || initial).filter(item => !onlyMember || item.id === onlyMember);
       const target = pending.find(item => !(item.after > clock()));
       if (!target) {
         await ref.update({data:pending.length ? {mailDue:Math.min(...pending.map(p => p.after))} :
@@ -74,15 +74,22 @@ module.exports = function delivery(db, send, clock = Date.now) {
         mailDue:pending.length ? Math.min(...pending.map(p => p.after || clock())) : Number.MAX_SAFE_INTEGER}});
     });
   }
-  return async function run(since) {
+  return async function run(since, onlyMember) {
     const cmd = db.command, stop = clock() + 35000;
+    const filter = {teamId:'IMC', createdMs:cmd.gte(since)};
+    if (onlyMember) {
+      const member = await get(db.collection('teamMembers').doc(onlyMember));
+      if (!member || member.status !== 'active' || member.teamId !== 'IMC') return {ok:true, handled:0};
+      const keys = [onlyMember, 'role:academic_admin','role:finance_admin','role:super_admin','role:sharing_reviewer'];
+      filter.recipientKey = cmd.in(keys.filter(recipientKey => addressed({teamId:'IMC',recipientKey},member)));
+    }
     let handled = 0;
     do {
       if (await get(db.collection('teamSecurity').doc('business-reset'))) break;
-      const {data} = await messages.where(cmd.and([{teamId:'IMC', createdMs:cmd.gte(since)},
+      const {data} = await messages.where(cmd.and([filter,
         cmd.or([{mailDue:cmd.exists(false)}, {mailDue:cmd.lte(clock())}])])).orderBy('createdMs','asc').limit(4).get();
       if (!data.length) break;
-      await Promise.all(data.map(deliver));
+      await Promise.all(data.map(row => deliver(row, onlyMember)));
       handled += data.length;
     } while (clock() < stop && handled < 100);
     return {ok:true, handled};
