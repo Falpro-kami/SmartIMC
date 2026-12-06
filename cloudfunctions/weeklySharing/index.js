@@ -5,12 +5,17 @@ const db = cloud.database({ throwOnNotFound: false });
 const service = require('./service')(db, cloud, access);
 const reminders = require('./reminders')(db);
 const runTimer = require('./timer')(db, reminders);
-exports.main = async (event = {}) => {
+const main = async (event = {}) => {
   const context = cloud.getWXContext();
   const id = access.identity(context);
   try {
     const internal = !context.OPENID;
     const schedules = () => require('./schedule-service')(db);
+    if (internal && event.action === 'dispatchMessageMail') {
+      if (!Array.isArray(event.ids) || !event.ids.length || event.ids.length > 100 ||
+          event.ids.some(id => typeof id !== 'string' || !/^msg_[a-f0-9]{32}$/.test(id))) return {ok:false,code:'INVALID_INPUT'};
+      return schedules().dispatchMail(event.ids);
+    }
     if (internal && event.action === 'refreshSchedule') {
       return event.lane === 'all' ? await schedules().repair() : await schedules().refresh(event.lane, event.outcome);
     }
@@ -46,3 +51,5 @@ exports.main = async (event = {}) => {
       { ok: false, code: 'SHARING_FAILED', message: '每周分享服务暂时不可用，请重试。' };
   }
 };
+
+exports.main = require('./message-event').onMessages(cloud, main);

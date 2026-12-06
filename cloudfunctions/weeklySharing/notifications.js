@@ -5,8 +5,8 @@ async function send(tx, task, event, recipientKey, title, body, now) {
   const ref = tx.collection('teamMessages').doc(messageId(task, event));
   const existing = await ref.get();
   if (Array.isArray(existing.data) ? existing.data.length : existing.data) return;
-  await ref.set({ data: { teamId: 'IMC', recipientKey, kind: 'sharing', subjectId: task._id,
-    title, body, createdMs: now, state: 'open', readBy: [] } });
+  await require('./message-event').write(tx, messageId(task, event), { teamId: 'IMC', recipientKey, kind: 'sharing', subjectId: task._id,
+    title, body, createdMs: now, state: 'open', readBy: [] });
 }
 async function resolve(tx, task, event) {
   const ref = tx.collection('teamMessages').doc(messageId(task, event));

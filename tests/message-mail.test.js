@@ -6,6 +6,39 @@ const access = require('../cloudfunctions/memberAccess/access');
 const policy = require('../cloudfunctions/memberAccess/sharing-policy');
 const inbox = require('../cloudfunctions/memberAccess/messages');
 
+test('新消息提交后按 ID 唤醒，成功不再安排任务；失败只重试待投递记录', async () => {
+  const db = database(), events = require('../cloudfunctions/memberAccess/message-event');
+  const {nextTime} = require('../cloudfunctions/weeklySharing/schedule');
+  const id = 'msg_' + 'a'.repeat(32);
+  const row = {teamId:'IMC',recipientKey:['pilot','other'],title:'提醒',body:'正文',createdMs:Date.now()};
+  for (const key of row.recipientKey) {
+    db.put('userProfiles',key,{email:key+'@example.org'});
+    db.put('teamMembers',key,{teamId:'IMC', status:'active', roles:[]});
+  }
+  let now = Date.now()+1000, fail = true, calls = 0;
+  const run = delivery(db,async to => {
+    assert.equal(to,'pilot@example.org');
+    if (fail) throw Error('temporary failure');
+  },() => now);
+  const cloud = {callFunction:async ({data}) => {
+    calls++;
+    assert.deepEqual(data.ids,[id]);
+    assert.equal(db.rows('teamMessages').length,1);
+    return {result:await run(1,'pilot',data.ids)};
+  }};
+  await events.onMessages(cloud,async () => {})();
+  assert.equal(calls,0);
+  await events.onMessages(cloud,() => db.runTransaction(tx => events.write(tx,id,row)))();
+  assert.equal(calls,1);
+  const retry = await nextTime(db,'mail',now);
+  assert.ok(retry > now && retry < Number.MAX_SAFE_INTEGER);
+  fail = false;
+  now = retry;
+  await run(1,'pilot',true);
+  assert.equal(db.rows('teamMessages')[0].mailAcceptedCount,1);
+  assert.equal(await nextTime(db,'mail',now),Number.MAX_SAFE_INTEGER);
+});
+
 test('单成员启用覆盖个人、多人和角色消息，仅投递本人且跳过启用前的消息', async () => {
   const db = database(), sent = [];
   for (const id of ['pilot','other']) {

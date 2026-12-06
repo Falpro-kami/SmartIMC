@@ -215,8 +215,8 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
     const messageId = hash('msg_', 'weekly:' + p._id + ':' + suffix);
     // Idempotent notification: retries never reset readBy or re-light an already read message.
     if (await read(tx, 'teamMessages', messageId)) return;
-    await tx.collection('teamMessages').doc(messageId).set({ data: { teamId: TEAM, kind: 'weekly', recipientKey: ids,
-      subjectId: p._id, title, body, createdMs: clock(), state: 'open', readBy: [] } });
+    await require('./message-event').write(tx, messageId, { teamId: TEAM, kind: 'weekly', recipientKey: ids,
+      subjectId: p._id, title, body, createdMs: clock(), state: 'open', readBy: [] });
     await sync.bump(tx, ['messages']);
   }
   async function savePeriod(id, e) {

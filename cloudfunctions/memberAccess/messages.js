@@ -217,7 +217,7 @@ module.exports = function messages(db, access) {
   }
   async function put(transaction, message) {
     const { _id, ...data } = message;
-    await transaction.collection(collection).doc(_id).set({ data });
+    await require('./message-event').write(transaction, _id, data);
     await sync.bump(transaction, ['messages']);
   }
   return { unread, state, optionalState, list, read, readAll, remove, open: (id, event) => read(id, event, false), applicationData, changeData, put,

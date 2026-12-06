@@ -5,6 +5,17 @@ module.exports = db => {
   const refresh = scheduler(db, require('./schedule-triggers')(manager));
   return {
     refresh,
+    async dispatchMail(ids) {
+      try {
+        await manager.commonService('scf').call({Action:'Invoke',Param:{
+          Namespace:'well-leopon-d5glrufc6e4fd4413', FunctionName:'messageMail', InvocationType:'Event',
+          ClientContext:JSON.stringify({action:'created',ids})
+        }});
+        return {ok:true};
+      } catch {
+        return refresh('mail');
+      }
+    },
     async repair() {
       const results = await Promise.allSettled(Object.keys(TARGETS).map(lane => refresh(lane)));
       const failed = results.find(result => result.status === 'rejected');

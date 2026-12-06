@@ -8,7 +8,7 @@ const prefix = process.env.FINANCE_STORAGE_PREFIX || (env === 'well-leopon-d5glr
   ? 'cloud://well-leopon-d5glrufc6e4fd4413.7765-well-leopon-d5glrufc6e4fd4413-1516940081/' : '');
 const service = require('./service')(db, storage, access, { studentOnly: true, studentSubmit: !!prefix, financeDesk: true, prefix,
   makeArchive: (...args) => require('./archive')(...args) });
-exports.main = async (event = {}) => {
+const main = async (event = {}) => {
   const context = cloud.getWXContext();
   const id = access.identity(context);
   try {
@@ -21,3 +21,5 @@ exports.main = async (event = {}) => {
     return { ok: false, code: 'FINANCE_FAILED', message: '财务报销服务暂时不可用，请重试。' };
   }
 };
+
+exports.main = require('./message-event').onMessages(cloud, main);

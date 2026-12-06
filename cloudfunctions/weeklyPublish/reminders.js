@@ -47,10 +47,11 @@ module.exports = function reminders(db, access, clock = Date.now) {
       }));
       const recipients = checked.filter(Boolean);
       if (recipients.length) {
-        await tx.collection('teamMessages').doc('msg_' + hash(key + ':' + (saved?.cursor || ''))).set({ data: {
+        const messageId = 'msg_' + hash(key + ':' + (saved?.cursor || ''));
+        await require('./message-event').write(tx, messageId, {
           teamId: 'IMC', kind: 'weekly', subjectId: id, recipientKey: recipients, title: stage.title,
           body: weeklyTitle(p.startDate, p.title) + '\n' + stage.text, createdMs: now, state: 'open', readBy: []
-        } });
+        });
         await sync.bump(tx, ['messages']);
       }
       const done = ids.length <= BATCH;

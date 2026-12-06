@@ -24,7 +24,7 @@ async function self(id) {
   return result;
 }
 
-exports.main = async (event = {}, context = {}) => {
+const main = async (event = {}, context = {}) => {
   const id = access.identity(cloud.getWXContext());
   if (!id) return { ok: false, code: 'AUTH_REQUIRED', message: '请从 IMC 小程序中操作。' };
   try {
@@ -186,3 +186,5 @@ exports.main = async (event = {}, context = {}) => {
     return { ok: false, code: 'ACCESS_FAILED', message: '成员服务暂时不可用，请稍后重试。' };
   }
 };
+
+exports.main = require('./message-event').onMessages(cloud, main);

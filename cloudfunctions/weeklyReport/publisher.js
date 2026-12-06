@@ -46,10 +46,10 @@ module.exports = function publisher(db, access, clock = Date.now) {
           const member = doc(await tx.collection('teamMembers').doc(person.id).get());
           if (access.allowed(member, 'weekly.read.own')) recipients.push(person.id);
         }
-        if (!existingMessage && recipients.length) await tx.collection('teamMessages').doc(messageId).set({ data: {
+        if (!existingMessage && recipients.length) await require('./message-event').write(tx, messageId, {
           teamId: 'IMC', kind: 'weekly', recipientKey: recipients, subjectId: p._id, title: '周报待提交', body: weeklyTitle(p.startDate, p.title),
           createdMs: now, state: 'open', readBy: []
-        } });
+        });
         if (p.repeatWeekly === true) {
           const next = nextWeeklyPeriod(p, now);
           await tx.collection('weeklyPeriods').doc(next.id).set({ data: next.data });

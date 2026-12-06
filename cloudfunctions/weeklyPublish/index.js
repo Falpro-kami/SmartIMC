@@ -4,7 +4,7 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database({ throwOnNotFound: false });
 const publishDue = require('./publisher')(db, access);
 const remindDue = require('./reminders')(db, access);
-exports.main = async event => {
+const main = async event => {
   const context = cloud.getWXContext();
   if (context.OPENID || (context.APPID && context.APPID !== access.APP_ID) || event?.Type !== 'Timer' ||
       !(/^imc-due-\d+$/.test(event.TriggerName) || event.TriggerName === 'weekly-publish-minute')) {
@@ -20,3 +20,5 @@ exports.main = async event => {
     await require('./schedule-wake')(cloud, 'report', outcome);
   }
 };
+
+exports.main = require('./message-event').onMessages(cloud, main);

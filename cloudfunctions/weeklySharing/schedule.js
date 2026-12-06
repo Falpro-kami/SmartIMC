@@ -1,7 +1,7 @@
 const { randomUUID } = require('node:crypto');
 const HOUR = 3600000;
 const NEVER = Number.MAX_SAFE_INTEGER;
-const TARGETS = { report: 'weeklyPublish', sharing: 'weeklySharing', index: 'imcAssistant', reset: 'adminData' };
+const TARGETS = { report: 'weeklyPublish', sharing: 'weeklySharing', index: 'imcAssistant', reset: 'adminData', mail: 'messageMail' };
 const one = result => Array.isArray(result.data) ? result.data[0] : result.data;
 const timerName = time => 'imc-due-' + time;
 
@@ -28,6 +28,11 @@ async function nextTime(db, lane, now) {
   const reset = one(await security.doc('business-reset').get());
   if (lane === 'reset') return reset ? Math.max(reset.readyAt, reset.until || 0) : NEVER;
   if (reset) return NEVER;
+  if (lane === 'mail') {
+    const job = one(await db.collection('teamMessages').where({mailDue:db.command.lt(NEVER)})
+      .orderBy('mailDue','asc').field({mailDue:true}).limit(1).get());
+    return job?.mailDue ?? NEVER;
+  }
   if (lane === 'index') {
     const job = one(await security.doc('knowledge-index-work').get());
     return job ? Math.max(job.nextAt, job.until || 0) : NEVER;

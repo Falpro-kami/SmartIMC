@@ -102,9 +102,9 @@ module.exports = function finance(db, storage, access, options = {}) {
   }
   async function notice(tx, row, recipientKey, title, body) {
     const messageId = 'msg_' + hash('finance:' + row._id + ':' + row.revision + ':' + recipientKey).slice(0, 32);
-    await tx.collection('teamMessages').doc(messageId).set({ data: {
+    await require('./message-event').write(tx, messageId, {
       teamId: TEAM, recipientKey, kind: 'finance', subjectId: row._id, title, body, createdMs: clock(), state: 'open', readBy: []
-    } });
+    });
     const result = await tx.collection('teamSync').doc(TEAM).update({ data: { messages: randomUUID(), home: randomUUID() } });
     if (result && (result.updated === 0 || result.stats && result.stats.updated === 0)) throw new Error('Sync metadata is not initialized');
   }

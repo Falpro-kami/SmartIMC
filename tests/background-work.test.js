@@ -56,6 +56,7 @@ test('周报任务只处理发布和催交，并重新安排下次唤醒', async
   const entry = {};
   require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../cloudfunctions/weeklyPublish/index'), 'utf8'), {
     exports: entry, console, require: name => ({ 'wx-server-sdk': cloud, './access': {},
+      './message-event':require('../cloudfunctions/weeklyPublish/message-event'),
       './publisher': () => async () => ({ok: true}), './reminders': () => async () => 2,
       './schedule-wake': async (_, lane) => calls.push(lane) })[name]
   });

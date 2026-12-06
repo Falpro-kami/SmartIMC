@@ -13,17 +13,24 @@ exports.main = async (event = {}) => {
     await send(process.env.SMTP_USER,'智慧IMC 邮件通知测试','这是一封小程序消息中心的测试邮件。', 'test-' + Date.now());
     return {ok:true};
   }
-  if (event.Type !== 'Timer' || event.TriggerName !== 'imc-message-mail') return {ok:false, code:'TRIGGER_ONLY'};
+  const created = event.action === 'created' && Array.isArray(event.ids) && event.ids.length > 0 &&
+    event.ids.length <= 100 && event.ids.every(id => /^msg_[a-f0-9]{32}$/.test(id));
+  const retry = event.Type === 'Timer' && /^imc-due-\d+$/.test(event.TriggerName);
+  if (!created && !retry) return {ok:false, code:'EVENT_ONLY'};
   const db = cloud.database({throwOnNotFound:false});
   const {data} = await db.collection('teamSecurity').doc('message-mail-pilot').get();
   const pilot = Array.isArray(data) ? data[0] : data;
-  if (pilot) {
-    if (!/^user_[a-f0-9]{32}$/.test(pilot.memberId) || !Number.isSafeInteger(pilot.startMs) || pilot.startMs <= 0) {
-      return {ok:false, code:'INVALID_PILOT'};
-    }
-    return {...await delivery(db,send)(pilot.startMs,pilot.memberId), scope:'member'};
+  if (pilot && (!/^user_[a-f0-9]{32}$/.test(pilot.memberId) || !Number.isSafeInteger(pilot.startMs) || pilot.startMs <= 0)) {
+    return {ok:false, code:'INVALID_PILOT'};
   }
-  const since = Date.parse(process.env.MAIL_START_AT || '');
-  if (!Number.isFinite(since)) return {ok:true, status:'TEST_ONLY'};
-  return delivery(db,send)(since);
+  const since = pilot?.startMs || Date.parse(process.env.MAIL_START_AT || '');
+  let outcome = 'failed';
+  try {
+    const result = await delivery(db,send)(Number.isFinite(since) ? since : Number.MAX_SAFE_INTEGER,
+      pilot?.memberId, created ? event.ids : true);
+    outcome = 'done';
+    return {...result, scope:pilot ? 'member' : Number.isFinite(since) ? 'all' : 'disabled'};
+  } finally {
+    await require('./schedule-wake')(cloud,'mail',outcome);
+  }
 };

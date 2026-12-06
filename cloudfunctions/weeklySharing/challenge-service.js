@@ -60,8 +60,8 @@ module.exports = function challenge(db, cloud, access, clock = Date.now, storage
     if (!recipientKey.length) return;
     const mid = 'msg_' + createHash('sha256').update('challenge:' + eid + ':' + key).digest('hex').slice(0, 32);
     if (await read(tx, 'teamMessages', mid)) return;
-    await tx.collection('teamMessages').doc(mid).set({ data: { teamId: 'IMC', recipientKey, kind: 'challenge', subjectId: eid,
-      title, body, createdMs: clock(), state: 'open', readBy: [] } });
+    await require('./message-event').write(tx, mid, { teamId: 'IMC', recipientKey, kind: 'challenge', subjectId: eid,
+      title, body, createdMs: clock(), state: 'open', readBy: [] });
   }
   async function audit(tx, eid, id, action, details = {}) {
     await tx.collection('challengeAudit').doc(randomUUID()).set({ data: { teamId: 'IMC', eventId: eid, actorId: id, action, ...details, createdMs: clock() } });

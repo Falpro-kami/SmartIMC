@@ -13,6 +13,7 @@ test('服务端定时触发可带 APPID；客户端伪造定时事件仍走成�
     if (name === './service') return () => ({ dispatch: async () => { memberCalls++; return { ok: false, code: 'INVALID_ACTION' }; } });
     if (name === './reminders') return () => async () => ({ ok: true });
     if (name === './timer') return () => async () => { timerCalls++; return { ok: true }; };
+    if (name === './message-event') return require('../cloudfunctions/weeklySharing/message-event');
     throw new Error('Unexpected module: ' + name);
   } };
   vm.runInNewContext(fs.readFileSync(require.resolve('../cloudfunctions/weeklySharing/index.js'), 'utf8'), sandbox);
