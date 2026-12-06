@@ -80,10 +80,16 @@ async function restore({ actor, event, db, cloud, resources, envId, authorize, s
       for (const { table, row } of batch) {
         const ref = tx.collection(table).doc(row._id);
         const { data } = await ref.get();
-        if (!data || (Array.isArray(data) && !data.length)) missing.push({ ref, row });
+        if (!data || (Array.isArray(data) && !data.length)) missing.push({ ref, row, table });
       }
-      for (const { ref, row } of missing) {
+      for (const { ref, row, table } of missing) {
         const { _id, ...fields } = row;
+        if (table === 'teamMessages') {
+          fields.mailDone = true;
+          fields.mailDue = Number.MAX_SAFE_INTEGER;
+          fields.mailPending = [];
+          fields.mailToken = '';
+        }
         await ref.set({ data: revive(fields) });
       }
       return missing.length;

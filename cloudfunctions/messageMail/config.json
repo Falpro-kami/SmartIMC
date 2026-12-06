@@ -1,0 +1,1 @@
+{"triggers":[{"name":"imc-message-mail","type":"timer","config":"0 */5 * * * * *"}]}

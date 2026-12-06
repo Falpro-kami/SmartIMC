@@ -1,0 +1,6 @@
+{
+  "name": "imc-message-mail",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {"nodemailer": "10.6.3", "wx-server-sdk": "4.0.2"}
+}
