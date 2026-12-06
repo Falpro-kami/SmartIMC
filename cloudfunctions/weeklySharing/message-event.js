@@ -15,7 +15,9 @@ function onMessages(cloud, handler) {
       const ids = [...scope.getStore()];
       if (ids.length) {
         try {
-          const response = await cloud.callFunction({name:'weeklySharing', data:{action:'dispatchMessageMail', ids:ids.slice(0,100)}});
+          const event = {action:'dispatchMessageMail', ids:ids.slice(0,100)};
+          const data = await require('./mail-auth').sign(cloud.database(),event);
+          const response = await cloud.callFunction({name:'weeklySharing',data});
           if (!response.result?.ok) throw Error('DISPATCH_FAILED');
         } catch (error) {
           // The pending marker committed alongside the message survives a lost invocation.

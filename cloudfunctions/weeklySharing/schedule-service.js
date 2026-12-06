@@ -11,9 +11,9 @@ module.exports = db => {
           Namespace:'well-leopon-d5glrufc6e4fd4413', FunctionName:'messageMail', InvocationType:'Event',
           ClientContext:JSON.stringify({action:'created',ids})
         }});
-        return {ok:true};
+        return {ok:true,dispatch:'async'};
       } catch {
-        return refresh('mail');
+        return {...await refresh('mail'),dispatch:'scheduled'};
       }
     },
     async repair() {

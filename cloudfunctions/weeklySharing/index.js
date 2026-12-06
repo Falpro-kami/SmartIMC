@@ -11,12 +11,14 @@ const main = async (event = {}) => {
   try {
     const internal = !context.OPENID;
     const schedules = () => require('./schedule-service')(db);
-    if (internal && event.action === 'dispatchMessageMail') {
+    const mailRequest = event.action === 'dispatchMessageMail' || event.action === 'refreshSchedule' && event.lane === 'mail';
+    const mailService = mailRequest && await require('./mail-auth').verify(db,event);
+    if ((internal || mailService) && event.action === 'dispatchMessageMail') {
       if (!Array.isArray(event.ids) || !event.ids.length || event.ids.length > 100 ||
           event.ids.some(id => typeof id !== 'string' || !/^msg_[a-f0-9]{32}$/.test(id))) return {ok:false,code:'INVALID_INPUT'};
       return schedules().dispatchMail(event.ids);
     }
-    if (internal && event.action === 'refreshSchedule') {
+    if ((internal || mailService) && event.action === 'refreshSchedule') {
       return event.lane === 'all' ? await schedules().repair() : await schedules().refresh(event.lane, event.outcome);
     }
     if (internal && event.Type === 'Timer' && event.TriggerName === 'imc-schedule-repair') return await schedules().repair();

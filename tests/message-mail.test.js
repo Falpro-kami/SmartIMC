@@ -20,8 +20,11 @@ test('新消息提交后按 ID 唤醒，成功不再安排任务；失败只重�
     assert.equal(to,'pilot@example.org');
     if (fail) throw Error('temporary failure');
   },() => now);
-  const cloud = {callFunction:async ({data}) => {
+  db.put('teamSecurity','message-mail-service',{key:'unit-test-key'});
+  const cloud = {database:() => db,callFunction:async ({data}) => {
     calls++;
+    assert.equal(await require('../cloudfunctions/weeklySharing/mail-auth').verify(db,data),true);
+    assert.equal(await require('../cloudfunctions/weeklySharing/mail-auth').verify(db,{...data,ids:[]}),false);
     assert.deepEqual(data.ids,[id]);
     assert.equal(db.rows('teamMessages').length,1);
     return {result:await run(1,'pilot',data.ids)};
