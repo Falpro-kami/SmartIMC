@@ -83,6 +83,7 @@ exports.main = async (event = {}) => {
   if (APPID !== APP_ID || !OPENID) return { ok: false, code: 'AUTH_REQUIRED', message: '请从 IMC 小程序中操作。' };
   const id = 'user_' + createHash('sha256').update(`${APPID}:${OPENID}`).digest('hex').slice(0, 32);
   try {
+    if (event.action === 'releaseDraftText') return await require('./release-text')(db, event, id);
     if (event.action === 'knowledge.runPending') {
       await require('./knowledge-data').member(db, id);
       return await index();

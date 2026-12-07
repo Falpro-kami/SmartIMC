@@ -5,6 +5,9 @@
   </view>
   <view wx:if="{{error}}" class="announcement-error"><text>{{error}}</text><button class="secondary-action imc-touch" bindtap="loadAnnouncements">重试</button></view>
   <block wx:elif="{{mode === 'edit' && draft}}">
+    <view wx:if="{{!draft.revision && pendingReleases.length}}" class="announcement-meta">
+      <view wx:for="{{pendingReleases}}" wx:key="slot">{{item.sourceLabel}} · {{item.version}} · 待生成草稿</view>
+    </view>
     <view wx:if="{{!draft.revision && releaseDrafts.length}}" class="draft-choices">
       <button wx:for="{{releaseDrafts}}" wx:key="id" class="secondary-action imc-touch" disabled="{{saving || item.id === draft.id}}" data-id="{{item.id}}" bindtap="chooseDraft">{{item.sourceLabel}} · {{item.version}}</button>
       <button class="text-action imc-touch" disabled="{{saving || !draft.stream}}" data-id="" bindtap="chooseDraft">写普通公告</button>

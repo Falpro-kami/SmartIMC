@@ -69,15 +69,31 @@ Component(require('../../practice/component')('team-announcements', {
     async newAnnouncement() {
       if (!this.data.canManage || this.data.saving) return;
       const epoch = this._epoch = (this._epoch || 0) + 1;
-      this.setData({ mode: 'edit', loading:true, draft:null, releaseDrafts:[], formError:'', error:'' });
+      this.setData({ mode: 'edit', loading:true, draft:null, releaseDrafts:[], pendingReleases:[], formError:'', error:'' });
       try {
-        const { drafts } = await home.drafts();
+        const { drafts, pending = [] } = await home.drafts();
         if (this._detached || epoch !== this._epoch) return;
-        this.setData({releaseDrafts:drafts});
+        this.setData({releaseDrafts:drafts,pendingReleases:pending});
         this.chooseDraft();
+        if (pending.length) this.preparePending(pending, epoch);
       } catch (error) {
         if (!this._detached && epoch === this._epoch) this.setData({ error:error.message });
       } finally { if (!this._detached && epoch === this._epoch) this.setData({loading:false}); }
+    },
+    async preparePending(pending, epoch) {
+      const active = () => !this._detached && this.data.mode === 'edit' && this.data.canManage && this._epoch === epoch;
+      for (const row of pending) {
+        if (!active()) return;
+        try {
+          const {result} = await home.prepareDraft(row.slot);
+          if (!result?.ready || !active()) continue;
+          const latest = await home.drafts();
+          if (!active()) return;
+          const wasEmpty = !this.data.releaseDrafts.length;
+          this.setData({releaseDrafts:latest.drafts,pendingReleases:latest.pending});
+          if (wasEmpty && !this._editedDraft && !this.data.saving) this.chooseDraft();
+        } catch (_) { /* Keep the version available on the next visit. */ }
+      }
     },
     async chooseDraft(event) {
       if (this.data.saving || !this.data.canManage) return;

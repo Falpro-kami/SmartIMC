@@ -44,41 +44,47 @@ function evidence(base, commit, scope, description) {
     .flatMap(line => [...line.matchAll(/>([^<>{}\n]{2,80})</g)].map(match => match[1])).slice(0,60) : [];
   return publicText(JSON.stringify({description, commits:commits.slice(0,6000), files:files.slice(0,6000), labels}));
 }
-async function generate(scope, input) {
-  const job = 'releaseJob_' + scope;
-  const ticket = crypto.randomBytes(32).toString('hex');
-  const security = 'teamSecurity';
-  query({update:security,updates:[{q:{_id:job},u:{$set:{ticket,input,expires:Date.now()+120000}},upsert:true}]},'UPDATE',security);
+function prepare(slot, token, queueOnly) {
+  if (queueOnly) return '版本记录已保存，等待管理员打开发布公告时生成';
   try {
-    const result = command(['fn','invoke','imcAssistant','-d',JSON.stringify({action:'releaseDraftText', job, ticket})]);
+    const result = command(['fn','invoke','imcAssistant','-d',JSON.stringify({action:'releaseDraftText',slot,token})]);
     const reply = JSON.parse(result.RetMsg);
-    if (!reply.ok || !reply.draft) throw Error('云端生成草稿失败：' + (reply.message || reply.code));
-    return reply.draft;
-  } finally {
-    query({delete:security,deletes:[{q:{_id:job,ticket},limit:1}]},'DELETE',security);
-  }
+    if (reply.ok && reply.ready) return '更新公告草稿已生成';
+  } catch (_) { /* The durable slot is retried from the review screen. */ }
+  return '版本记录已保存，待生成草稿';
 }
-async function processReceipt(event) {
+async function processReceipt(event, queueOnly = false) {
   const {scope, version, commit, initialBase, description, stamp} = event;
   if (!/^(frontend|cloud_[A-Za-z0-9_-]{1,64})$/.test(scope) || !/^[\w.-]{1,64}$/.test(version) ||
       ![commit,initialBase].every(id => /^[a-f0-9]{40}$/.test(id)) || !Number.isSafeInteger(stamp)) throw Error('发布回执无效。');
+  if (scope.startsWith('cloud_')) {
+    const params = {FunctionName:scope.slice(6), Namespace:require('../cloudbaserc.json').envId, ShowCode:'FALSE'};
+    const deadline = Date.now() + 240000;
+    for (;;) {
+      const status = command(['api','scf','GetFunction','--body',JSON.stringify(params),'-r','ap-shanghai']).Status;
+      if (status === 'Active') break;
+      if (!['Creating','Updating'].includes(status) || Date.now() >= deadline) throw Error('云函数尚未就绪：' + status);
+      await new Promise(resolve => setTimeout(resolve,4000));
+    }
+  }
   const slot = 'release_' + scope;
   const announcementId = 'ann_' + crypto.createHash('sha256').update(slot + ':' + version).digest('hex').slice(0,32);
   const old = find(slot);
+  if (old?.commit === commit && old?.version === version && old.status === 'releasePending') return prepare(slot,old.token,queueOnly);
   if (find(announcementId) || old?.commit === commit && old?.version === version ||
       Number(old?.eventMs?.$numberLong ?? old?.eventMs ?? 0) > stamp) return '版本已处理或已有更新的发布回执';
   const base = old?.baseline || old?.initialBase || initialBase;
-  const content = await generate(scope, evidence(base, commit, scope, description));
+  const input = evidence(base, commit, scope, description);
   const token = crypto.randomUUID();
-  const row = {...content, token, commit, announcementId, teamId:'IMC', status:'releaseDraft', scope, version,
+  const row = {input, title:'', body:'', lease:'', leaseUntil:0, retryAt:0, token, commit, announcementId, teamId:'IMC', status:'releasePending', scope, version,
     initialBase:base, updatedMs:Date.now(), eventMs:stamp};
   // Compare both token and state: a concurrent review can publish or discard the same token.
   const filter = old ? {_id:slot, token:old.token, status:old.status} : {_id:slot, token:{$exists:false}};
   query({update:table, updates:[{q:filter,u:{$set:row},upsert:!old}]},'UPDATE');
   if (find(slot)?.token !== token) throw Error('发布状态已变化，请重试生成草稿。');
-  return '管理员草稿已生成：' + content.title;
+  return prepare(slot,token,queueOnly);
 }
-if (require.main === module) processReceipt(JSON.parse(fs.readFileSync(process.argv[2],'utf8').replace(/^\uFEFF/,'')))
+if (require.main === module) processReceipt(JSON.parse(fs.readFileSync(process.argv[2],'utf8').replace(/^\uFEFF/,'')),process.argv.includes('--queue-only'))
   .then(console.log).catch(error => {
     // A failed CLI exception can contain command arguments. Keep console diagnostics limited.
     console.error(error.cmd ? '云开发 CLI 执行失败，请检查登录状态后重试。' : error.message);

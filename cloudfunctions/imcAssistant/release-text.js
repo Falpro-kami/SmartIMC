@@ -16,18 +16,37 @@ async function generate(input) {
       typeof draft.body !== 'string' || !draft.body.trim() || draft.body.length > 10000) throw Error('模型输出不符合公告格式，请重试。');
   return {title:draft.title.trim(),body:draft.body.trim()};
 }
-module.exports = async function releaseText(db, event) {
-  if (!/^releaseJob_(frontend|cloud_[a-zA-Z0-9_-]{1,64})$/.test(event.job || '') ||
-      !/^[a-f0-9]{64}$/.test(event.ticket || '')) return {ok:false, code:'AUTH_REQUIRED'};
-  const input = await db.runTransaction(async tx => {
-    const ref = tx.collection('teamSecurity').doc(event.job);
+const {createHash, randomUUID} = require('node:crypto');
+module.exports = async function releaseText(db, event, actor) {
+  if (!/^release_(frontend|cloud_[a-zA-Z0-9_-]{1,64})$/.test(event.slot || '')) return {ok:false, code:'INVALID_RELEASE'};
+  const keyTag = createHash('sha256').update(process.env.DEEPSEEK_API_KEY || '').digest('hex').slice(0,16);
+  const lease = randomUUID();
+  const work = await db.runTransaction(async tx => {
+    if (actor) {
+      const {data} = await tx.collection('teamMembers').doc(actor).get();
+      const member = Array.isArray(data) ? data[0] : data;
+      if (member?.teamId !== 'IMC' || member.status !== 'active' || !member.roles?.includes('super_admin'))
+        return {ok:false,code:'FORBIDDEN'};
+    }
+    const ref = tx.collection('teamAnnouncements').doc(event.slot);
     const {data} = await ref.get();
     const job = Array.isArray(data) ? data[0] : data;
-    if (!job || job.ticket !== event.ticket || job.expires < Date.now() || typeof job.input !== 'string') return null;
-    await ref.remove();
-    return job.input;
+    if (!job || job.teamId !== 'IMC' || (!actor && (!event.token || job.token !== event.token))) return {ok:false,code:'INVALID_RELEASE'};
+    if (job.status !== 'releasePending') return {ok:true,ready:job.status === 'releaseDraft'};
+    if (job.leaseUntil > Date.now() || job.keyTag === keyTag && job.retryAt > Date.now()) return {ok:true,ready:false};
+    await ref.update({data:{lease,leaseUntil:Date.now()+45000}});
+    return {input:job.input,token:job.token};
   });
-  if (!input) return {ok:false, code:'INVALID_RELEASE_JOB'};
-  try { return {ok:true, draft:await generate(input)}; }
-  catch (error) { return {ok:false, code:'GENERATION_FAILED', message:/HTTP \d{3}/.exec(error.message)?.[0] || '模型暂时无法生成草稿'}; }
+  if (!work.input) return work;
+  let patch;
+  try {
+    const draft = await generate(work.input);
+    patch = {...draft, status:'releaseDraft', input:'', keyTag:'', retryAt:0};
+  } catch (error) {
+    const delay = /HTTP (401|402|403)|DEEPSEEK_API_KEY/.test(error.message) ? 3600000 : 60000;
+    patch = {keyTag,retryAt:Date.now()+delay};
+  }
+  const {stats} = await db.collection('teamAnnouncements').where({_id:event.slot, status:'releasePending',token:work.token,lease})
+    .update({data:{...patch,lease:'',leaseUntil:0}});
+  return {ok:true,ready:!!stats.updated && patch.status === 'releaseDraft'};
 };

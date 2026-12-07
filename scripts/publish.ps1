@@ -6,7 +6,8 @@ param(
   [string]$InitialBase = 'HEAD^',
   [string]$WechatCli = $env:WECHAT_DEVTOOLS_CLI,
   [scriptblock]$Deploy,
-  [switch]$RetryNotes
+  [switch]$RetryNotes,
+  [switch]$QueueOnly
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -28,21 +29,21 @@ if (-not $RetryNotes) {
   $base = Git-Value @('rev-parse','--verify',"$InitialBase^{commit}")
   $stamp = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   if ($Deploy) {
-    & $Deploy
-    if ($LASTEXITCODE -ne 0) { throw 'Deployment failed.' }
+    $output = @(& $Deploy 2>&1 | ForEach-Object { Write-Host $_; "$_" })
   } else {
     if (-not $WechatCli) { throw 'Set WECHAT_DEVTOOLS_CLI or pass -WechatCli.' }
     if ($Scope -eq 'frontend') {
-      & $WechatCli upload --project $root --version $Version --desc $Description
+      $cliArgs = @('upload','--project',$root,'--version',$Version,'--desc',$Description)
     } else {
       $name = $Scope.Substring(6)
       $config = Get-Content (Join-Path $root 'cloudbaserc.json') -Raw | ConvertFrom-Json
       $fn = $config.functions | Where-Object name -eq $name
       if (-not $fn -or $fn.installDependency -eq $false) { throw 'Use -Deploy with the existing packaging command for this function.' }
-      & $WechatCli cloud functions deploy --project $root --env $config.envId --names $name --remote-npm-install
+      $cliArgs = @('cloud','functions','deploy','--project',$root,'--env',$config.envId,'--names',$name,'--remote-npm-install')
     }
-    if ($LASTEXITCODE -ne 0) { throw 'Upload or deployment failed.' }
+    $output = @(& $WechatCli @cliArgs 2>&1 | ForEach-Object { Write-Host $_; "$_" })
   }
+  if ($LASTEXITCODE -ne 0 -or ($output -match '^\s*(\[error\]|\u00d7|\u2716)|\bsuccess\s*:\s*false')) { throw 'Upload or deployment failed.' }
   [void][IO.Directory]::CreateDirectory($receipts)
   $record = @{scope=$Scope;version=$Version;description=$Description;commit=$commit;initialBase=$base;stamp=$stamp}
   $tmp = "$receipt.$PID.tmp"
@@ -50,5 +51,7 @@ if (-not $RetryNotes) {
   Move-Item -LiteralPath $tmp -Destination $receipt -Force
 }
 if (-not (Test-Path -LiteralPath $receipt)) { throw 'No successful deployment receipt for this scope and version.' }
-& node (Join-Path $PSScriptRoot 'release-notes.cjs') $receipt
+$noteArgs = @($receipt)
+if ($QueueOnly) { $noteArgs += '--queue-only' }
+& node (Join-Path $PSScriptRoot 'release-notes.cjs') @noteArgs
 if ($LASTEXITCODE -ne 0) { throw 'Deployment succeeded. Retry the same scope and version with -RetryNotes.' }

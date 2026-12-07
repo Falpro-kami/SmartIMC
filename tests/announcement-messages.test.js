@@ -7,23 +7,29 @@ const home = require('../cloudfunctions/memberAccess/home');
 const delivery = require('../cloudfunctions/messageMail/delivery');
 const post = { id: 'ann_' + 'a'.repeat(32), revision: 0, title: '实验室开放安排', body: '本周三开放。', pinned: false };
 
-test('云端生成只消费一次有效发布回执，普通调用和过期回执无法调用模型', async t => {
+test('密钥失效保留版本，轮换后管理员立即生成，重复打开不会重复调用模型', async t => {
   const service = require('../cloudfunctions/imcAssistant/release-text');
-  const db = database();
-  const job = 'releaseJob_frontend', ticket = 'a'.repeat(64);
-  assert.equal((await service(db, {})).ok, false);
-  db.put('teamSecurity',job,{input:'更新说明',ticket,expires:Date.now()-1});
-  assert.equal((await service(db,{job,ticket})).ok,false);
-  db.put('teamSecurity',job,{input:'更新说明',ticket,expires:Date.now()+20000});
-  assert.equal((await service(db,{job,ticket:'b'.repeat(64)})).ok,false);
+  const {db,announcements} = setup();
+  const slot = 'release_frontend';
+  db.put('teamAnnouncements',slot,{status:'releasePending',teamId:'IMC',input:'更新说明',token:'receipt',scope:'frontend',version:'1.2'});
+  assert.equal((await service(db,{slot})).ok,false);
+  assert.equal((await service(db,{slot},'member')).ok,false);
   const oldKey = process.env.DEEPSEEK_API_KEY;
-  process.env.DEEPSEEK_API_KEY = 'fixture';
+  process.env.DEEPSEEK_API_KEY = 'expired-test';
   t.after(() => { if (oldKey === undefined) delete process.env.DEEPSEEK_API_KEY; else process.env.DEEPSEEK_API_KEY = oldKey; });
-  const provider = t.mock.method(global,'fetch',async () => ({ok:true,json:async () => ({
-    choices:[{finish_reason:'stop',message:{content:'{"title":"更新","body":"说明"}'}}]})}));
-  assert.equal((await service(db,{job,ticket})).draft.title,'更新');
-  assert.equal((await service(db,{job,ticket})).ok,false);
+  const provider = t.mock.method(global,'fetch',async () => process.env.DEEPSEEK_API_KEY === 'expired-test'
+    ? {ok:false,status:402} : {ok:true,json:async () => ({choices:[{finish_reason:'stop',message:{content:'{"title":"更新","body":"说明"}'}}]})});
+  assert.equal((await service(db,{slot,token:'receipt'})).ready,false);
+  assert.equal((await announcements.drafts('admin')).pending.length,1);
+  assert.equal((await service(db,{slot},'admin')).ready,false);
   assert.equal(provider.mock.callCount(),1);
+  process.env.DEEPSEEK_API_KEY = 'new-test';
+  const attempts = await Promise.all([service(db,{slot},'admin'),service(db,{slot},'admin')]);
+  assert.ok(attempts.some(result => result.ready));
+  assert.equal((await service(db,{slot},'admin')).ready,true);
+  assert.equal(provider.mock.callCount(),2);
+  assert.equal((await announcements.drafts('admin')).drafts[0].title,'更新');
+  assert.equal(db.rows('teamMessages').length,0);
 });
 
 function setup() {

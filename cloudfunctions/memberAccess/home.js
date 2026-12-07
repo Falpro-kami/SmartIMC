@@ -87,9 +87,11 @@ module.exports = function home(db, access, approvals, leave, messages) {
   }
   async function drafts(id) {
     await authorize(id, true);
-    const { data } = await db.collection(TABLE).where({ teamId: access.TEAM_ID, status: 'releaseDraft' }).limit(100).get();
+    const { data } = await db.collection(TABLE).where({ teamId: access.TEAM_ID, status:db.command.in(['releaseDraft','releasePending']) }).limit(100).get();
     await authorize(id, true);
-    return { ok: true, drafts: data.sort((a,b) => b.updatedMs - a.updatedMs).map(row => ({
+    return { ok: true, pending:data.filter(row => row.status === 'releasePending').map(row => ({
+      slot:row._id, version:row.version, sourceLabel: row.scope === 'frontend' ? '小程序' : row.scope.slice(6)
+    })), drafts: data.filter(row => row.status === 'releaseDraft').sort((a,b) => b.updatedMs - a.updatedMs).map(row => ({
       id: row.announcementId, stream: row._id, token: row.token, version: row.version,
       sourceLabel: row.scope === 'frontend' ? '小程序' : '云端 ' + row.scope.slice(6),
       title: row.title, body: row.body, revision: 0, pinned: false, sendMail: false

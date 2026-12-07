@@ -25,5 +25,6 @@ module.exports = { peek: () => cache.peek('home:dashboard'),
   get: (id, force = false) => cache.load('home:detail:' + id, () => call({ action: 'announcement', id }), 30000, force),
   save: item => mutate({ ...item, action: 'saveAnnouncement' }),
   drafts: () => call({ action: 'releaseDrafts' }),
+  prepareDraft: slot => wx.cloud.callFunction({name:'imcAssistant', data:{action:'releaseDraftText',slot}, config:{timeout:40000}}),
   discard: ({id, stream, token}) => call({ action: 'discardReleaseDraft', id, stream, token }),
   withdraw: item => mutate({ action: 'withdrawAnnouncement', id: item.id, revision: item.revision }), present };
