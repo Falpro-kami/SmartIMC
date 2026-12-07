@@ -7,7 +7,8 @@
     <view wx:if="{{failed}}" class="upload-failure">{{failed}}<button class="text-action" bindtap="retryUpload">重试</button></view>
   </view>
 </template>
-<view wx:if="{{membershipAllowed}}" class="knowledge-page {{mode === 'list' ? 'library-page' : ''}}">
+<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" />
+<view wx:elif="{{membershipAllowed}}" class="knowledge-page {{mode === 'list' ? 'library-page' : ''}}">
   <block wx:if="{{mode === 'list'}}">
     <view class="library-layout">
       <view class="library-rail" aria-label="资料分类">

@@ -19,6 +19,7 @@
   ],
   "lazyCodeLoading": "requiredComponents",
   "usingComponents": {
+    "flow-practice": "/components/flow-practice/index",
     "content-skeleton": "/components/content-skeleton/index",
     "membership-gate": "/components/membership-gate/index",
     "imc-icon": "/components/imc-icon/index",

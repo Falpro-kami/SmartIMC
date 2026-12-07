@@ -1,4 +1,5 @@
-<block wx:if="{{membershipAllowed}}">
+<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" />
+<block wx:elif="{{membershipAllowed}}">
 <view class="profile-editor imc-theme">
   <view class="editor-card">
     <button class="avatar-picker" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar" disabled="{{loading || saving}}" aria-label="选择微信头像"><view class="editor-avatar"><image wx:if="{{draftAvatar || avatar}}" src="{{draftAvatar || avatar}}" mode="aspectFill" binderror="avatarFailed" /><text wx:else>{{initials}}</text></view><text class="avatar-action">选择微信头像</text></button>

@@ -1,4 +1,5 @@
-<view wx:if="{{membershipAllowed}}" class="leave-page">
+<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" />
+<view wx:elif="{{membershipAllowed}}" class="leave-page">
   <block wx:if="{{mode === 'list'}}">
     <button class="leave-primary" bindtap="newRequest">发起请假</button>
     <view class="leave-heading">我的请假</view>

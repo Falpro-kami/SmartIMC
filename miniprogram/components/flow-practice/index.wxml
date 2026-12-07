@@ -1,0 +1,20 @@
+<view class="practice">
+  <view class="bar"><text>使用导览 · 示例数据</text><button wx:if="{{!done}}" class="skip" bindtap="leave">跳过本流程</button></view>
+  <content-skeleton wx:if="{{loading}}" label="准备练习" />
+  <view wx:elif="{{error}}" class="sheet"><text>{{error}}</text><button class="primary" bindtap="load">重试</button></view>
+  <block wx:else>
+    <text class="kicker">{{title}} · {{done ? '已完成' : (stage + 1) + ' / ' + total}}</text>
+    <text class="heading">{{done ? '流程结果' : heading}}</text>
+    <text class="hint">{{done ? receipt : hint}}</text>
+    <view wx:if="{{(!done && rows.length) || answers.length || (!done && field)}}" class="sheet">
+      <block wx:if="{{!done}}"><view class="row" wx:for="{{rows}}" wx:key="0"><text>{{item[0]}}</text><text>{{item[1]}}</text></view></block>
+      <view class="row" wx:for="{{answers}}" wx:key="0"><text>{{item[0]}}</text><text>{{item[1]}}</text></view>
+      <view wx:if="{{!done && field}}" class="field">
+        <text>{{field.label}}</text>
+        <view wx:if="{{field.options}}" class="choices"><button wx:for="{{field.options}}" wx:key="*this" class="choice {{value === item ? 'selected' : ''}}" data-value="{{item}}" bindtap="choose" aria-pressed="{{value === item}}">{{item}}</button></view>
+        <textarea wx:else auto-height maxlength="300" value="{{value}}" bindinput="change" aria-label="{{field.label}}" />
+      </view>
+    </view>
+    <view class="actions"><button wx:if="{{stage > 0 && !done}}" bindtap="previous">上一步</button><button wx:if="{{done}}" class="primary" bindtap="leave">继续导览</button><button wx:else class="primary" disabled="{{!valid}}" bindtap="advance">{{action}}</button></view>
+  </block>
+</view>

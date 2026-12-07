@@ -1,4 +1,5 @@
-<block wx:if="{{membershipAllowed}}">
+<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" />
+<block wx:elif="{{membershipAllowed}}">
 <view class="directory-page imc-theme">
   <content-skeleton wx:if="{{loading && !members.length}}" layout="people" label="正在读取成员" />
   <view wx:if="{{error}}" class="error"><text>{{error}}</text><button bindtap="loadMembers">重试</button></view>

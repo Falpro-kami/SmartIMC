@@ -5,6 +5,7 @@ function wrap(definition, service = membership) {
     if (!page._memberVisible || page._memberActive || page._memberUnloaded) return;
     page._memberActive = true;
     page.setData({ membershipAllowed: true });
+    if (page.data.practiceFlow) return;
     if (!page._memberLoaded) {
       page._memberLoaded = true;
       page._memberEverLoaded = true;
@@ -12,7 +13,12 @@ function wrap(definition, service = membership) {
     }
     return definition.onShow && definition.onShow.call(page);
   };
-  wrapped.onLoad = function(options) { this._memberOptions = options; };
+  wrapped.onLoad = function(options) {
+    this._memberOptions = options;
+    if (options?.practice && require('./quick-guide').routeMatches(options.practice, this.route, options)) {
+      this.setData({practiceFlow:options.practice});
+    }
+  };
   wrapped.onShow = function() {
     this._memberVisible = true;
     this._memberActive = false;
@@ -24,7 +30,7 @@ function wrap(definition, service = membership) {
       if (!state.approved) {
         if (state.phase !== 'checking') this._memberLoaded = false;
         this.setData({ membershipAllowed: false });
-        if (this._memberActive && definition.onHide) definition.onHide.call(this);
+        if (this._memberActive && !this.data.practiceFlow && definition.onHide) definition.onHide.call(this);
         this._memberActive = false;
       } else if (this._memberVisible && !this._memberChecking) activate(this);
     });
@@ -32,7 +38,7 @@ function wrap(definition, service = membership) {
   };
   wrapped.onHide = function() {
     this._memberVisible = false;
-    if (this._memberActive && definition.onHide) definition.onHide.call(this);
+    if (this._memberActive && !this.data.practiceFlow && definition.onHide) definition.onHide.call(this);
     this._memberActive = false;
   };
   wrapped.onUnload = function() {
@@ -42,7 +48,10 @@ function wrap(definition, service = membership) {
   };
   for (const [name, method] of Object.entries(definition)) {
     if (typeof method !== 'function' || !['onReachBottom', 'onPullDownRefresh', 'onShareAppMessage', 'onReady'].includes(name)) continue;
-    wrapped[name] = function(...args) { if (this.data.membershipAllowed && this._memberActive) return method.apply(this, args); };
+    wrapped[name] = function(...args) {
+      if (this.data.practiceFlow && name === 'onPullDownRefresh') return wx.stopPullDownRefresh();
+      if (this.data.membershipAllowed && this._memberActive && !this.data.practiceFlow) return method.apply(this, args);
+    };
   }
   return wrapped;
 }

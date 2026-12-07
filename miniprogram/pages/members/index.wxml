@@ -1,4 +1,5 @@
-<block wx:if="{{membershipAllowed}}">
+<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" />
+<block wx:elif="{{membershipAllowed}}">
 <view class="members-page imc-theme">
   <view class="heading"><text>IMC 成员与权限</text></view>
   <view wx:if="{{error}}" class="error">{{error}}</view>

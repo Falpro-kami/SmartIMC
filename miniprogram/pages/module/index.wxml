@@ -1,4 +1,5 @@
-<block wx:if="{{membershipAllowed}}">
+<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" />
+<block wx:elif="{{membershipAllowed}}">
 <view class="module-page imc-theme {{weeklyView === 'template-preview' || weeklyView === 'submission-preview' ? 'document-page' : ''}}">
   <view wx:if="{{settingsTarget}}"><view wx:if="{{settingsRedirectError}}" class="admin-error"><text>页面打开失败，请重试。</text><button bindtap="openSettingsRedirect">重试</button></view><view wx:else class="admin-state">正在打开页面…</view></view>
   <team-announcements wx:elif="{{announcementsMode}}" initial-id="{{announcementId}}" compose="{{composeAnnouncement}}" />

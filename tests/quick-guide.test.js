@@ -5,19 +5,22 @@ const vm = require('node:vm');
 const { createRequire } = require('node:module');
 const access = require('../cloudfunctions/memberAccess/access');
 const { stepsFor } = require('../miniprogram/utils/quick-guide');
+const { available, routeMatches } = require('../miniprogram/utils/quick-guide');
 const database = require('./helpers/memory-db');
 const member = (roles = [], status = 'active') => ({ teamId: 'IMC', status, roles });
 
 test('导览使用业务实际权限，多角色合并，未入组或停用无导览', () => {
   const steps = (...roles) => stepsFor(access.present(member(roles)));
   const base = steps();
-  assert.deepEqual(base.map(s => s.target), ['messages','weekly','approvals','knowledge','profile','replay']);
-  assert.match(steps('leader')[2].text, /请假/);
-  assert.match(steps('weekly_admin')[1].text, /循环计划/);
+  const ids = list => list.map(s => s.id);
+  for (const id of ['report','expense','leave','library','drive','chat','device']) assert.ok(ids(base).includes(id));
+  assert.ok(ids(steps('leader')).includes('approve'));
+  assert.ok(ids(steps('weekly_admin')).includes('report-publish'));
   assert.ok(steps('five_s_admin').some(s => s.target === 'lab-equipment'));
-  assert.deepEqual(steps('academic_admin','finance_admin','super_admin').map(s => s.target),
-    ['messages','weekly','approvals','finance','weekly-sharing','knowledge','profile','members','replay']);
-  assert.ok(!steps('super_admin').some(s => s.target === 'finance'));
+  const combined = ids(steps('academic_admin','finance_admin','super_admin'));
+  for (const id of ['share-review','verify','members','backup','report-publish']) assert.ok(combined.includes(id));
+  assert.equal(new Set(combined).size, combined.length);
+  assert.ok(!ids(steps('super_admin')).includes('verify'));
   for (const status of ['pending','disabled','removed']) assert.deepEqual(stepsFor(access.present(member([],status))), []);
 });
 
@@ -49,12 +52,13 @@ test('真实成员接口在入组审批后开启导览，仅本人能标记完�
 });
 
 test('跨页聚焦、返回、完成、重看及跳过复用同一导览', async () => {
-  let definition, page, switched;
+  let definition, page, switched, moduleNav;
   const saved = new Map(), marked = [];
   const result = { member:access.present(member()), accountCode:'guide-user', guidePending:true };
   const wx = {
     getStorageSync: k => saved.get(k), setStorageSync: (k,v) => saved.set(k,v),
     switchTab: args => { switched = args.url; args.complete(); }, showToast() {},
+    navigateTo: args => { moduleNav = args; args.complete(); },
     getWindowInfo: () => ({windowWidth:390,windowHeight:780}),
     createSelectorQuery() {
       return { in() {return this;}, select() {return this;}, boundingClientRect() {return this;},
@@ -75,12 +79,21 @@ test('跨页聚焦、返回、完成、重看及跳过复用同一导览', async
   let view = await mount('index');
   assert.equal(view.data.step.target, 'messages');
   assert.ok(view.data.ring);
-  view.next(); assert.equal(switched,'/pages/workbench/index');
-  view = await mount('workbench');
-  assert.equal(view.data.step.target,'weekly');
-  view.next(); view.back(); assert.equal(view.data.step.target,'weekly');
-  view.next(); view.next(); view.next();
-  view = await mount('profile'); view.next();
+  view.finish(); assert.deepEqual(marked,[]);
+  view.next(); assert.equal(moduleNav.url,'/pages/messages/index?practice=inbox');
+  await view.refresh(); assert.equal(view.data.step.id,'inbox');
+  moduleNav.events.practiceReturn({id:'inbox',advance:true});
+  await view.refresh(); assert.equal(view.data.step.id,'notice');
+  const remaining = stepsFor(result.member).slice(1,-1);
+  for (const [i,step] of remaining.entries()) {
+    if (view.data.tab !== step.tab) {
+      assert.equal(switched,'/pages/'+step.tab+'/index');
+      view=await mount(step.tab);
+    }
+    assert.equal(view.data.step.id,step.id);
+    view.skip(); assert.deepEqual(marked,[],'skipping block '+i);
+  }
+  view.skip(); view.back(); assert.equal(view.data.step.id,'finish');
   assert.match(view.data.step.text,/使用导览/);
   view.next(); assert.equal(view.data.step,null);
   assert.deepEqual(marked,['guide-user']);
@@ -88,5 +101,52 @@ test('跨页聚焦、返回、完成、重看及跳过复用同一导览', async
   view = await mount('profile'); assert.equal(view.data.step,null);
   await view.refresh(true); assert.equal(switched,'/pages/index/index');
   view = await mount('index'); assert.equal(view.data.number,1);
-  view.skip(); assert.equal(view.data.step,null);
+  view.skip(); assert.equal(view.data.step.id,'notice');
+});
+
+test('每个流程在空业务库也有可操作的样例；权限与真实路由一致', async () => {
+  const manager = access.present({...member(['super_admin','finance_admin','academic_admin','leader']), _id:require('../miniprogram/config/sharing').reviewerId});
+  const scenarios = available(manager);
+  let component;
+  vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/components/flow-practice/index'),'utf8'), {
+    Component: d => {component=d;}, wx:{setNavigationBarTitle(){}},
+    require: name => name.endsWith('/access') ? {get: async () => ({member:manager})} : {available}
+  });
+  for (const flow of scenarios) {
+    const [path,query] = flow.url.slice(1).split('?');
+    const options = Object.fromEntries(new URLSearchParams(query));
+    assert.equal(routeMatches(flow.id,path,options),true);
+    assert.equal(routeMatches(flow.id,'pages/index/index',{}),false);
+    const pageWxml = fs.readFileSync(require.resolve('../miniprogram/'+path+'.wxml'),'utf8');
+    assert.match(pageWxml,/<flow-practice wx:if=/);
+    const v = {...component.methods,data:{flowId:flow.id},setData(p){Object.assign(this.data,p);}};
+    await v.load();
+    for (const [i,screen] of flow.screens.entries()) {
+      assert.equal(v.data.stage,i);
+      if (screen.field?.options) {
+        assert.equal(v.data.valid,false); v.advance(); assert.equal(v.data.stage,i);
+        v.choose({currentTarget:{dataset:{value:screen.field.options.at(-1)}}});
+      } else if (screen.field) {
+        v.change({detail:{value:' '}}); assert.equal(v.data.valid,false);
+        v.change({detail:{value:'演练输入'}});
+      }
+      assert.ok(Array.isArray(v.data.rows));
+      v.advance();
+    }
+    assert.equal(v.data.receipt,flow.receipt);
+    assert.equal(v.data.done,true);
+  }
+});
+
+test('导览深链只加载样例，普通业务入口继续走原有加载流程', async () => {
+  const state={approved:true};
+  const wrap=require('../miniprogram/utils/member-page');
+  const service={current:()=>state,ensure:async()=>state,subscribe:fn=>{fn(state);return ()=>{};}};
+  for (const practice of ['report',undefined]) {
+    let calls=0;
+    const p={...wrap({onLoad(){calls++;},onShow(){calls++;},onHide(){calls++;},onUnload(){calls++;}},service),
+      route:'pages/module/index',setData(data){Object.assign(this.data,data);}};
+    p.onLoad({id:'weekly',practice}); await p.onShow(); p.onHide(); p.onUnload();
+    assert.equal(calls,practice ? 0 : 4);
+  }
 });

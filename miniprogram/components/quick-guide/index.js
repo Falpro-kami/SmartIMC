@@ -41,8 +41,10 @@ Component({
       } else {
         const selected = tour.steps[tour.index];
         tour.steps = steps;
-        const index = steps.findIndex(step => step.tab === selected.tab && step.target === selected.target);
+        const index = steps.findIndex(step => step.id === selected.id);
         tour.index = index < 0 ? 0 : index;
+        if (tour.returned === selected.id && index >= 0) tour.index = Math.min(index + 1, steps.length - 1);
+        tour.returned = '';
       }
       this.go(tour.index);
     },
@@ -75,14 +77,14 @@ Component({
     },
     measure(step, epoch, attempt) {
       if (epoch !== this._epoch || !this.visible()) return;
-      const page = currentPage(), header = step.target === 'messages';
-      const owner = header ? page.selectComponent('#guide-header') : page;
+      const page = currentPage(), header = step.target === 'messages', bubble = step.target === 'assistant';
+      const owner = header ? page.selectComponent('#guide-header') : bubble ? page.selectComponent('#assistant-bubble') : page;
       const retry = () => {
         if (attempt < 8) this._timer = setTimeout(() => this.measure(step, epoch, attempt + 1), 90);
       };
       if (!owner) { retry(); return; }
-      const q = header ? owner.createSelectorQuery() : wx.createSelectorQuery();
-      q.select(header ? '.notification-button' : '#guide-' + step.target).boundingClientRect();
+      const q = header || bubble ? owner.createSelectorQuery() : wx.createSelectorQuery();
+      q.select(header ? '.notification-button' : bubble ? '.assistant-bubble' : '#guide-' + step.target).boundingClientRect();
       if (!header) q.select('#guide-header').boundingClientRect();
       q.selectViewport().scrollOffset();
       q.exec(values => {
@@ -90,8 +92,8 @@ Component({
         const rect = values[0];
         if (!rect || !rect.height) { retry(); return; }
         const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
-        const height = win.windowHeight, sticky = header ? 0 : Math.max(0, values[1]?.bottom || 0);
-        if (!header && attempt < 2 && (rect.top < sticky + 6 || rect.bottom > height - 74)) {
+        const height = win.windowHeight, sticky = header || bubble ? 0 : Math.max(0, values[1]?.bottom || 0);
+        if (!header && !bubble && attempt < 2 && (rect.top < sticky + 6 || rect.bottom > height - 74)) {
           const scroll = values[2]?.scrollTop || 0;
           wx.pageScrollTo({ scrollTop: Math.max(0, scroll + rect.top - sticky - 16), duration: 0, complete: retry });
           return;
@@ -103,15 +105,25 @@ Component({
           position: top - 64 > height - bottom ? 'upper' : 'lower' });
       });
     },
-    back() { if (tour && tour.index > 0) this.go(tour.index - 1); },
+    back() { if (tour && tour.index > 0 && tour.index < tour.steps.length - 1) this.go(tour.index - 1); },
     next() {
-      if (!tour || this._switching) return;
-      if (tour.index === tour.steps.length - 1) this.finish();
-      else this.go(tour.index + 1);
+      if (!tour || this._switching || this._opening || !this.visible()) return;
+      const session = tour, step = session.steps[session.index];
+      if (step.id === 'finish') return this.finish();
+      this._opening = true;
+      wx.navigateTo({ url: step.url + (step.url.includes('?') ? '&' : '?') + 'practice=' + step.id,
+        events: { practiceReturn: value => {
+          if (tour === session && value?.id === step.id && session.steps[session.index]?.id === step.id)
+            session.returned = value.advance ? step.id : '';
+        } },
+        fail: () => wx.showToast({ title: '打开失败，请重试', icon: 'none' }),
+        complete: () => { this._opening = false; } });
     },
-    skip() { this.finish(); wx.showToast({ title: '可在「我的 → 使用导览」重看', icon: 'none' }); },
+    skip() {
+      if (tour && !this._opening && this.visible() && tour.index < tour.steps.length - 1) this.go(tour.index + 1);
+    },
     finish() {
-      if (!tour) return;
+      if (!tour || !this.visible() || this.data.step?.id !== 'finish' || tour.steps[tour.index]?.id !== 'finish') return;
       const id = tour.id;
       tour = null;
       this._epoch++;

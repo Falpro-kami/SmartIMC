@@ -1,2 +1,3 @@
-<assistant-panel wx:if="{{membershipAllowed}}" />
+<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" />
+<assistant-panel wx:elif="{{membershipAllowed}}" />
 <membership-gate wx:else />

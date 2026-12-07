@@ -1,4 +1,5 @@
-<block wx:if="{{membershipAllowed}}">
+<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" />
+<block wx:elif="{{membershipAllowed}}">
 <view class="equipment-page imc-theme">
   <view class="controls">
     <view class="search-row">

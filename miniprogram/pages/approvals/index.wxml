@@ -1,4 +1,5 @@
-<block wx:if="{{membershipAllowed}}">
+<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" />
+<block wx:elif="{{membershipAllowed}}">
 <view class="approvals-page imc-theme">
   <view class="approval-tabs">
     <button wx:for="{{tabs}}" wx:key="id" class="approval-tab {{activeTab === item.id ? 'approval-tab-selected' : ''}}" data-id="{{item.id}}" bindtap="switchTab">{{item.label}}</button>

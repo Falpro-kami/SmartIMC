@@ -1,0 +1,23 @@
+.practice { padding:16px 18px calc(24px + env(safe-area-inset-bottom)); color:#192b43; max-width:600px; margin:auto; }
+.bar,.actions,.row,.choices { display:flex; align-items:center; gap:12px; }
+.bar,.row { justify-content:space-between; }
+.bar { color:#425e86; font-size:13px; border-bottom:1px solid #dbe5f0; padding-bottom:10px; }
+.practice button { width:auto; margin:0; padding:8px 13px; line-height:1.5; font-size:15px; font-weight:500; border-radius:8px; background:white; color:#405673; }
+.practice button::after { border:0; }
+.bar .skip { font-size:13px; background:transparent; }
+.kicker,.heading,.hint { display:block; }
+.kicker { margin:24px 0 7px; font-size:13px; color:#637389; }
+.heading { font-size:22px; font-weight:650; }
+.hint { margin:8px 0 18px; font-size:15px; line-height:1.65; }
+.sheet { border:1px solid #dce4ef; border-radius:12px; padding:6px 14px; background:white; }
+.row { padding:12px 0; font-size:14px; line-height:1.55; border-bottom:1px solid #edf0f5; }
+.row:last-child { border:0; }
+.row text:first-child { flex:none; color:#596c84; }
+.row text:last-child { text-align:right; overflow-wrap:anywhere; }
+.field { padding:12px 0; font-size:15px; }
+.choices { flex-wrap:wrap; margin-top:10px; }
+.practice .choice,.field textarea { border:1px solid #c7d5e7; }
+.practice .selected,.practice .primary { background:#e7efff; color:#204f9f; }
+.field textarea { width:100%; margin-top:10px; padding:10px; box-sizing:border-box; border-radius:8px; }
+.actions { justify-content:flex-end; margin-top:18px; }
+.practice button[disabled] { color:#8190a1; background:#edf0f5; }

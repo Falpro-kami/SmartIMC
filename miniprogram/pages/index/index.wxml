@@ -11,7 +11,7 @@
         <button wx:for="{{todos}}" wx:key="id" class="home-row" data-id="{{item.id}}" bindtap="openTodo"><view class="home-row-symbol"><imc-icon name="{{item.periodId || item.sharingTaskId || item.leaveId || item.financeClaimId ? 'file' : 'users'}}" size="{{20}}" background /></view><view class="home-row-main"><text class="home-row-title">{{item.title}}</text><text class="home-row-meta">{{item.type}}<text wx:if="{{item.timeRange || item.dateLabel}}"> · {{item.timeRange || item.dateLabel}}</text></text></view><text class="todo-status">{{item.statusLabel || '待审批'}}</text><text class="home-arrow">›</text></button>
       </view>
       <view class="home-section motion-enter">
-        <view class="section-heading"><text>团队公告</text><button bindtap="openAnnouncements">全部<text class="home-arrow">›</text></button></view>
+        <view class="section-heading" id="guide-announcement"><text>团队公告</text><button bindtap="openAnnouncements">全部<text class="home-arrow">›</text></button></view>
         <text wx:if="{{!announcements.length}}" class="home-empty">暂无公告</text>
         <button wx:for="{{announcements}}" wx:key="id" class="home-row" data-id="{{item.id}}" bindtap="openAnnouncement"><view class="home-row-symbol"><imc-icon name="megaphone" tone="primary" size="{{20}}" background /></view><view class="home-row-main"><view class="announcement-title-line"><text wx:if="{{item.pinned}}" class="pinned-tag">置顶</text><text class="home-row-title">{{item.title}}</text></view><text class="home-row-meta">{{item.authorName}} · {{item.dateLabel}}</text></view><text class="home-arrow">›</text></button>
         <button wx:if="{{canManage}}" class="publish-link" bindtap="publishAnnouncement">发布公告</button>

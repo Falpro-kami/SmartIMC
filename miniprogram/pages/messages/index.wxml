@@ -1,4 +1,5 @@
-<block wx:if="{{membershipAllowed}}">
+<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" />
+<block wx:elif="{{membershipAllowed}}">
   <view class="messages-page imc-theme">
     <view class="messages-toolbar">
       <view wx:if="{{selecting}}" class="selection-tools">
