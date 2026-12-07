@@ -42,6 +42,17 @@ function fixture() {
 }
 const rejected = (promise, code) => assert.rejects(promise, error => error.businessCode === code);
 
+test('领导可查看跨队报名及交件状态，作品和审批信息仍按业务身份隔离', async () => {
+  const f = fixture(); await f.publish(); await f.register();
+  const only = (await f.call(CHEN,'teams',{eventId:EID})).teams[0];
+  assert.deepEqual(Object.keys(only).sort(),['id','name','leaderName','memberNames','registrationState','submitted'].sort());
+  assert.equal(only.submitted,false);
+  assert.equal((await f.get(CHEN)).event.canReview,false);
+  await rejected(f.call(C,'teams',{eventId:EID}),'FORBIDDEN');
+  f.db.put('teamMembers',CHEN,f.member([]));
+  await rejected(f.call(CHEN,'teams',{eventId:EID}),'FORBIDDEN');
+});
+
 test('部署后的每周分享入口能加载挑战赛模块并执行列表查询', async () => {
   const f = fixture();
   const sharing = createSharing(f.db, {}, access, () => START, {});

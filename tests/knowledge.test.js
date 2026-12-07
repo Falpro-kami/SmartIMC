@@ -7,6 +7,23 @@ const retrieval = require('../cloudfunctions/imcAssistant/retrieval');
 const { countTokens, systemPrompt, fitEvidence, OUTPUT_TOKENS } = require('../cloudfunctions/imcAssistant/context-budget');
 
 const active = { teamId: 'IMC', status: 'active', roles: [] };
+test('领导检索团队进度仅返回摘要，撤销角色后旧引用失效', async () => {
+  const snapshot = {teamId:'IMC',revision:1};
+  const db = database({
+    financeClaims:{f:{...snapshot,ownerId:'other',ownerName:'甲',category:'物料',amount:12,status:'已签字',description:'private'}},
+    leaveRequests:{l:{...snapshot,ownerId:'other',ownerName:'甲',reviewerId:'else',status:'approved',startMs:1000,endMs:2000,reason:'private'}},
+    challengeEvents:{e:{...snapshot,status:'published',name:'比赛',startMs:1,endMs:2000}},
+    challengeTeams:{g:{...snapshot,eventId:'e',name:'一队',memberNames:['甲'],work:{file:{name:'private'}}}}
+  });
+  const service = business(db), leader = {...active,_id:'lead',roles:['leader']};
+  for (const [source,kind] of [['finance','finance'],['leave','leaveSchedule'],['challenge','challengeTeamProgress']]) {
+    const item = (await service.lookup(leader,{source,scope:'team'})).find(r=>r.kind===kind);
+    assert.ok(item,source);
+    assert.doesNotMatch(item.text,/private/);
+    assert.equal(await service.canReadCitation(leader,item),true);
+    assert.equal(await service.canReadCitation({...leader,roles:[]},item),false);
+  }
+});
 test('云盘接收超出普通附件限制的任意格式，移动分区保留附件和版本校验', async t => {
   const prefix = require('../cloudfunctions/imcAssistant/knowledge-files').storagePrefix;
   const size = 101 * 1024 ** 2;

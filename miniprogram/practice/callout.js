@@ -2,7 +2,7 @@
 const actions = {
   eventName:'填写赛事名称', eventCover:'选择封面', eventIntro:'上传介绍文件', groupName:'填写组名',
   leaveReason:'填写请假事由', updateNote:'填写原因', send:'点击发送',
-  changeFilter:'点这里看未读', toggleMessage:'点开消息', openMessage:'查看关联事项',
+  toggleSchedule:'查看团队安排', changeFilter:'点这里看未读', toggleMessage:'点开消息', openMessage:'查看关联事项',
   selectAnnouncement:'点开公告', newAnnouncement:'点这里写公告', saveAnnouncement:'点击发布',
   enterPeriod:'点这里填周报', teamFromList:'查看团队提交', toggleTeamContent:'点开成员周报',
   newPeriod:'点这里发布', savePeriod:'点击保存', openApproval:'查看申请详情',
@@ -24,6 +24,7 @@ const entries = {
   members:'进入成员管理', backup:'查看备份', expiry:'查看到期时间', replay:'从这里重看'
 };
 function actionLabel(focus, flow) {
+  if (focus === 'changeTab' && flow === 'contest-progress') return '查看报名队伍';
   if (focus === 'open' && flow === 'drive') return '点开云盘文件';
   return actions[focus] || '';
 }

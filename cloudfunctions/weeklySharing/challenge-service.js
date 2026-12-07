@@ -34,7 +34,7 @@ module.exports = function challenge(db, cloud, access, clock = Date.now, storage
   function eventView(row, member, config) {
     return { id: row._id, name: row.name, startMs: row.startMs, endMs: row.endMs, phase: p.phase(row, clock()),
       revision: row.revision, cover: p.fileView(row.cover), intro: p.fileView(row.intro), groupCount: row.groupCount || 0, workCount: row.workCount || 0,
-      canApproveCancellation: p.cancellationReviewer(member), canManage: p.manage(member), canReview: p.review(member, config), canRegister: clock() < row.endMs,
+      canSeeTeamProgress: (member.roles || []).includes('leader'), canApproveCancellation: p.cancellationReviewer(member), canManage: p.manage(member), canReview: p.review(member, config), canRegister: clock() < row.endMs,
       results: clock() >= row.endMs && row.results ? { revision: row.results.revision, headers: row.results.headers,
         entries: row.results.entries.map(({ groupName, score, rank, values }) => ({ groupName, score, rank, values })),
         file: p.fileView(row.results.file), publishedMs: row.results.publishedMs } : null };
@@ -186,14 +186,18 @@ module.exports = function challenge(db, cloud, access, clock = Date.now, storage
   }
   async function teams(id, data) {
     const member = await actor(id), config = await settings();
-    if (!p.review(member, config)) reject('FORBIDDEN', '仅高创和陈老师可查看报名队伍。');
+    if (!p.review(member, config) && !(member.roles || []).includes('leader')) reject('FORBIDDEN', '无权查看报名队伍。');
     const row = await event(db, data.eventId), offset = data.offset || 0;
     if (!revision(offset)) reject('INVALID_INPUT', '分页参数不正确。');
     const found = await db.collection('challengeTeams').where({ teamId: 'IMC', eventId: row._id }).orderBy('createdMs', 'asc').orderBy('_id', 'asc').skip(offset).limit(21).get();
     const currentMember = await actor(id);
-    if (!p.review(currentMember, await settings())) reject('FORBIDDEN', '查看权限已变化。');
+    const full = p.review(currentMember, await settings());
+    if (!full && !(currentMember.roles || []).includes('leader')) reject('FORBIDDEN', '查看权限已变化。');
     const selected = found.data.slice(0, 20);
-    return { ok: true, teams: selected.map(team => teamView(team, currentMember, row)), nextOffset: offset + selected.length, hasMore: found.data.length > 20 };
+    return { ok: true, teams: selected.map(team => full ? teamView(team, currentMember, row) : ({
+      id:team._id, name:team.name, leaderName:team.leaderName, memberNames:team.memberNames || [],
+      registrationState:p.registrationState(team), submitted:!!team.work
+    })), nextOffset: offset + selected.length, hasMore: found.data.length > 20 };
   }
   async function cancellations(id, data) {
     const requireReviewer = async () => {

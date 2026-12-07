@@ -89,9 +89,9 @@ module.exports = {
       return {
         announcementsMode: flow.startsWith('notice'),
         weeklyMode: flow.startsWith('report'),
-        financeMode: ['expense', 'verify'].includes(flow),
+        financeMode: ['expense', 'expense-overview', 'verify'].includes(flow),
         sharingMode: flow.startsWith('share'),
-        sharingSchedule: flow === 'share-review',
+        sharingSchedule: ['share-review','share-schedule'].includes(flow),
         challengeMode: flow.startsWith('contest'),
         adminMode: ['backup', 'expiry'].includes(flow) ? flow : '',
         adminLoading: false,
@@ -126,7 +126,7 @@ module.exports = {
           : leave;
       return {
         mode: nested ? 'detail' : 'list',
-        rows: [leave],
+        rows: [leave], canSeeSchedule:flow === 'leave-schedule', scope:'mine',
         detail: detail(record || leave, flow === 'approve' && previous?.data.activeTab === 'pending'),
         types: ['事假', '病假', '其他'],
         reviewers: [{ name: '示例领导' }],
@@ -142,6 +142,7 @@ module.exports = {
         }
       };
     },
+    toggleSchedule: ({set}) => set({scope:'schedule',rows:[{id:'demo-leave',title:'示例成员小林',timeRange:'12月7日下午'}]}),
     newRequest: ({ set }) => set({ mode: 'new' }),
     openRequest: ({ set, data, key }) =>
       set({ mode: 'detail', detail: data.rows.find((r) => r.id === key.id) }),

@@ -53,7 +53,7 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
     const member = await authorize(id);
     const row = await task(db, event.taskId);
     if (row.kind === 'free' && event.scheduleOnly === true) reject('INVALID_INPUT', '自由分享没有值班安排。');
-    if (event.scheduleOnly === true && !policy.reviewer(member)) {
+    if (event.scheduleOnly === true && !policy.reviewer(member) && !policy.leader(member)) {
       const now = clock(), week = policy.weekWindow(now);
       await authorize(id);
       if (row.startMs > week.nextStartMs) reject('FORBIDDEN', '该周排班尚未开放。');
@@ -68,7 +68,7 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
       if ((await task(db, row._id)).revision !== row.revision) reject('CONFLICT', '分享内容已更新，请重新打开。');
     }
     const currentMember = await authorize(id);
-    if (event.scheduleOnly === true && !policy.reviewer(currentMember)) reject('FORBIDDEN', '排班查看权限已变化，请刷新。');
+    if (event.scheduleOnly === true && !policy.reviewer(currentMember) && !policy.leader(currentMember)) reject('FORBIDDEN', '排班查看权限已变化，请刷新。');
     if (!policy.canViewSchedule(row, id, currentMember, clock()) && !policy.canRead(row, id, currentMember) &&
         !(row.kind === 'free' && row.authorId === id)) reject('FORBIDDEN', '你暂时无法查看这条分享。');
     const result = policy.present(row, id, currentMember, clock(), true);
@@ -79,7 +79,7 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
     const actor = await authorize(id), manages = policy.manager(actor);
     const offset = event.offset === undefined ? 0 : event.offset;
     if (!Number.isSafeInteger(offset) || offset < 0 || !['all', 'pending', 'completed', 'incomplete', 'review', 'archived', 'history'].includes(event.filter || 'all')) reject('INVALID_INPUT', '任务筛选参数不正确。');
-    const ordinary = !policy.reviewer(actor);
+    const overview = policy.leader(actor), ordinary = !policy.reviewer(actor) && !overview;
     const history = event.filter === 'history' || ordinary && event.filter === 'archived';
     const reviewQueue = event.filter === 'review';
     const filter = { teamId: 'IMC' }, now = clock();
@@ -107,14 +107,14 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
     if (reviewQueue) conditions.push(db.command.or([{ reviewState: 'pending' }, { 'changeRequest.state': 'pending' }]));
     else if (history) conditions.push({ startMs: db.command.lt(window.startMs) });
     else if (ordinary) conditions.push(near);
-    else if (!manages) conditions.push(db.command.or([near, assigned]));
+    else if (!manages && !overview) conditions.push(db.command.or([near, assigned]));
     const scopedFilter = conditions.length === 1 ? filter : db.command.and(conditions);
     const result = await db.collection('sharingTasks').where(scopedFilter).orderBy('weekStart', 'desc').orderBy('_id', 'desc').skip(offset).limit(21).get();
     const member = await authorize(id), rows = result.data.slice(0, 20);
-    if (policy.manager(member) !== manages || policy.reviewer(member) !== policy.reviewer(actor)) reject('FORBIDDEN', '排班查看权限已变化，请重新加载。');
+    if (policy.leader(member) !== overview || policy.manager(member) !== manages || policy.reviewer(member) !== policy.reviewer(actor)) reject('FORBIDDEN', '排班查看权限已变化，请重新加载。');
     return { ok: true, tasks: rows.map(row => ordinary || history ? policy.scheduleSummary(row, now) : ({ ...policy.present(row, id, member, now),
       ...(reviewQueue ? { reviewTitle: policy.pendingChange(row) ? row.changeRequest.title : row.submission?.title } : {}) })),
-      canManage: policy.manager(member), isReviewer: policy.reviewer(member), nextOffset: offset + rows.length, hasMore: result.data.length > 20 };
+      canManage: policy.manager(member), teamSchedule: overview, isReviewer: policy.reviewer(member), nextOffset: offset + rows.length, hasMore: result.data.length > 20 };
   }
   async function members(id, event) {
     if (!policy.manager(await authorize(id))) reject('FORBIDDEN', '没有维护值班表的权限。');

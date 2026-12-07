@@ -73,6 +73,24 @@ function fixture(bytes = Buffer.from('%PDF-1.7\nprivate sharing content'), cover
 }
 const forbidden = promise => assert.rejects(promise, error => error.businessCode === 'FORBIDDEN');
 
+test('领导跨周查看值班进度，未公开稿件和审批队列仍受限', async () => {
+  const f = fixture();
+  await f.schedule();
+  await f.submit(await f.upload());
+  f.setTime('2026-10-01T12:00:00');
+  f.db.put('teamMembers',OTHER,f.member(['leader']));
+  const list = await f.call(OTHER,'list');
+  assert.equal(list.teamSchedule,true);
+  assert.ok(list.tasks.some(task=>task.id===tid));
+  const {task} = await f.call(OTHER,'get',{taskId:tid,scheduleOnly:true});
+  assert.equal(task.reviewState,'pending');
+  assert.equal(task.submission,undefined);
+  assert.equal(task.canReview,false);
+  await forbidden(f.call(OTHER,'list',{filter:'review'}));
+  f.db.put('teamMembers',OTHER,f.member([]));
+  await forbidden(f.call(OTHER,'get',{taskId:tid,scheduleOnly:true}));
+});
+
 test('成员可以独立投稿，只有审批后的正文和附件对全队公开，投稿不占用值班', async () => {
   const f = fixture();
   const feed = (actor, extra = {}) => f.call(actor, 'feed', { includeFree: true, ...extra });

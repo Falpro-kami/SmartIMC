@@ -69,7 +69,7 @@ module.exports = function finance(db, storage, access, options = {}) {
     if (!access.allowed(member, 'finance.read.own')) fail('FORBIDDEN', '仅已通过审核的成员可以使用财务报销。');
     const roles = member.roles || [];
     const officer = roles.includes('finance_admin');
-    return { id, finance: !studentOnly && officer, financeDesk: studentOnly && financeDesk && officer,
+    return { id, teamOverview: studentOnly && financeDesk && roles.includes('leader'), finance: !studentOnly && officer, financeDesk: studentOnly && financeDesk && officer,
       reviewer: !studentOnly && roles.includes('academic_admin') && reviewerIds.includes(id) };
   }
   function requireRole(current, role) {
@@ -402,7 +402,12 @@ module.exports = function finance(db, storage, access, options = {}) {
   }
   async function get(id, event) {
     const current = await actor(id), row = await claim(event.claimId);
-    if (!canSee(current, row)) fail('FORBIDDEN', '无权查看该申请。');
+    if (!canSee(current, row)) {
+      if (!current.teamOverview) fail('FORBIDDEN', '无权查看该申请。');
+      const [named] = await deskNames([row]);
+      requireRole(await actor(id), 'teamOverview');
+      return { claim: deskSummary(named) };
+    }
     if (current.reviewer && !current.finance && current.id !== row.ownerId) return { claim: view({ ...row, files: row.approvedFiles }) };
     if (current.financeDesk) {
       const [record] = await deskNames([row]);
@@ -442,16 +447,23 @@ module.exports = function finance(db, storage, access, options = {}) {
     ])]) : filters;
     return (await db.collection('financeClaims').where(where).orderBy('createdMs', 'desc').orderBy('_id', 'desc').limit(limit).get()).data;
   }
+  function deskSummary(row) {
+    const files = deskFiles(row);
+    const { id, ownerId, ownerName, number, category, cents, createdMs, stage, stageLabel, reviewState } = view({ ...row, files: [] });
+    return { id, ownerId, ownerName, number, category, cents, createdMs, stage, stageLabel, reviewState, files: [],
+      invoiceCount: files.filter(file => file.kind === 'invoice').length, submission: submissionLabel(files) };
+  }
   async function deskWeek(id, event) {
-    requireRole(await actor(id), 'financeDesk');
+    const check = async () => {
+      const current = await actor(id);
+      if (!current.financeDesk && !current.teamOverview) fail('FORBIDDEN', '无权查看团队报销。');
+    };
+    await check();
     const rows = await deskRows(event.week, undefined, event.cursor, DESK_PAGE_SIZE + 1);
     const page = await deskNames(rows.slice(0, DESK_PAGE_SIZE));
-    return { weekInfo: deskWeekInfo(event.week), claims: page.map(row => {
-      const files = deskFiles(row);
-      const { id, ownerId, ownerName, number, category, cents, createdMs, stage, stageLabel, reviewState } = view({ ...row, files: [] });
-      return { id, ownerId, ownerName, number, category, cents, createdMs, stage, stageLabel, reviewState, files: [],
-        invoiceCount: files.filter(file => file.kind === 'invoice').length, submission: submissionLabel(files) };
-    }), nextCursor: rows.length > DESK_PAGE_SIZE ? cursorFor(page[page.length - 1]) : null };
+    await check();
+    return { weekInfo: deskWeekInfo(event.week), claims: page.map(deskSummary),
+      nextCursor: rows.length > DESK_PAGE_SIZE ? cursorFor(page[page.length - 1]) : null };
   }
   async function deskProgress(id, event) {
     const { stage, received, version } = event;

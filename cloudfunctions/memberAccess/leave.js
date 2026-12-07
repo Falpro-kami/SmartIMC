@@ -59,16 +59,26 @@ module.exports = function leave(db, access, messages, now = Date.now) {
   }
   async function list(id, event) {
     const scope = event.scope || 'mine', offset = event.offset === undefined ? 0 : event.offset;
-    if (!['mine', 'pending', 'done'].includes(scope) || !Number.isSafeInteger(offset) || offset < 0) reject('INVALID_INPUT', '请假列表参数不正确。');
+    if (!['mine', 'pending', 'done', 'schedule'].includes(scope) || !Number.isSafeInteger(offset) || offset < 0) reject('INVALID_INPUT', '请假列表参数不正确。');
     const actor = await authorize(db, id);
     if (scope !== 'mine' && !leader(actor)) reject('FORBIDDEN', '仅领导可以审批请假。');
+    if (scope === 'schedule') {
+      const result = await db.collection('leaveRequests').where({teamId:access.TEAM_ID,
+        status:db.command.in(['approved','cancel_pending','cancel_rejected'])})
+        .orderBy('startMs','desc').orderBy('_id','desc').skip(offset).limit(51).get();
+      if (!leader(await authorize(db,id))) reject('FORBIDDEN', '无权查看团队请假安排。');
+      const rows = result.data.slice(0,50);
+      return {ok:true, canSeeSchedule:true, requests:rows.map(row => ({
+        id:row._id,title:row.ownerName,timeRange:range(row),statusLabel:'已准假',statusTone:'success'
+      })), nextOffset:offset+rows.length, hasMore:result.data.length>50};
+    }
     const filter = { teamId: access.TEAM_ID, ...(scope === 'mine' ? { ownerId: id } : { reviewerId: id }),
       ...(scope === 'pending' ? { status: db.command.in(PENDING) } : scope === 'done' ? { reviewedBy: id } : {}) };
     const result = await db.collection('leaveRequests').where(filter).orderBy('createdMs', 'desc').orderBy('_id', 'desc').skip(offset).limit(51).get();
     const current = await authorize(db, id);
     if (scope !== 'mine' && !leader(current)) reject('FORBIDDEN', '请假审批权限已变化。');
     const rows = result.data.slice(0, 50);
-    return { ok: true, requests: rows.map(row => ({
+    return { ok: true, canSeeSchedule:leader(current), requests: rows.map(row => ({
       ...summary(scope === 'done' ? { ...row, status: row.reviewedStatus } : row),
       ...(scope === 'mine' ? { title: row.leaveType } : {})
     })), nextOffset: offset + rows.length, hasMore: result.data.length > 50 };

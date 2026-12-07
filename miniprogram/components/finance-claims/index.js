@@ -66,7 +66,7 @@ Component(require('../../practice/component')('finance-claims', {
         this._initialized = true;
         this._offset = data.claims.length;
         const studentFileKinds = data.studentFileKinds || {};
-        const section = data.current.financeDesk ? 'desk' : 'mine';
+        const section = (data.current.financeDesk || data.current.teamOverview) ? 'desk' : 'mine';
         this.setData({ section, current: data.current, studentOnly: data.studentOnly !== false, stages: data.stages, categories: data.categories, week: data.week,
           studentRules: data.studentRules || [], studentFileKinds, categoryChoices: ['全部类别', ...data.categories], categoryIndex: 0,
           feishuEnabled: data.feishuEnabled, claims: data.claims.map(row => finance.claimView(row, studentFileKinds)), hasMore: data.hasMore, loading: false });
@@ -132,7 +132,7 @@ Component(require('../../practice/component')('finance-claims', {
     changeSection(event) {
       const section = event.currentTarget.dataset.section;
       if (this.data.busy || !['mine', 'desk', 'queue', 'week'].includes(section) ||
-          (this.data.studentOnly && section !== 'mine' && section !== 'desk') || (section === 'desk' && !this.data.current.financeDesk) ||
+          (this.data.studentOnly && section !== 'mine' && section !== 'desk') || (section === 'desk' && !this.data.current.financeDesk && !this.data.current.teamOverview) ||
           (section === 'queue' && !this.data.current.finance) || (section === 'week' && !this.data.current.finance && !this.data.current.reviewer)) return;
       this.setData({ section, mode: 'list', detail: null, selection: [], returning: false });
       this.loadList();

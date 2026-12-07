@@ -3,8 +3,12 @@
 <view wx:if="{{membershipAllowed && (!practiceFlow || practiceReady)}}" class="leave-page">
   <block wx:if="{{mode === 'list'}}">
     <button class="{{practiceFocus === 'newRequest' ? 'guide-target' : ''}} leave-primary imc-touch" bindtap="newRequest">发起请假</button>
-    <view class="leave-heading">我的请假</view>
-    <view wx:if="{{rows.length}}" class="leave-panel leave-list">
+    <button wx:if="{{canSeeSchedule}}" class="{{practiceFocus === 'toggleSchedule' ? 'guide-target' : ''}} leave-secondary imc-touch" bindtap="toggleSchedule">{{scope === 'schedule' ? '返回我的请假' : '查看团队请假安排'}}</button>
+    <view class="leave-heading">{{scope === 'schedule' ? '团队已准假安排' : '我的请假'}}</view>
+    <view wx:if="{{scope === 'schedule' && rows.length}}" class="leave-panel leave-list">
+      <view wx:for="{{rows}}" wx:key="id" class="leave-row"><view class="leave-main"><text class="leave-row-title">{{item.title}}</text><text class="leave-meta">{{item.timeRange}}</text></view></view>
+    </view>
+    <view wx:elif="{{rows.length}}" class="leave-panel leave-list">
       <button wx:for="{{rows}}" wx:key="id" class="leave-row imc-touch {{index < 7 ? 'row-arrival' : ''}}" style="--row-delay:{{index * 60}}ms" data-id="{{item.id}}" bindtap="openRequest">
         <view class="leave-main"><text class="leave-row-title">{{item.title}}</text><text class="leave-meta">{{item.timeRange}}</text></view>
         <text class="leave-status status-{{item.statusTone}}">{{item.statusLabel}}</text>

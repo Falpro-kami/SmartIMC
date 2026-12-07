@@ -5,14 +5,14 @@ const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10
 const requestKey = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 14).padEnd(12, '0');
 
 Page(require('../../utils/member-page')({
-  data: { mode: 'list', loading: true, saving: false, error: '', actionError: '', rows: [], hasMore: false, detail: null,
+  data: { mode: 'list', scope:'mine', canSeeSchedule:false, loading: true, saving: false, error: '', actionError: '', rows: [], hasMore: false, detail: null,
     types: ['事假', '病假', '其他'], reviewers: [], reviewerIndex: -1, dialog: '', note: '',
     form: { leaveType: '事假', allDay: true, startDate: '', endDate: '', startTime: '09:00', endTime: '18:00', reason: '' } },
   onLoad(options = {}) {
     const mode = options.id ? 'detail' : options.mode === 'new' ? 'new' : 'list';
     this._id = options.id || '';
     this._key = requestKey();
-    this.setData({ mode, form: { ...this.data.form, startDate: today(), endDate: today() } });
+    this.setData({ mode, scope:options.scope === 'schedule' ? 'schedule' : 'mine', form: { ...this.data.form, startDate: today(), endDate: today() } });
     wx.setNavigationBarTitle({ title: mode === 'detail' ? '请假详情' : mode === 'new' ? '发起请假' : '请假' });
   },
   onShow() {
@@ -35,7 +35,7 @@ Page(require('../../utils/member-page')({
     if (!this._visible || this._unloaded || more === true && (this.data.loading || !this.data.hasMore)) return;
     const epoch = this._epoch = (this._epoch || 0) + 1, mode = this.data.mode;
     const current = () => this._visible && this._epoch === epoch;
-    const cached = mode==='list' && !more && access.peek?.('leaveList',{action:'leaveList',offset:0});
+    const cached = mode==='list' && this.data.scope === 'mine' && !more && access.peek?.('leaveList',{action:'leaveList',offset:0});
     if (cached) {
       this._offset=cached.nextOffset;
       this.setData({rows:cached.requests,hasMore:cached.hasMore});
@@ -55,18 +55,22 @@ Page(require('../../utils/member-page')({
           ...(this.data.detail && this.data.detail.revision !== request.revision ? { dialog: '', actionError: '' } : {}) });
       } else {
         const offset = more === true ? this._offset : 0;
-        const result = await access.leave({ action: 'leaveList', offset });
+        const result = await access.leave({ action: 'leaveList', offset, ...(this.data.scope === 'schedule' ? {scope:'schedule'} : {}) });
         if (!current()) return;
         if (!Array.isArray(result.requests) || !Number.isSafeInteger(result.nextOffset) || result.nextOffset < offset ||
           result.hasMore && result.nextOffset === offset) throw new Error('请假记录读取失败，请重试。');
         this._offset = result.nextOffset;
         const rows = new Map((more === true ? this.data.rows : []).map(row => [row.id, row]));
         result.requests.forEach(row => rows.set(row.id, row));
-        this.setData({ rows: Array.from(rows.values()), hasMore: result.hasMore });
+        this.setData({ rows: Array.from(rows.values()), hasMore: result.hasMore, canSeeSchedule:!!result.canSeeSchedule });
       }
     } catch (error) {
-      if (current()) this.setData({ error: error.message || '请假服务暂时不可用。', ...(mode === 'detail' ? { detail: null, dialog: '' } : {}) });
+      if (current()) this.setData({ error: error.message || '请假服务暂时不可用。', rows:[], hasMore:false, ...(error.code === 'FORBIDDEN' ? {scope:'mine',canSeeSchedule:false} : {}), ...(mode === 'detail' ? { detail: null, dialog: '' } : {}) });
     } finally { if (current()) this.setData({ loading: false }); }
+  },
+  toggleSchedule() {
+    this.setData({scope:this.data.scope === 'schedule' ? 'mine' : 'schedule', rows:[], hasMore:false});
+    return this.load();
   },
   loadMore() { return this.load(true); },
   newRequest() { wx.navigateTo({ url: ROOT + '?mode=new' }); },

@@ -327,6 +327,18 @@ test('finance desk groups authorized claims by Beijing submission week with stab
     await assert.rejects(call(account, 'deskArchive', { week }), { businessCode: 'FORBIDDEN' });
   }
   const own = await call(officer, 'list');
+  const leader = user(8);
+  db.put('teamMembers', leader, {teamId:'IMC', status:'active', roles:['leader']});
+  const overview = await call(leader, 'deskWeek', {week});
+  assert.equal(overview.claims.length, 30);
+  const summary = (await call(leader,'get',{claimId:id(1)})).claim;
+  assert.equal(summary.stageLabel,'已签字');
+  assert.deepEqual(summary.files,[]);
+  assert.equal(summary.transport,undefined);
+  for (const action of ['chunk','deskArchive','deskProgress'])
+    await assert.rejects(call(leader,action,{week,claimId:id(1),stage:1}),{businessCode:'FORBIDDEN'});
+  db.put('teamMembers',leader,{teamId:'IMC',status:'active',roles:[]});
+  await assert.rejects(call(leader,'get',{claimId:id(1)}),{businessCode:'FORBIDDEN'});
   assert.equal(own.current.financeDesk, true);
   assert.deepEqual(own.claims, []);
   assert.equal(own.studentRules.length, 7);

@@ -98,7 +98,7 @@ module.exports = {
         reading,
         filter: reviewer ? 'review' : 'all',
         isReviewer: reviewer,
-        canManage: reviewer,
+        canManage: reviewer, teamSchedule:flow === 'share-schedule',
         tasks: [
           reviewer
             ? {
@@ -109,7 +109,7 @@ module.exports = {
                 reviewLabel: '待审核',
                 submission
               }
-            : task
+            : flow === 'share-schedule' ? {...task, canUpload:false, status:'pending', statusLabel:'待完成'} : task
         ],
         title: submission.title,
         note: '',
@@ -149,17 +149,17 @@ module.exports = {
   },
   'finance-claims': {
     start(flow) {
-      const manage = flow === 'verify';
+      const manage = flow === 'verify', overview = flow === 'expense-overview';
       return {
         mode: 'list',
-        section: manage ? 'desk' : 'mine',
+        section: manage || overview ? 'desk' : 'mine',
         studentOnly: !manage,
-        current: { id: 'demo-person', finance: manage, financeDesk: manage },
+        current: { id: 'demo-person', finance: manage, financeDesk: manage, teamOverview:overview },
         categoryChoices: ['全部', '材料费'],
         formCategoryChoices: ['材料费', '办公费'],
         studentRules: [{ name: '材料费' }],
-        claims: [claim],
-        groups: claimGroups(claim),
+        claims: [overview ? {...claim,files:[]} : claim],
+        groups: claimGroups(overview ? {...claim,files:[]} : claim),
         inboxGroups: claimGroups(claim),
         deskWeekLabel: '本周报销',
         deskWeekRange: '12-07 至 12-13',
@@ -208,7 +208,8 @@ module.exports = {
   'ai-challenge': {
     start: (flow) => ({
       mode: 'list',
-      events: [event],
+      events: [{...event,canSeeTeamProgress:flow === 'contest-progress'}],
+      teams:flow === 'contest-progress' ? [{id:'demo-team', name:'示例一队',leaderName:'小林',membersLabel:'小周',registrationLabel:'已通过',submitted:true}] : [],
       canManage: flow === 'contest-manage',
       members: [{ id: 'demo-member', name: '小周' }],
       leaderName: '小林',

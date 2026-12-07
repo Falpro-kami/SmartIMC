@@ -67,6 +67,12 @@ test('member submits from the form; assigned leader finds and approves it; resul
   assert.ok(!JSON.stringify(f.db.rows('teamMessages')).includes(f.form.reason));
   assert.equal((await f.messages.open(owner, { id: resultMessage.id })).url, '/pages/leave/index?id=' + id);
   assert.equal((await f.leave.detail(owner, { id })).request.statusLabel, '已通过');
+  const schedule = (await f.leave.list(alternate,{scope:'schedule'})).requests;
+  assert.equal(schedule[0].title,'成员甲');
+  assert.ok(schedule[0].timeRange.includes(date));
+  assert.doesNotMatch(JSON.stringify(schedule),/私密事由|病假/);
+  await denied(f.leave.detail(alternate,{id}),'NOT_FOUND');
+  await denied(f.leave.list(owner,{scope:'schedule'}),'FORBIDDEN');
 });
 
 test('only the assigned active leader can see or decide, including against admin wildcard and self-approval', async () => {

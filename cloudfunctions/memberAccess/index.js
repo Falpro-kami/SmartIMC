@@ -51,7 +51,7 @@ const main = async (event = {}, context = {}) => {
     if (event.action === 'withdrawAnnouncement') return await home.withdraw(id, event);
     if (event.action === 'approvals') return await approvals.list(id, event);
     if (event.action === 'leaveReviewers') return await leave.reviewers(id);
-    if (event.action === 'leaveList') return await leave.list(id, { scope: 'mine', offset: event.offset });
+    if (event.action === 'leaveList') return await leave.list(id, { scope: event.scope === 'schedule' ? 'schedule' : 'mine', offset: event.offset });
     if (event.action === 'leaveDetail') return await leave.detail(id, event);
     if (event.action === 'leaveSubmit') return await leave.submit(id, event);
     if (['leaveReview', 'leaveWithdraw', 'leaveCancel', 'leaveReassign'].includes(event.action)) return await leave.change(id, event);

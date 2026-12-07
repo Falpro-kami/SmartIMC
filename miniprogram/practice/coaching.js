@@ -32,6 +32,8 @@ function cue(flow, d, kind) {
         : flow === 'report-publish'
           ? ['newPeriod', '点「发布周报」，设置本期周期。']
           : ['enterPeriod', '点「填写周报」，打开本期表单。'];
+    case 'leave-schedule':
+      return d.scope === 'schedule' ? ['', '可按成员和时段协调工作安排。'] : ['toggleSchedule','点「查看团队请假安排」。'];
     case 'approve':
     case 'track':
     case 'leave':
@@ -45,6 +47,8 @@ function cue(flow, d, kind) {
           ? ['openAction', '核对请假时段和事由，再选择审批结果。']
           : ['', '这里可以看到申请人、审批人和处理状态。'];
       return ['newRequest', '点「发起请假」，填写一条示例申请。'];
+    case 'expense-overview':
+      return mode === 'detail' ? ['', '这里显示报销金额与办理进度。'] : ['openClaim','点开一条团队报销记录，核对金额和办理进度。'];
     case 'verify':
     case 'expense':
       if (mode === 'form') return ['submit', '核对预置发票，填写金额和用途，再提交。'];
@@ -65,6 +69,8 @@ function cue(flow, d, kind) {
       return d.driveFiles?.length
         ? ['open', '点刚上传的示例文件查看详情。']
         : ['uploadDriveFiles', '点「上传」，用预置文件体验上传结果。'];
+    case 'share-schedule':
+      return mode === 'detail' ? ['', '查看本周值班成员与投稿状态。'] : ['openTask','点开示例排班查看任务状态。'];
     case 'share':
     case 'share-review':
       if (kind === 'sharing-feed') return ['schedule', '点「值班安排」查看本周的分享任务。'];
@@ -75,6 +81,9 @@ function cue(flow, d, kind) {
             ? ['review', '阅读稿件，填写意见并选择审核结果。']
             : ['', '这里显示投稿的最新审核状态。'];
       return ['openTask', '点本周的任务，查看投稿或审批详情。'];
+    case 'contest-progress':
+      if (mode !== 'detail') return ['openEvent','点开示例赛事。'];
+      return d.tab === 'teams' ? ['', '这里显示各组报名和作品提交进度。'] : ['changeTab','点「查看报名队伍」。'];
     case 'contest':
     case 'contest-manage':
       if (mode === 'editor') {

@@ -40,7 +40,7 @@ const searchTool = tool(async ({ lookups }) => {
   return runTool(context, () => context.search(lookups));
 }, {
   name: 'search_imc',
-  description: '查询智慧IMC内部资料或实时业务事实。source: knowledge 团队共建文档、团队云盘文件信息及已索引的附件正文，团队制度、操作流程、报销材料要求和文档总结查这里；equipment 设备台账；weekly 周报；sharing 每周分享；challenge AI挑战赛；finance 实际报销记录和进度，默认查本人，财务管理员可查团队；leave 请假；approvals 分派给本人的审批；todos 本人待办；announcements 团队公告；messages 本人消息；directory 成员目录；profile 本人资料；backups 管理员备份。scope=mine 查本人、team 查团队，权限由服务器确定。from/to 用北京时间 YYYY-MM-DD，本周从周一到周日。query 用简短关键词，查指定资料可传资料标题或文件名，列名单、查状态时可省略。weekly 的 includeText 仅在需要阅读周报正文时开启。只看待处理或未读用 pendingOnly。只有 Excel/CSV 整表统计才给 knowledge 项传 table，使用精确文件、工作表和字段名。',
+  description: '查询智慧IMC内部资料或实时业务事实。source: knowledge 团队共建文档、团队云盘文件信息及已索引的附件正文，团队制度、操作流程、报销材料要求和文档总结查这里；equipment 设备台账；weekly 周报；sharing 每周分享；challenge AI挑战赛；finance 实际报销记录和进度，默认查本人，领导、财务管理员可查团队报销金额与进度；leave 请假；approvals 分派给本人的审批；todos 本人待办；announcements 团队公告；messages 本人消息；directory 成员目录；profile 本人资料；backups 管理员备份。scope=mine 查本人、team 查团队，权限由服务器确定。from/to 用北京时间 YYYY-MM-DD，本周从周一到周日。query 用简短关键词，查指定资料可传资料标题或文件名，列名单、查状态时可省略。weekly 的 includeText 仅在需要阅读周报正文时开启。只看待处理或未读用 pendingOnly。只有 Excel/CSV 整表统计才给 knowledge 项传 table，使用精确文件、工作表和字段名。',
   schema: searchSchema
 });
 

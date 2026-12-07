@@ -13,14 +13,14 @@
 </template>
 
 <view class="finance {{mode === 'form' && studentOnly ? 'student-form' : ''}}">
-  <view wx:if="{{mode === 'list' && studentOnly && !current.financeDesk}}" class="group-title student-heading">
+  <view wx:if="{{mode === 'list' && studentOnly && !current.financeDesk && !current.teamOverview}}" class="group-title student-heading">
     <text class="title">我的报销</text>
     <picker class="imc-picker" wx:if="{{current.id}}" range="{{categoryChoices}}" value="{{categoryIndex}}" bindchange="changeStudentCategory">
       <view class="category-picker">{{categoryChoices[categoryIndex]}} <text>▾</text></view>
     </picker>
   </view>
   <view wx:elif="{{mode === 'list'}}" class="tabs">
-    <button wx:if="{{current.financeDesk}}" class="{{section === 'desk' ? 'active' : ''}} imc-touch" data-section="desk" bindtap="changeSection">报销管理</button>
+    <button wx:if="{{current.financeDesk || current.teamOverview}}" class="{{section === 'desk' ? 'active' : ''}} imc-touch" data-section="desk" bindtap="changeSection">{{current.financeDesk ? '报销管理' : '团队报销'}}</button>
     <button class="{{section === 'mine' ? 'active' : ''}} imc-touch" data-section="mine" bindtap="changeSection">我的报销</button>
     <button wx:if="{{!studentOnly && current.finance}}" class="{{section === 'queue' ? 'active' : ''}} imc-touch" data-section="queue" bindtap="changeSection">收件核验</button>
     <button wx:if="{{!studentOnly && (current.finance || current.reviewer)}}" class="{{section === 'week' ? 'active' : ''}} imc-touch" data-section="week" bindtap="changeSection">周度归档</button>
@@ -36,7 +36,7 @@
 
   <block wx:if="{{mode === 'list' && (!loading || appending)}}">
     <block wx:if="{{section === 'mine'}}">
-      <picker wx:if="{{current.financeDesk}}" class="desk-category imc-picker" range="{{categoryChoices}}" value="{{categoryIndex}}" bindchange="changeStudentCategory" disabled="{{busy}}">
+      <picker wx:if="{{current.financeDesk || current.teamOverview}}" class="desk-category imc-picker" range="{{categoryChoices}}" value="{{categoryIndex}}" bindchange="changeStudentCategory" disabled="{{busy}}">
         <view class="category-picker">{{categoryChoices[categoryIndex]}} <text>▾</text></view>
       </picker>
       <button wx:if="{{current.id && !error && (!studentOnly || studentRules.length)}}" class="{{practiceFocus === 'startForm' ? 'guide-target' : ''}} primary imc-touch" bindtap="startForm">提交报销</button>
@@ -56,7 +56,7 @@
         </picker>
         <text wx:if="{{claims.length}}" class="muted desk-summary">{{hasMore ? '已加载 ' : ''}}{{groups.length}} 人 · {{claims.length}} 笔 · {{submittedCount}} 笔有发票 · {{paidCount}} 笔已到账</text>
         <view class="desk-actions">
-          <button class="primary imc-touch" bindtap="exportWeek" disabled="{{busy || !claims.length}}">导出所选周 ZIP</button>
+          <button wx:if="{{current.financeDesk}}" class="primary imc-touch" bindtap="exportWeek" disabled="{{busy || !claims.length}}">导出所选周 ZIP</button>
           <button class="secondary imc-touch" bindtap="retry" disabled="{{busy}}">刷新</button>
         </view>
       </view>
@@ -65,7 +65,7 @@
           <view class="claim-main"><text class="title">{{person.displayName}}</text>
             <text class="muted">{{person.claims.length}} 笔 · {{person.submitted}} 笔有发票</text>
           </view>
-          <button class="minor imc-touch" bindtap="exportWeek" data-owner="{{person.id}}" disabled="{{busy}}">导出此人 ZIP</button>
+          <button wx:if="{{current.financeDesk}}" class="minor imc-touch" bindtap="exportWeek" data-owner="{{person.id}}" disabled="{{busy}}">导出此人 ZIP</button>
         </view>
         <template wx:for="{{person.claims}}" wx:key="id" is="claimRow" data="{{rowIndex: index, practiceFocus: practiceFocus, row: item, student: true}}" />
       </view>

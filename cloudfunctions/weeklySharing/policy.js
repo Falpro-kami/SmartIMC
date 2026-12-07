@@ -2,6 +2,7 @@ const DAY = 86400000;
 const NEVER = Number.MAX_SAFE_INTEGER;
 const REVIEWER_ID = 'user_1db996e0b87233a509a73b4bd6434874';
 const active = member => !!member && member.teamId === 'IMC' && member.status === 'active';
+const leader = member => active(member) && (member.roles || []).includes('leader');
 const reviewer = member => active(member) && (member.roles || []).includes('academic_admin');
 const manager = member => reviewer(member) && (member._id || member.id) === REVIEWER_ID;
 function reject(code, message) { const error = new Error(message); error.businessCode = code; throw error; }
@@ -22,7 +23,7 @@ function weekWindow(now) {
 const canViewSchedule = (task, id, member, now) => {
   if (!active(member) || task.kind === 'free') return false;
   const window = weekWindow(now);
-  return manager(member) || task.startMs === window.startMs || task.startMs === window.nextStartMs ||
+  return leader(member) || manager(member) || task.startMs === window.startMs || task.startMs === window.nextStartMs ||
     assignedIds(task).includes(id) && (reviewer(member) || task.startMs < window.startMs);
 };
 function scheduleSummary(task, now) {
@@ -80,4 +81,4 @@ function present(task, id, member, now, detail = false) {
     ...(detail && canReadChange(task, id, member) && task.changeRequest.state !== 'approved'
       ? { changeRequest: submissionView(task.changeRequest), ownChange: task.changeRequest.ownerId === id } : {}) };
 }
-module.exports = { DAY, NEVER, REVIEWER_ID, active, reviewer, manager, reject, week, weekWindow, canViewSchedule, scheduleSummary, assignedIds, assignedNames, approved, needsUpdate, status, canRead, canUpload, pendingChange, canRequestChange, canReadChange, nextReminder, fileView, present };
+module.exports = { DAY, NEVER, REVIEWER_ID, active, leader, reviewer, manager, reject, week, weekWindow, canViewSchedule, scheduleSummary, assignedIds, assignedNames, approved, needsUpdate, status, canRead, canUpload, pendingChange, canRequestChange, canReadChange, nextReminder, fileView, present };

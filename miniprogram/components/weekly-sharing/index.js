@@ -37,7 +37,7 @@ Component(require('../../practice/component')('weekly-sharing', {
     clearDetail() {
       this._dirty = false; this._requestId = null; this._coverKey = '';
       this.setData({ selected: null, memberScheduleDetail: false, editingChange: false, tasks: [], calendarWeeks: [], calendar: sharing.calendar(this.data.calendarMonth, []),
-        files: [], cover: null, coverPath: '', title: '', note: '', comment: '', canManage: false, isReviewer: false });
+        files: [], cover: null, coverPath: '', title: '', note: '', comment: '', canManage: false, isReviewer: false, teamSchedule:false });
       this.clearLocal();
     },
     canEditContent() {
@@ -64,16 +64,17 @@ Component(require('../../practice/component')('weekly-sharing', {
           const result = await sharing.call('list', { ...query, ...(this.data.selectedWeek ? { weekStart: this.data.selectedWeek } : {}),
             offset: more ? this._offset || 0 : 0 });
           if (this._detached || epoch !== this._epoch) return;
-          const monthResult = result.isReviewer && !more ? await sharing.call('list', { ...query, month: this.data.calendarMonth }) :
-            { tasks: more && result.isReviewer ? this.data.calendarWeeks : [] };
+          const calendarVisible = result.isReviewer || result.teamSchedule;
+          const monthResult = calendarVisible && !more ? await sharing.call('list', { ...query, month: this.data.calendarMonth }) :
+            { tasks: more && calendarVisible ? this.data.calendarWeeks : [] };
           if (this._detached || epoch !== this._epoch) return;
           this._offset = result.nextOffset;
           const calendarWeeks = monthResult.tasks || [];
           const tasks = (more ? this.data.tasks : []).concat(result.tasks.map(sharing.taskView));
-          if (!result.isReviewer && query.filter === 'all') tasks.sort((a, b) => a.id.localeCompare(b.id));
-          this.setData({ mode: 'list', tasks: result.isReviewer ? sharing.sortTasks(tasks) : tasks,
+          if (!calendarVisible && query.filter === 'all') tasks.sort((a, b) => a.id.localeCompare(b.id));
+          this.setData({ mode: 'list', tasks: calendarVisible ? sharing.sortTasks(tasks) : tasks,
             calendarWeeks, calendar: sharing.calendar(this.data.calendarMonth, calendarWeeks, this.data.selectedWeek),
-            hasMore: result.hasMore, canManage: result.canManage, isReviewer: result.isReviewer });
+            teamSchedule: !!result.teamSchedule, hasMore: result.hasMore, canManage: result.canManage, isReviewer: result.isReviewer });
         }
         this._initialized = true;
       } catch (error) {

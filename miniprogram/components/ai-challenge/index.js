@@ -54,7 +54,7 @@ Component(require('../../practice/component')('ai-challenge', {
           if (this._detached || epoch !== this._epoch) return;
           this.render(result);
           if (this.data.tab === 'cancellations') await this.loadCancellations();
-          if (this.data.selected.canReview && ['teams', 'works'].includes(this.data.tab)) await this.loadTeams(false);
+          if (this.data.selected.canReview && ['teams', 'works'].includes(this.data.tab) || this.data.selected.canSeeTeamProgress && this.data.tab === 'teams') await this.loadTeams(false);
         } else {
           const result = await challenge.call('list', { offset: more ? this._offset || 0 : 0 });
           if (this._detached || epoch !== this._epoch) return;
@@ -103,6 +103,7 @@ Component(require('../../practice/component')('ai-challenge', {
       const tab = event.currentTarget.dataset.tab; this.setData({ tab, actionError: '' });
       if (tab === 'cancellations') return this.loadCancellations();
       if (['teams', 'works'].includes(tab) && this.data.selected?.canReview) return this.loadTeams(false);
+      if (tab === 'teams' && this.data.selected?.canSeeTeamProgress) return Promise.all([this.loadTeams(false), this.loadMembers()]);
       if (tab === 'teams' && !this.data.selected?.canReview) return this.loadMembers();
     },
     async loadCancellations(more = false) {

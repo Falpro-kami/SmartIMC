@@ -11,6 +11,7 @@ const stateLabels = { submitted: '已提交', draft: '草稿', unsubmitted: '未
   rejected: '未通过', cancelled: '已取消', cancel_pending: '取消待审批', cancel_rejected: '取消未通过', withdrawn: '已撤回' };
 const financeStages = ['等待核验', '已核验', '已制单', '已签字', '已提交财务处', '已到账'];
 const financeStage = row => financeStages.includes(row.status) ? row.status : financeStages[row.stage] || financeStages[0];
+const teamFinance = actor => is(actor, 'finance_admin', 'leader');
 const financeDesk = actor => is(actor, 'finance_admin');
 const messageKeys = actor => [actor._id, ...(is(actor, 'super_admin') ? ['role:super_admin'] : []),
   ...(is(actor, 'academic_admin') ? ['role:academic_admin'] : []),
@@ -120,28 +121,30 @@ module.exports = function business(db) {
     if (row.kind === 'free') return false;
     const now = new Date(k.beijing());
     const monday = dateMs(k.beijing().slice(0, 10)) - (now.getUTCDay() + 6) % 7 * k.DAY;
-    return shareManager(actor) || (row.assigneeIds || [row.assigneeId]).includes(actor._id) || [monday, monday + k.DAY * 7].includes(row.startMs);
+    return is(actor, 'leader') || shareManager(actor) || (row.assigneeIds || [row.assigneeId]).includes(actor._id) || [monday, monday + k.DAY * 7].includes(row.startMs);
   }
 
   async function sharing(actor, q) {
     const visibleTypes = db.command.or([{ ...team, kind: db.command.neq('free') }, { ...team, 'submission.state': db.command.exists(true) }]);
-    const rows = (await read('sharingTasks', visibleTypes, 'weekStart', 90)).filter(row => !row.archived);
+    const rows = (await read('sharingTasks', visibleTypes, 'weekStart', 90))
+      .filter(row => !row.archived || row.kind !== 'free' && is(actor, 'leader'));
     const visible = rows.flatMap(row => {
       const schedule = canShareSchedule(row, actor);
       const approved = row.submission?.state === 'approved';
-      const readable = !!row.submission && (approved || row.submission.ownerId === actor._id || is(actor, 'academic_admin'));
+      const readable = !row.archived && !!row.submission && (approved || row.submission.ownerId === actor._id || is(actor, 'academic_admin'));
       if (!schedule && !readable || q.scope === 'mine' && !(row.kind === 'free' ? row.authorId === actor._id : (row.assigneeIds || [row.assigneeId]).includes(actor._id))) return [];
       if (q.from || q.to) {
         const availableDate = schedule ? row.weekStart : approved && row.submission.reviewedMs ? k.beijing(row.submission.reviewedMs).slice(0, 10) : '';
         if (!availableDate || !within(availableDate, q)) return [];
       }
       return [{ row, data: { ...(schedule ? { 值班周: row.weekStart, 负责人: (row.assigneeNames || [row.assigneeName]).join('、') } : {}),
+        ...(schedule && is(actor, 'leader') ? { 投稿状态:row.submission ? stateLabels[row.submission.state] : '未投稿', 已归档:!!row.archived } : {}),
         ...(readable && row.submission ? { 分享主题: row.submission.title, 简介: k.clean(row.submission.note, 900),
           附件: (row.submission.files || []).map(file => file.name), 状态: stateLabels[row.submission.state] } : {}) } }];
     });
     return select(visible, q.query, item => Object.values(item.data).join(' '), 8).map(({ row, data }) => ref('sharing', row._id,
       data.分享主题 || '每周分享值班', moduleUrl('weekly-sharing', `&task=${row._id}`), data,
-      { revision: row.revision, schedule: !!data.值班周, content: !!data.分享主题 }));
+      { revision: row.revision, schedule: !!data.值班周, content: !!data.分享主题, ...(data.投稿状态 ? {scope:'team'} : {}) }));
   }
 
   async function challenge(actor, q) {
@@ -159,6 +162,13 @@ module.exports = function business(db) {
         报名组数: row.groupCount || 0, 已交作品组数: row.workCount || 0,
         ...(now >= row.endMs && row.results ? { 已公开成绩: (row.results.entries || []).slice(0, 30).map(entry => ({ 组名: entry.groupName, 排名: entry.rank, 分数: entry.score })) } : {}) };
       results.push(ref('challenge', row._id, row.name, moduleUrl('ai-challenge', `&event=${row._id}`), data, { revision: row.revision }));
+      if (q.scope === 'team' && is(actor, 'leader')) {
+        const teams = await read('challengeTeams', {...team, eventId:row._id}, 'createdMs', 50);
+        for (const group of teams) results.push(ref('challengeTeamProgress', group._id, row.name + ' · ' + group.name,
+          moduleUrl('ai-challenge', '&event=' + row._id),
+          { 队伍:group.name, 组长:group.leaderName, 成员:group.memberNames, 报名:stateLabels[group.registrationState || 'pending'], 已交作品:!!group.work },
+          {scope:'team', revision:group.revision}));
+      }
       if (own) results.push(ref('challengeOwn', own._id, `${row.name} · 我的队伍`, moduleUrl('ai-challenge', `&event=${row._id}`),
         { 队伍: own.name, 组长: own.leaderName, 成员: own.memberNames, 已提交作品: !!own.work, 提交时间: dateLabel(own.work?.uploadedMs) }));
     }
@@ -177,10 +187,17 @@ module.exports = function business(db) {
     const rows = (await read('leaveRequests', { ...team, ...(review ? { reviewerId: actor._id } : { ownerId: actor._id }) }, 'createdMs'))
       .filter(row => (!q.pendingOnly || ['pending', 'cancel_pending'].includes(row.status)) &&
         (!q.from || row.endMs >= dateMs(q.from)) && (!q.to || row.startMs < dateMs(q.to) + k.DAY));
-    return select(rows, q.query, row => [row.ownerName, row.leaveType, stateLabels[row.status]].join(' '), 12).map(row => ref('leave', row._id,
+    const personal = select(rows, q.query, row => [row.ownerName, row.leaveType, stateLabels[row.status]].join(' '), 12).map(row => ref('leave', row._id,
       review ? `${row.ownerName}的请假` : '我的请假', `/pages/leave/index?id=${row._id}`,
       { 类型: row.leaveType, 状态: stateLabels[row.status], 开始: dateLabel(row.startMs), 结束: dateLabel(row.allDay ? row.endMs - 1 : row.endMs),
         全天: row.allDay, ...(review ? { 申请人: row.ownerName } : { 审批人: row.reviewerName }) }, { scope: review ? 'team' : 'mine' }));
+    if (!review || q.pendingOnly) return personal;
+    const approved = await read('leaveRequests', {...team, status:db.command.in(['approved','cancel_pending','cancel_rejected'])}, 'startMs');
+    const visible = approved.filter(row => row.reviewerId !== actor._id &&
+      (!q.from || row.endMs > dateMs(q.from)) && (!q.to || row.startMs < dateMs(q.to) + k.DAY));
+    return personal.concat(select(visible,q.query,row => [row.ownerName,dateLabel(row.startMs)].join(' '),12)
+      .map(row => ref('leaveSchedule',row._id,row.ownerName + ' · 已准假','/pages/leave/index?scope=schedule',
+        {成员:row.ownerName,开始:dateLabel(row.startMs),结束:dateLabel(row.allDay ? row.endMs-1 : row.endMs)}, {scope:'team',revision:row.revision})));
   }
 
   function financeView(row, scope = 'mine') {
@@ -190,7 +207,7 @@ module.exports = function business(db) {
   }
 
   async function finance(actor, q, forReview = false) {
-    const scope = q.scope === 'team' && financeDesk(actor) ? 'team' : 'mine';
+    const scope = q.scope === 'team' && teamFinance(actor) ? 'team' : 'mine';
     const createdMs = [q.from && db.command.gte(dateMs(q.from)), q.to && db.command.lt(dateMs(q.to) + k.DAY)].filter(Boolean);
     const filter = { ...team, ...(scope === 'mine' ? { ownerId: actor._id } : {}),
       ...(createdMs.length ? { createdMs: db.command.and(createdMs) } : {}) };
@@ -310,18 +327,27 @@ module.exports = function business(db) {
       return row?.teamId === k.TEAM && row.status === 'submitted' && row.version === source.revision &&
         (row.ownerId === actor._id || weeklyTeam(actor)) && publishedWeekly(await get('weeklyPeriods', row.periodId));
     }
+    if (source.kind === 'leaveSchedule') {
+      const row = await get('leaveRequests',source.id);
+      return is(actor,'leader') && row?.teamId === k.TEAM && row.revision === source.revision && ['approved','cancel_pending','cancel_rejected'].includes(row.status);
+    }
     if (source.kind === 'leave') {
       const row = await get('leaveRequests', source.id);
       return row?.teamId === k.TEAM && (row.ownerId === actor._id || row.reviewerId === actor._id && is(actor, 'leader'));
     }
     if (source.kind === 'finance') {
       const row = await get('financeClaims', source.id);
-      return row?.teamId === k.TEAM && (source.scope === 'team' ? financeDesk(actor) : row.ownerId === actor._id);
+      return row?.teamId === k.TEAM && (source.scope === 'team' ? teamFinance(actor) : row.ownerId === actor._id);
     }
     if (source.kind === 'sharing') {
       const row = await get('sharingTasks', source.id);
-      return row?.teamId === k.TEAM && !row.archived && row.revision === source.revision && (!source.schedule || canShareSchedule(row, actor)) &&
+      const archivedSchedule = source.scope === 'team' && source.schedule && !source.content && row?.kind !== 'free';
+      return row?.teamId === k.TEAM && (!row.archived || archivedSchedule) && row.revision === source.revision && (source.scope !== 'team' || is(actor,'leader')) && (!source.schedule || canShareSchedule(row, actor)) &&
         (!source.content || row.submission?.state === 'approved' || row.submission?.ownerId === actor._id || is(actor, 'academic_admin'));
+    }
+    if (source.kind === 'challengeTeamProgress') {
+      const group = await get('challengeTeams',source.id);
+      return is(actor,'leader') && group?.teamId === k.TEAM && group.revision === source.revision && (await get('challengeEvents',group.eventId))?.status === 'published';
     }
     if (source.kind === 'challengeOwn') {
       const row = await get('challengeTeams', source.id);
