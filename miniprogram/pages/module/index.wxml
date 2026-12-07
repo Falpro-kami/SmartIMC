@@ -1,4 +1,4 @@
-<flow-practice id="flow-practice" wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" nested="{{practiceNested}}" />
+<flow-practice id="flow-practice" wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" highlight-next="{{practiceHighlightNext}}" nested="{{practiceNested}}" />
 <block wx:if="{{membershipAllowed && (!practiceFlow || practiceReady)}}">
 <view class="module-page imc-theme {{weeklyView === 'template-preview' || weeklyView === 'submission-preview' ? 'document-page' : ''}}">
   <view wx:if="{{settingsTarget}}"><view wx:if="{{settingsRedirectError}}" class="admin-error"><text>页面打开失败，请重试。</text><button bindtap="openSettingsRedirect">重试</button></view><view wx:else class="admin-state">正在打开页面…</view></view>

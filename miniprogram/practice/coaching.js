@@ -25,7 +25,7 @@ function cue(flow, d, kind) {
       if (mode === 'preview') return ['submit', '确认预览后，在本页点「提交周报」。'];
       if (mode === 'detail')
         return d.report?.status === 'submitted'
-          ? ['', '示例周报已提交，可以继续下一流程。']
+          ? ['', '示例周报已提交。']
           : ['submit', '填写实验次数和进展，可预览或提交这份示例周报。'];
       return flow === 'report-review'
         ? ['teamFromList', '点「团队提交」，查看成员明细。']
@@ -101,7 +101,7 @@ function cue(flow, d, kind) {
         ? ['openSource', '点回答下方的来源，打开设备详情。']
         : d.canSend ? ['send', '发送问题，查看带引用的回答。'] : ['input', '输入「电子天平在哪里？」并发送，体验带引用的回答。'];
     case 'contact':
-      return ['contactFields', '以后在「我的」打开个人资料，即可在这里填写电话和通知邮箱。看完点「下一流程」。'];
+      return ['contactFields', '以后在「我的」打开个人资料，即可在这里填写电话和通知邮箱。'];
     case 'directory':
       return ['', '在成员姓名下查看联系方式，右侧是成员当前状态。'];
     case 'settings':
@@ -125,12 +125,13 @@ function update(view, kind, flow) {
   const next = cue(flow, view.data, kind);
   if (!next) return;
   const [focus, text] = next;
-  const hint = focus ? text : text + ' 看完点「下一流程」。';
+  const highlightNext = !focus || focus === 'contactFields';
+  const hint = highlightNext ? text + ' 看完点「下一流程」。' : text;
   if (view.data.practiceFocus === focus && view.data.practiceHint === hint) {
     view.selectComponent?.('#guide-callout')?.refresh?.();
     return;
   }
-  view.setData({ practiceFocus: focus, practiceHint: hint });
-  if (view.triggerEvent) view.triggerEvent('practiceguide', { hint });
+  view.setData({ practiceFocus: focus, practiceHint: hint, practiceHighlightNext: highlightNext });
+  if (view.triggerEvent) view.triggerEvent('practiceguide', { hint, highlightNext });
 }
 module.exports = { update };

@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {place, actionLabel, entryLabel} = require('../miniprogram/practice/callout');
+const coaching = require('../miniprogram/practice/coaching');
 const box = (left, top, width, height) => ({left,top,width,height,right:left+width,bottom:top+height});
 
 test('控件四周放置动作提示，避开导览卡、固定页头和视窗边缘', () => {
@@ -21,4 +22,18 @@ test('同一控件根据实际业务显示操作文案', () => {
   assert.equal(actionLabel('uploadDriveFiles','drive'), '点击上传');
   assert.equal(actionLabel('saveAnnouncement','notice-publish'), '点击发布');
   assert.equal(actionLabel('','directory'), '');
+});
+
+test('阅读步骤突出下一流程，返回可操作步骤后撤掉提示', () => {
+  const events = [];
+  const view = {data:{mode:'list'}, setData(patch){Object.assign(this.data,patch);},
+    triggerEvent(_, detail){events.push(detail);}};
+  for (const mode of ['list','detail','list']) {
+    view.data.mode = mode;
+    coaching.update(view,'team-announcements','notice');
+  }
+  assert.deepEqual(events.map(event => event.highlightNext), [false,true,false]);
+  coaching.update(view,'pages/profile/edit','contact');
+  assert.equal(view.data.practiceHighlightNext,true);
+  assert.equal(view.data.practiceFocus,'contactFields');
 });

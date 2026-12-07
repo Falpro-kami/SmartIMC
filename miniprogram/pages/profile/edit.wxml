@@ -1,4 +1,4 @@
-<flow-practice id="flow-practice" wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" nested="{{practiceNested}}" />
+<flow-practice id="flow-practice" wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" highlight-next="{{practiceHighlightNext}}" nested="{{practiceNested}}" />
 <block wx:if="{{membershipAllowed && (!practiceFlow || practiceReady)}}">
 <view class="profile-editor imc-theme">
   <view class="editor-card">
@@ -19,4 +19,4 @@
 </view>
 </block>
 <membership-gate wx:elif="{{!membershipAllowed}}" />
-<guide-callout id="guide-callout" wx:if="{{practiceFocus && practiceReady && membershipAllowed}}" focus="{{practiceFocus}}" flow="{{practiceFlow}}" />
+<guide-callout id="guide-callout" wx:if="{{practiceFocus && !practiceHighlightNext && practiceReady && membershipAllowed}}" focus="{{practiceFocus}}" flow="{{practiceFlow}}" />

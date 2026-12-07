@@ -1,3 +1,7 @@
 .controls{display:flex;align-items:center;gap:8rpx}
 .controls button{flex:1;min-width:0;margin:0;padding:0 8rpx;border-radius:8rpx;background:transparent;color:#42536a;font-size:25rpx;line-height:62rpx;white-space:nowrap}
 .controls button::after{border:0}.controls button[disabled]{color:#a1aab6}.controls .next{background:#e4edfd;color:#2454ae}
+.controls .reading-next{background:#fff;box-shadow:inset 0 0 0 2px #2459aa;color:#204b90;font-weight:650}
+.reading-tip{display:flex;justify-content:center;padding-top:6px;pointer-events:none}
+.reading-tip text{position:relative;padding:3px 10px;border-radius:6px;background:#2459aa;color:#fff;font-size:14px;font-weight:650;line-height:20px}
+.reading-tip text::before{content:"";position:absolute;top:-4px;left:50%;width:8px;height:8px;background:#2459aa;transform:translateX(-50%) rotate(45deg)}

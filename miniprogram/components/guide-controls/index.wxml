@@ -1,5 +1,6 @@
 <view class="controls">
   <button disabled="{{(number || position) <= 1}}" id="guide-previous" data-direction="previous" bindtap="move">上一流程</button>
-  <button class="next" id="guide-next" data-direction="next" bindtap="move">下一流程</button>
+  <button class="next {{highlightNext ? 'reading-next' : ''}}" id="guide-next" data-direction="next" bindtap="move">下一流程</button>
   <button id="guide-end" data-direction="end" bindtap="move">跳过全部</button>
 </view>
+<view wx:if="{{highlightNext}}" class="reading-tip" aria-hidden="true"><text>点这里继续</text></view>

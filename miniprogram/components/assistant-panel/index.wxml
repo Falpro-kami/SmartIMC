@@ -23,7 +23,7 @@
     <button wx:if="{{floating}}" class="panel-action" bindtap="collapse" aria-label="收起IMC助手"><view class="down-symbol" aria-hidden="true" /></button>
   </view>
 
-  <flow-practice id="flow-practice" wx:if="{{floating && practiceFlow}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" />
+  <flow-practice id="flow-practice" wx:if="{{floating && practiceFlow}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" highlight-next="{{practiceHighlightNext}}" />
   <scroll-view wx:if="{{history}}" class="panel-scroll" scroll-y>
     <content-skeleton wx:if="{{loadingList && !threadList.length}}" label="正在读取对话历史" />
     <button wx:if="{{listError}}" class="panel-link" bindtap="retryList">加载失败，点击重试</button>

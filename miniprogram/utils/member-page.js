@@ -60,7 +60,10 @@ function wrap(definition, service = membership) {
       if (this.data.practiceReady) return require('../practice/page').interact(this, name, args[0]);
     };
   }
-  wrapped.onPracticeGuide = function(event) { if (this.data.practiceFlow && event.detail?.hint) this.setData({practiceHint:event.detail.hint}); };
+  wrapped.onPracticeGuide = function(event) {
+    if (this.data.practiceFlow && event.detail?.hint)
+      this.setData({practiceHint:event.detail.hint, practiceHighlightNext:!!event.detail.highlightNext});
+  };
   wrapped.onPageScroll = function(event) {
     this._practiceCallout?.schedule();
     return definition.onPageScroll?.call(this, event);

@@ -1,1 +1,1 @@
-<view class="guide-strip"><view class="guide-copy"><text class="guide-label">{{flowId === 'contact' ? '导览 · 填写位置' : '导览 · 示例数据'}}</text><text>{{contextHint || hint}}</text></view><guide-controls id="guide-controls" /></view>
+<view class="guide-strip"><view class="guide-copy"><text class="guide-label">{{flowId === 'contact' ? '导览 · 填写位置' : '导览 · 示例数据'}}</text><text>{{contextHint || hint}}</text></view><guide-controls id="guide-controls" highlight-next="{{!!contextHint || highlightNext}}" /></view>
