@@ -9,7 +9,7 @@ const messages = require('./messages')(db, access);
 const leave = require('./leave')(db, access, messages);
 const workbench = require('./workbench')(db, access);
 const approvals = require('./approvals')(db, access, messages, leave);
-const home = require('./home')(db, access, approvals, leave);
+const home = require('./home')(db, access, approvals, leave, messages);
 
 function reject(code, message) { const error = new Error(message); error.businessCode = code; throw error; }
 function document(result) { return Array.isArray(result.data) ? result.data[0] : result.data; }

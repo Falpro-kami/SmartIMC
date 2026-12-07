@@ -1,10 +1,11 @@
+const { createHash } = require('node:crypto');
 const TABLE = 'teamAnnouncements';
 const weeklyTodos = require('./weekly-home');
 const sharingTodos = require('./sharing-home');
 const sync = require('./sync');
 function reject(code, message) { const error = new Error(message); error.businessCode = code; throw error; }
 function document(result) { return Array.isArray(result.data) ? result.data[0] : result.data; }
-module.exports = function home(db, access, approvals, leave) {
+module.exports = function home(db, access, approvals, leave, messages) {
   async function authorize(id, manage = false, store = db) {
     const member = document(await store.collection('teamMembers').doc(id).get());
     if (!member || member.teamId !== access.TEAM_ID || member.status !== 'active') reject('MEMBERSHIP_REQUIRED', '通过 IMC 成员审核后才能查看团队内容。');
@@ -73,6 +74,17 @@ module.exports = function home(db, access, approvals, leave) {
     const actor = await authorize(id);
     return { ok: true, announcement: present(row, true), canManage: access.allowed(actor, 'announcements.manage') };
   }
+  async function recipients() {
+    const ids = [];
+    let after;
+    for (;;) {
+      const { data } = await db.collection('teamMembers').where({ teamId: access.TEAM_ID, status: 'active',
+        ...(after ? { _id: db.command.gt(after) } : {}) }).orderBy('_id', 'asc').field({ _id: true }).limit(100).get();
+      ids.push(...data.map(row => row._id));
+      if (data.length < 100) return ids;
+      after = data[data.length - 1]._id;
+    }
+  }
   async function save(id, event, withdraw = false) {
     await authorize(id, true);
     if (!/^ann_[a-f0-9]{32}$/.test(event.id || '') || !Number.isSafeInteger(event.revision) || event.revision < 0) reject('INVALID_INPUT', '公告参数不正确。');
@@ -81,6 +93,7 @@ module.exports = function home(db, access, approvals, leave) {
     if (!withdraw && (!title || title.length > 80 || /[\r\n\u0000-\u001f]/.test(title) || !body || body.length > 10000 || typeof event.pinned !== 'boolean')) {
       reject('INVALID_INPUT', '标题需1至80字，正文需1至10000字。');
     }
+    const audience = event.revision === 0 && !withdraw ? await recipients() : null;
     await db.runTransaction(async transaction => {
       await authorize(id, true, transaction);
       const ref = transaction.collection(TABLE).doc(event.id);
@@ -95,6 +108,22 @@ module.exports = function home(db, access, approvals, leave) {
         authorName: profile.name, createdBy: previous ? previous.createdBy : id, updatedBy: id,
         createdMs: previous ? previous.createdMs : now, publishedMs: previous ? previous.publishedMs : now,
         updatedMs: now, revision: event.revision + 1 } });
+      const messageId = 'msg_' + createHash('sha256').update('announcement:' + event.id).digest('hex').slice(0, 32);
+      const notice = { title: '团队公告 · ' + (withdraw ? previous.title : title), body };
+      if (!previous) {
+        await messages.put(transaction, { _id: messageId, teamId: access.TEAM_ID, recipientKey: audience,
+          kind: 'announcement', subjectId: event.id, ...notice, createdMs: now, state: 'open', readBy: [] });
+      } else {
+        const messageRef = transaction.collection('teamMessages').doc(messageId);
+        const message = document(await messageRef.get());
+        if (message?.kind === 'announcement' && message.subjectId === event.id) {
+          await messageRef.update({ data: withdraw
+            ? { title: '团队公告已撤下', body: previous.title, state: 'resolved', mailDone: true,
+              mailDue: Number.MAX_SAFE_INTEGER, mailPending: [], mailToken: '' }
+            : notice });
+          await sync.bump(transaction, ['messages']);
+        }
+      }
       await sync.bump(transaction, ['home']);
     });
     return { ok: true, id: event.id };

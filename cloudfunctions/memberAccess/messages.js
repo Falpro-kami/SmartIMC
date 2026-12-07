@@ -165,6 +165,9 @@ module.exports = function messages(db, access) {
       if (message.kind === 'member_application' && message.state === 'open' && canManage) {
         url = '/pages/members/index?id=' + encodeURIComponent(message.subjectId);
       }
+      if (message.kind === 'announcement' && message.state === 'open' && /^ann_[a-f0-9]{32}$/.test(message.subjectId || '')) {
+        url = '/pages/module/index?id=announcements&announcement=' + message.subjectId;
+      }
       if (message.kind === 'weekly' && /^wp_[a-f0-9]{32}$/.test(message.subjectId || '')) {
         url = '/pages/module/index?id=weekly&period=' + message.subjectId;
       }

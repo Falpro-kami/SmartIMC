@@ -1,0 +1,57 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const database = require('./helpers/memory-db');
+const access = require('../cloudfunctions/memberAccess/access');
+const inbox = require('../cloudfunctions/memberAccess/messages');
+const home = require('../cloudfunctions/memberAccess/home');
+const delivery = require('../cloudfunctions/messageMail/delivery');
+const post = { id: 'ann_' + 'a'.repeat(32), revision: 0, title: '实验室开放安排', body: '本周三开放。', pinned: false };
+
+function setup() {
+  const active = { teamId: 'IMC', status: 'active', roles: [] };
+  const db = database({ teamSync: { IMC: {} }, teamMembers: {
+    admin: { ...active, roles: ['super_admin'] }, member: active, pending: { ...active, status: 'pending' },
+    disabled: { ...active, status: 'disabled' }, outsider: { ...active, teamId: 'OTHER' }
+  }, userProfiles: { admin: { name: '管理员' }, member: { email: 'member@example.org' } } });
+  const messages = inbox(db, access);
+  return { db, messages, announcements: home(db, access, null, null, messages) };
+}
+
+test('首次发布向有效成员创建未读公告，邮件与详情使用同一条消息', async () => {
+  const { db, messages, announcements } = setup();
+  await announcements.save('admin', post);
+  const [notice] = db.rows('teamMessages');
+  assert.deepEqual(notice.recipientKey, ['admin', 'member']);
+  const listed = await messages.list('member', {});
+  assert.equal(listed.unreadCount, 1);
+  assert.equal(listed.messages[0].body, post.body);
+  assert.equal((await messages.open('member', { id: notice._id })).url, '/pages/module/index?id=announcements&announcement=' + post.id);
+  const sent = [];
+  await delivery(db, async (...args) => sent.push(args), () => notice.mailDue + 1)(0, null, [notice._id]);
+  assert.deepEqual(sent.map(args => args.slice(0, 3)), [['member@example.org', notice.title, post.body]]);
+  await messages.read('member', { id: notice._id });
+  await announcements.save('admin', { ...post, revision: 1, pinned: true, body: '改为周四开放。' });
+  const [edited] = db.rows('teamMessages');
+  assert.equal(edited.body, '改为周四开放。');
+  assert.equal(edited.mailDone, true);
+  assert.equal((await messages.list('member', {})).unreadCount, 0);
+  await announcements.withdraw('admin', { id: post.id, revision: 2 });
+  assert.equal((await messages.open('member', { id: notice._id })).url, '');
+  assert.equal(db.rows('teamMessages').length, 1);
+});
+
+test('公告和消息同时提交，失败可重试，翻页和重复发布不会漏发或重发', async () => {
+  const { db, announcements } = setup();
+  for (let n = 0; n < 100; n++) db.put('teamMembers', 'u' + n, { teamId: 'IMC', status: 'active' });
+  await assert.rejects(announcements.save('member', post), { businessCode: 'FORBIDDEN' });
+  db.failNextWrite('teamMessages');
+  await assert.rejects(announcements.save('admin', post));
+  assert.equal(db.rows('teamAnnouncements').length, 0);
+  await announcements.save('admin', post);
+  await assert.rejects(announcements.save('admin', post), { businessCode: 'CONFLICT' });
+  const notices = db.rows('teamMessages');
+  assert.equal(notices.length, 1);
+  assert.equal(new Set(notices[0].recipientKey).size, 102);
+  await announcements.withdraw('admin', { id: post.id, revision: 1 });
+  assert.equal(db.rows('teamMessages')[0].mailDone, true);
+});
