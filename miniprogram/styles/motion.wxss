@@ -1,10 +1,9 @@
 /* Animate content surfaces only. Navigation, floating controls and hit areas stay anchored. */
 .motion-enter, .edit-card, .preview-document { animation: var(--imc-animation, imc-content-in 530ms cubic-bezier(.16,.8,.22,1) backwards); }
 .tab-arrive { animation: var(--imc-animation, imc-tab-arrive 620ms cubic-bezier(.16,.82,.23,1) backwards); }
-.tab-arrive .home-section, .tab-arrive .profile-section {
+.tab-arrive .profile-section {
   animation: var(--imc-animation, imc-content-in 670ms cubic-bezier(.16,.82,.23,1) backwards);
 }
-.tab-arrive .home-section:nth-of-type(2) { animation-delay:45ms; }
 .tab-arrive .profile-section { animation-delay:80ms; }
 .message-row:nth-of-type(2n).motion-enter { animation-delay:30ms; }
 @keyframes imc-content-in {
@@ -17,5 +16,5 @@
 }
 @media (prefers-reduced-motion:reduce) {
   .motion-enter, .edit-card, .preview-document, .tab-arrive,
-  .tab-arrive .home-section, .tab-arrive .profile-section { animation:none; }
+  .tab-arrive .profile-section { animation:none; }
 }

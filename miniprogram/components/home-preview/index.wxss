@@ -3,6 +3,30 @@
 .preview-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; color: #101b2b; font-size: 19px; font-weight: 600; }
 .preview-counter { color: #8a98ad; font-size: 12px; font-weight: 400; letter-spacing: 2px; }
 .preview-swiper { height: 206px; border-radius: 14px; overflow: hidden; }
+.preview-frame { position:relative; overflow:hidden; border-radius:14px; }
+/* One opening per home visit. The native swiper stays in place and handles every gesture. */
+.preview-in-view .preview-frame::before, .preview-in-view .preview-frame::after {
+  content:""; position:absolute; z-index:1; top:0; bottom:0; width:50.2%; pointer-events:none;
+  background:linear-gradient(150deg,#354e80,#13213e); opacity:0;
+  animation:var(--imc-animation, home-curtain 820ms cubic-bezier(.38,.08,.16,1) backwards);
+}
+.preview-frame::before { left:0; transform-origin:left center; }
+.preview-frame::after { right:0; transform-origin:right center; }
+.preview-in-view .current-slide .preview-image { animation:var(--imc-animation, home-cover-settle 1150ms cubic-bezier(.19,.72,.22,1) backwards); }
+.preview-in-view .current-slide .preview-copy { animation:var(--imc-animation, home-caption-rise 680ms 110ms cubic-bezier(.18,.8,.26,1) backwards); }
+.preview-in-view .preview-dot { transition:var(--imc-transition, width 280ms ease-out, background-color 280ms ease-out); }
+@keyframes home-curtain {
+  0% { opacity:.84; transform:scaleX(1); }
+  70% { opacity:.5; }
+  100% { opacity:0; transform:scaleX(0); }
+}
+@keyframes home-cover-settle { from { transform:scale(1.09); } to { transform:scale(1); } }
+@keyframes home-caption-rise { from { opacity:.25; transform:translateY(15px); } to { opacity:1; transform:none; } }
+@media (prefers-reduced-motion:reduce) {
+  .preview-in-view .preview-frame::before, .preview-in-view .preview-frame::after { content:none; }
+  .preview-in-view .current-slide .preview-image, .preview-in-view .current-slide .preview-copy {animation:none;}
+  .preview-in-view .preview-dot {transition:none;}
+}
 .preview-card { position: relative; display: block; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: #203c75; color: #fff; text-align: left; }
 .preview-card::after { border: 0; }
 .preview-image, .preview-shade { position: absolute; inset: 0; width: 100%; height: 100%; }
