@@ -16,6 +16,33 @@ function page(service = {}, wx = {}) {
 const review = { id: 'sh_20261102', sharingTaskId: 'sh_20261102', title: '2026-11-02 每周分享', type: '分享审批', statusLabel: '待审批' };
 const weekly = Array.from({ length: 6 }, (_, n) => ({ id: 'wp_' + String(n).repeat(32), periodId: 'wp_' + String(n).repeat(32), title: '周报' + n, type: '周报提交', statusLabel: '草稿' }));
 
+test('首页待办与公告独立进入视口后播放，隐藏页面后忽略旧回调', () => {
+  const p = page();
+  let notify, stops = 0;
+  p.createIntersectionObserver = () => ({
+    relativeToViewport() { return this; }, observe(_, cb) { notify = cb; },
+    disconnect() { stops++; }
+  });
+  p.setData({tabInView:true, loading:false, motionEnabled:false});
+  p.watchSections();
+  assert.equal(notify, undefined);
+  p.setData({motionEnabled:true});
+  p.watchSections();
+  notify({id:'home-todos', intersectionRatio:0.2});
+  notify({id:'home-notices', intersectionRatio:0});
+  assert.ok(p.data.todosSeen && !p.data.noticesSeen);
+  p.onHide();
+  const stale = notify;
+  p.setData({tabInView:true, todosSeen:false, noticesSeen:false});
+  p.watchSections();
+  stale({id:'home-notices', intersectionRatio:1});
+  assert.equal(p.data.noticesSeen, false);
+  notify({id:'home-notices', intersectionRatio:1});
+  notify({id:'home-todos', intersectionRatio:1});
+  assert.ok(p.data.todosSeen && p.data.noticesSeen);
+  assert.equal(stops, 2);
+});
+
 test('高创的分享审批优先出现在首页前五条，点击直达该周分享审批详情', () => {
   let url;
   const p = page({}, { navigateTo: args => { url = args.url; } });

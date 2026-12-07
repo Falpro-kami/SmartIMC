@@ -6,15 +6,15 @@
     <content-skeleton wx:if="{{loading}}" layout="cards" label="正在读取内容" />
     <view wx:elif="{{error}}" class="home-error"><text>{{error}}</text><button class="imc-touch" bindtap="loadHome">重试</button></view>
     <block wx:else>
-      <view class="home-section home-todos">
+      <view id="home-todos" class="home-section home-todos {{tabInView && motionEnabled && todosSeen ? 'section-seen' : ''}}">
         <view class="section-heading"><text>我的待办</text><button class="imc-touch" wx:if="{{allTodos.length > 5}}" bindtap="toggleTodos">{{expandedTodos ? '收起' : '全部'}}<text class="home-arrow">›</text></button></view>
         <text wx:if="{{!todos.length}}" class="home-empty">暂无待办</text>
-        <button wx:for="{{todos}}" wx:key="id" class="home-row imc-touch" data-id="{{item.id}}" bindtap="openTodo"><view class="home-row-symbol"><imc-icon name="{{item.periodId || item.sharingTaskId || item.leaveId || item.financeClaimId ? 'file' : 'users'}}" size="{{20}}" background /></view><view class="home-row-main"><text class="home-row-title">{{item.title}}</text><text class="home-row-meta">{{item.type}}<text wx:if="{{item.timeRange || item.dateLabel}}"> · {{item.timeRange || item.dateLabel}}</text></text></view><text class="todo-status">{{item.statusLabel || '待审批'}}</text><text class="home-arrow">›</text></button>
+        <button wx:for="{{todos}}" wx:key="id" class="home-row imc-touch {{index < 5 ? 'arrival-row' : ''}}" style="--row-delay:{{index * 80}}ms" data-id="{{item.id}}" bindtap="openTodo"><view class="home-row-symbol"><imc-icon name="{{item.periodId || item.sharingTaskId || item.leaveId || item.financeClaimId ? 'file' : 'users'}}" size="{{20}}" background /></view><view class="home-row-main"><text class="home-row-title">{{item.title}}</text><text class="home-row-meta">{{item.type}}<text wx:if="{{item.timeRange || item.dateLabel}}"> · {{item.timeRange || item.dateLabel}}</text></text></view><text class="todo-status">{{item.statusLabel || '待审批'}}</text><text class="home-arrow">›</text></button>
       </view>
-      <view class="home-section home-notices">
+      <view id="home-notices" class="home-section home-notices {{tabInView && motionEnabled && noticesSeen ? 'section-seen' : ''}}">
         <view class="section-heading" id="guide-announcement"><text>团队公告</text><button class="imc-touch" bindtap="openAnnouncements">全部<text class="home-arrow">›</text></button></view>
         <text wx:if="{{!announcements.length}}" class="home-empty">暂无公告</text>
-        <button wx:for="{{announcements}}" wx:key="id" class="home-row imc-touch" data-id="{{item.id}}" bindtap="openAnnouncement"><view class="home-row-symbol"><imc-icon name="megaphone" tone="primary" size="{{20}}" background /></view><view class="home-row-main"><view class="announcement-title-line"><text wx:if="{{item.pinned}}" class="pinned-tag">置顶</text><text class="home-row-title">{{item.title}}</text></view><text class="home-row-meta">{{item.authorName}} · {{item.dateLabel}}</text></view><text class="home-arrow">›</text></button>
+        <button wx:for="{{announcements}}" wx:key="id" class="home-row imc-touch {{index < 5 ? 'arrival-row' : ''}}" style="--row-delay:{{index * 80}}ms" data-id="{{item.id}}" bindtap="openAnnouncement"><view class="home-row-symbol"><imc-icon name="megaphone" tone="primary" size="{{20}}" background /></view><view class="home-row-main"><view class="announcement-title-line"><text wx:if="{{item.pinned}}" class="pinned-tag">置顶</text><text class="home-row-title">{{item.title}}</text></view><text class="home-row-meta">{{item.authorName}} · {{item.dateLabel}}</text></view><text class="home-arrow">›</text></button>
         <button wx:if="{{canManage}}" class="publish-link imc-touch" bindtap="publishAnnouncement">发布公告</button>
       </view>
     </block>
