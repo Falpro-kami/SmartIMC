@@ -19,3 +19,17 @@
     border-color:#92afe1;box-shadow:0 0 0 2px rgba(78,119,185,.12)
   }
 }
+
+/* WeChat supplies button-hover on native button presses, including touch devices. */
+.primary, .primary-action, .secondary, .action-button, .request-row, .section-link, .file-preview, .library-entry, .category-tab {
+  transition:transform 220ms cubic-bezier(.18,.84,.24,1.18), background-color 160ms ease-out;
+}
+.primary.button-hover, .primary-action.button-hover, .secondary.button-hover, .action-button.button-hover { transform:scale(.955); }
+.request-row.button-hover, .file-preview.button-hover, .library-entry.button-hover { transform:translateY(1px) scale(.982); }
+.category-tab.current { animation:category-select 240ms ease-out; }
+@keyframes category-select { from{transform:scale(.92)} 65%{transform:scale(1.035)} to{transform:none} }
+@media (prefers-reduced-motion:reduce) {
+  .primary, .primary-action, .secondary, .action-button, .request-row, .section-link, .file-preview, .library-entry, .category-tab {transition:none}
+  .primary.button-hover,.primary-action.button-hover,.secondary.button-hover,.action-button.button-hover,.request-row.button-hover,.file-preview.button-hover,.library-entry.button-hover {transform:none}
+  .category-tab.current{animation:none}
+}

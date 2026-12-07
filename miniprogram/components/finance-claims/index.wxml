@@ -132,7 +132,7 @@
   </block>
 
   <block wx:elif="{{mode === 'detail' && detail && !loading}}">
-    <view class="card">
+    <view class="card motion-enter">
       <view class="group-title"><text class="title">{{studentOnly ? detail.category || '报销记录' : detail.ownerName + ' · ' + detail.category}}</text><text wx:if="{{detail.amount}}" class="amount">¥{{detail.amount}}</text></view>
       <text wx:if="{{section === 'desk' && detail.ownerName}}" class="muted">报销人 {{detail.ownerName}}</text>
       <text wx:if="{{studentOnly && detail.number}}" class="muted">报销单编号 {{detail.number}}</text>

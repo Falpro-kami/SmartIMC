@@ -45,13 +45,13 @@
   </block>
   <block wx:elif="{{mode === 'detail' && selected && memberScheduleDetail && !loading && !error}}">
     <view class="heading"><text>{{selected.periodLabel}}</text></view>
-    <view class="card"><text class="section-title">{{selected.weekStart}} — {{selected.endDate}}</text><text class="detail-line">负责人：{{selected.assigneeName}}</text></view>
+    <view class="card motion-enter"><text class="section-title">{{selected.weekStart}} — {{selected.endDate}}</text><text class="detail-line">负责人：{{selected.assigneeName}}</text></view>
     <button wx:if="{{selected.openWork}}" class="secondary" bindtap="openSharingWork">打开分享任务</button>
   </block>
   <block wx:elif="{{mode === 'detail' && selected && !loading && !error}}">
     <view wx:if="{{!reading}}" class="heading"><text>{{selected.kind === 'free' ? '自由分享' : '值班任务'}}</text><button wx:if="{{selected.kind !== 'free'}}" class="text-button" bindtap="backToList" disabled="{{busy}}">值班安排</button></view>
     <text wx:if="{{!reading && selected.kind === 'free' && selected.reviewState !== 'none'}}" class="meta">{{selected.reviewLabel}}</text>
-    <view wx:if="{{!reading && selected.kind !== 'free'}}" class="card">
+    <view wx:if="{{!reading && selected.kind !== 'free'}}" class="card motion-enter">
       <view class="detail-heading"><text class="section-title task-info-title">任务信息</text><text wx:if="{{canManage}}" class="badge {{selected.status}}">{{selected.statusLabel}}</text></view>
       <text wx:if="{{selected.canViewSchedule}}" class="detail-line">负责人：{{selected.assigneeName}}</text><text class="detail-line">内容状态：{{selected.reviewLabel}}</text>
       <text wx:if="{{selected.archived}}" class="notice">已归档 · {{selected.archivedLabel}}。保留未完成记录，已停止提醒和待办跟进。</text>

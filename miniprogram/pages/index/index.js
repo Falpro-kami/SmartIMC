@@ -1,6 +1,9 @@
 const home = require('../../services/home');
 const sharingReview = row => /^sh_20\d{6}(?:_[a-f0-9]{32})?$/.test(row.sharingTaskId || '') && row.type === '分享审批' && row.statusLabel === '待审批';
 Page(require('../../utils/member-page')({
+  tabArrivalEnd(event) {
+    if (event.target.id === event.currentTarget.id && event.detail.animationName === 'imc-tab-arrive') this.selectComponent('#quick-guide')?.align();
+  },
   assistantHeaderLayout(event) {
     this.selectComponent('#assistant-bubble')?.setHeaderBottom(event.detail.bottom);
     this.selectComponent('#quick-guide')?.align();

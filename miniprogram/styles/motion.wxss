@@ -1,5 +1,21 @@
-/* Fade content in place so fixed headers, scroll positions and touch targets stay aligned. */
-@media (prefers-reduced-motion: no-preference) {
-  .motion-enter { animation: imc-content-in 180ms ease-out; }
+/* Animate content surfaces only. Navigation, floating controls and hit areas stay anchored. */
+.motion-enter, .edit-card, .preview-document { animation: imc-content-in 300ms cubic-bezier(.16,.8,.22,1) backwards; }
+.tab-arrive { animation: imc-tab-arrive 350ms cubic-bezier(.16,.82,.23,1) backwards; }
+.tab-arrive .app-section, .tab-arrive .home-section, .tab-arrive .profile-section {
+  animation: imc-content-in 380ms cubic-bezier(.16,.82,.23,1) backwards;
 }
-@keyframes imc-content-in { from { opacity: .72; } to { opacity: 1; } }
+.tab-arrive .app-section:nth-child(2), .tab-arrive .home-section:nth-of-type(2) { animation-delay:45ms; }
+.tab-arrive .app-section:nth-child(3), .tab-arrive .profile-section { animation-delay:80ms; }
+.message-row:nth-of-type(2n).motion-enter { animation-delay:30ms; }
+@keyframes imc-content-in {
+  from { opacity:.2; transform:translateY(14px); }
+  to { opacity:1; transform:translateY(0); }
+}
+@keyframes imc-tab-arrive {
+  from { opacity:.45; transform:translateX(var(--tab-enter-x, 0px)); }
+  to { opacity:1; transform:translateX(0); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .motion-enter, .edit-card, .preview-document, .tab-arrive, .tab-arrive .app-section,
+  .tab-arrive .home-section, .tab-arrive .profile-section { animation:none; }
+}

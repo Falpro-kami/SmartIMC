@@ -1,16 +1,26 @@
 const tabs = require('../config/tabs');
 const membership = require('../services/membership');
 
+let previousTab = -1;
+
 Component({
   data: { selected: 0, list: tabs, authorized: false },
   lifetimes: { attached() { this.syncRoute(); this._unsubscribe = membership.subscribe(state => this.setData({ authorized: state.approved })); }, detached() { if (this._unsubscribe) this._unsubscribe(); } },
-  pageLifetimes: { show() { this.syncRoute(); } },
+  pageLifetimes: { show() { this.syncRoute(); }, hide() { this.setData({ moving:false }); } },
   methods: {
     syncRoute() {
       const pages = getCurrentPages();
       const current = pages[pages.length - 1];
       const selected = current ? tabs.findIndex(tab => tab.pagePath === current.route) : -1;
-      if (selected >= 0) this.setData({ selected });
+      if (selected < 0) return;
+      if (previousTab >= 0 && previousTab !== selected) {
+        const delta = previousTab - selected;
+        current.setData({ tabOffset:delta < 0 ? 32 : -32 });
+        this.setData({ selected, moving:true, offset:delta * 100 / tabs.length });
+      } else {
+        this.setData({ selected });
+      }
+      previousTab = selected;
     },
     switchTab(event) {
       if (!this.data.authorized) return;

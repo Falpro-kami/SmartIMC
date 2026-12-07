@@ -14,3 +14,10 @@
 .tool-icon { display: block; width: 52px; height: 52px; }
 .tool-label { display: block; margin-top: 9px; font-size: 14px; line-height: 20px; white-space: nowrap; word-break: keep-all; }
 @media (max-width: 350px) { .workbench-page { padding-left: 12px; padding-right: 12px; } .app-section { padding-left: 8px; padding-right: 8px; } .tool-label { font-size: 13px; } }
+
+.tool-entry { position:relative; }
+.tool-entry::before { content:""; position:absolute; inset:4px; pointer-events:none; border-radius:14px; background:rgba(59,116,221,.1); opacity:0; transform:scale(.64); transition:transform 250ms ease-out,opacity 230ms ease-out; }
+.tool-entry--pressed::before { opacity:1; transform:scale(1); transition-duration:80ms; }
+.tool-icon { transition:transform 260ms cubic-bezier(.17,.88,.22,1.35); }
+.tool-entry--pressed .tool-icon { transform:translateY(-3px) scale(.88) rotate(-4deg); }
+@media (prefers-reduced-motion:reduce){.tool-entry::before,.tool-icon{transition:none}.tool-entry--pressed .tool-icon{transform:none}}

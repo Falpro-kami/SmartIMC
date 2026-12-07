@@ -2,12 +2,13 @@
 @import "../../styles/list.wxss";
 .message-fold-clip{min-height:0;overflow:hidden}
 .message-fold.closing{pointer-events:none;display:none}
-@media (prefers-reduced-motion: no-preference){
   .message-fold.opening,.message-fold.closing{display:grid;grid-template-rows:1fr}
-  .message-fold.opening{animation:message-unfold 200ms cubic-bezier(.2,.75,.25,1)}
+  .message-fold.opening{animation:message-unfold 280ms cubic-bezier(.2,.75,.25,1)}
   .message-fold.closing{animation:message-fold 145ms ease-in both}
   .selection-box{animation:selection-enter 140ms ease-out;transition:background-color 120ms,border-color 120ms}
-}
+.message-fold.opening .message-details{animation:message-detail-in 270ms cubic-bezier(.16,.8,.25,1)}
+@keyframes message-detail-in{from{opacity:.2;transform:translateY(-9px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.message-fold.opening,.message-fold.opening .message-details,.selection-box{animation:none}.message-fold.closing{display:none}}
 @keyframes message-unfold{from{grid-template-rows:0fr;opacity:.2}to{grid-template-rows:1fr;opacity:1}}
 @keyframes message-fold{from{grid-template-rows:1fr;opacity:1}to{grid-template-rows:0fr;opacity:0}}
 @keyframes selection-enter{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:scale(1)}}

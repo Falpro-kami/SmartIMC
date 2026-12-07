@@ -45,7 +45,7 @@
     <button wx:if="{{hasMore}}" class="secondary wide" bindtap="loadMore" loading="{{appending}}" disabled="{{loading}}">加载更多</button>
   </block>
   <block wx:elif="{{mode === 'detail' && selected}}">
-    <view class="card detail-summary {{own && (!isLeader || (selected.required && selected.missingAtMs)) && selected.canEdit ? 'personal-edit-summary' : ''}}">
+    <view class="card motion-enter detail-summary {{own && (!isLeader || (selected.required && selected.missingAtMs)) && selected.canEdit ? 'personal-edit-summary' : ''}}">
       <view class="heading detail-heading"><text class="section-title">{{selected.displayTitle || selected.title}}</text><text wx:if="{{!isLeader || !own}}" class="badge {{selected.ownStatus === 'submitted' && own ? 'success' : own && selected.canEdit ? 'accent-badge' : ''}}">{{selected.statusLabel}}</text></view>
       <text wx:if="{{selected.showDateRange}}" class="meta">{{selected.startDate}} 至 {{selected.endDate}}</text>
       <text class="meta">{{selected.missingAtMs ? '晚交起算' : '截止'}} {{selected.deadlineLabel}}</text>

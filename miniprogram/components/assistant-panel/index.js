@@ -42,14 +42,14 @@ function presentTurn(turn) {
 }
 
 Component(require('../../practice/component')('assistant-panel', {
-  properties: { floating: Boolean, closing: Boolean, leftDocked: Boolean, headerBottom: Number },
+  properties: { floating: Boolean, closing: Boolean, leftDocked: Boolean, headerBottom: Number, anchorY: Number },
   data: { panelStyle: '', history: false, threadList: [], loadingList: false, listError: '', moreThreads: false,
     turns: [], pending: '', pendingLabel: '', pendingDuration: '', expandedTurnId: '', partialReply: '', partialBlocks: [],
     draft: '', draftImage: '',
     pendingImage: '', draftFile: null, pendingFile: null, attachmentMenu: false, choosingImage: false,
     error: '', loadingChat: false, ready: false, moreTurns: false,
     promptLimit: chats.PROMPT_LIMIT, canSend: false, scrollTarget: '', endId: '' },
-  observers: { 'floating, leftDocked, headerBottom': function() { this.place(); } },
+  observers: { 'floating, leftDocked, headerBottom, anchorY': function() { this.place(); } },
   lifetimes: {
     attached() {
       this.place();
@@ -82,7 +82,9 @@ Component(require('../../practice/component')('assistant-panel', {
       const width = Math.min(440, safeRight - safeLeft - 2 * MARGIN);
       const left = this.data.leftDocked ? safeLeft + MARGIN : safeRight - MARGIN - width;
       const height = Math.max(120, Math.min(580, windowHeight - top - bottom));
-      this.setData({ panelStyle: `left:${left}px;right:auto;bottom:${bottom}px;width:${width}px;height:${height}px` });
+      const panelTop = windowHeight - bottom - height;
+      const anchor = Math.max(0, Math.min(height, (this.data.anchorY || windowHeight - bottom) - panelTop));
+      this.setData({ panelStyle: `--bubble-anchor:${anchor}px;left:${left}px;right:auto;bottom:${bottom}px;width:${width}px;height:${height}px` });
     },
     render({ current, list, cursor, listing, listError, deleting }) {
       const turns = (current?.turns || []).map(presentTurn);

@@ -6,6 +6,9 @@ const PERSONAL_ENTRIES = [
   { id: 'my-favorites', title: '我的收藏', icon: 'star' }
 ];
 Page(require('../../utils/member-page')({
+  tabArrivalEnd(event) {
+    if (event.target.id === event.currentTarget.id && event.detail.animationName === 'imc-tab-arrive') this.selectComponent('#quick-guide')?.align();
+  },
   assistantHeaderLayout(event) {
     this.selectComponent('#assistant-bubble')?.setHeaderBottom(event.detail.bottom);
     this.selectComponent('#quick-guide')?.align();

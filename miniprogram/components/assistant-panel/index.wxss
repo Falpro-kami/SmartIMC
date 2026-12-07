@@ -84,24 +84,28 @@
 .panel-send[disabled] { color: #6a7482; background: #f2f3f5; opacity: .55; }
 .panel-error { display: block; margin: 0 0 5px 2px; color: #ad4037; font-size: 12px; line-height: 18px; }
 
-.assistant-panel.floating { transform-origin: right bottom; }
-.assistant-panel.floating.dock-left { transform-origin: left bottom; }
+.assistant-panel.floating { transform-origin: right var(--bubble-anchor, 100%); }
+.assistant-panel.floating.dock-left { transform-origin: left var(--bubble-anchor, 100%); }
 .assistant-panel.leaving { pointer-events: none; opacity: 0; }
-@media (prefers-reduced-motion: no-preference) {
-  .assistant-panel.floating { animation: panel-arrive 200ms cubic-bezier(.2,.8,.2,1); }
+
+.assistant-panel.floating { animation: panel-arrive 350ms cubic-bezier(.18,.86,.24,1); }
   .assistant-panel.floating.leaving { animation: panel-depart 140ms ease-in forwards; }
-  .attachment-menu { animation: attachment-arrive 160ms ease-out; }
+  .attachment-menu { animation: attachment-arrive 220ms ease-out; }
+.floating:not(.leaving) .panel-composer { animation: attachment-arrive 260ms 60ms backwards; }
+@media (prefers-reduced-motion:reduce) {
+  .assistant-panel.floating,.assistant-panel.floating.leaving,.floating:not(.leaving) .panel-composer,.attachment-menu {animation:none}
 }
 @keyframes panel-arrive {
-  from { opacity: 0; transform: translateY(8px) scale(.965); }
+  from { opacity: .15; transform: scale(.68,.54); }
+  72% { opacity:1; transform:scale(1.008,1.012); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 @keyframes panel-depart {
   from { opacity: 1; transform: scale(1); }
-  to { opacity: 0; transform: translateY(6px) scale(.975); }
+  to { opacity: 0; transform: scale(.76,.68); }
 }
 @keyframes attachment-arrive {
-  from { opacity: .4; transform: translateY(5px); }
+  from { opacity: .15; transform: translateY(14px); }
   to { opacity: 1; transform: translateY(0); }
 }
 @media (prefers-reduced-motion:no-preference){

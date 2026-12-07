@@ -1,7 +1,7 @@
 <block wx:if="{{membershipAllowed}}">
 <view class="tab-page imc-theme">
 <user-header id="guide-header" title="工作台" bind:layout="assistantHeaderLayout" />
-<view class="workbench-page {{tabInView ? 'motion-enter' : ''}}">
+<view class="workbench-page {{tabInView ? 'tab-arrive' : ''}}" style="--tab-enter-x:{{tabOffset || 0}}px" bindanimationend="tabArrivalEnd">
   <view wx:for="{{applicationGroups}}" wx:for-item="group" wx:key="id" class="app-section">
     <text class="section-title">{{group.title}}</text>
     <view class="tools-grid">
@@ -11,7 +11,7 @@
         wx:key="id"
         class="tool-entry"
         id="guide-{{tool.id}}"
-        hover-class="tool-entry--pressed"
+        hover-class="tool-entry--pressed" hover-start-time="0" hover-stay-time="100"
         aria-label="{{tool.name}}"
         data-id="{{tool.id}}"
         bindtap="openTool"
