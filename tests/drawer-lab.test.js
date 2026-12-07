@@ -18,6 +18,7 @@ test('侧栏汇总全部成员页，房间只显示在位成员，点人物能�
     : {members:['a','b','c','d'].map(id => member(id,'在位')),hasMore:true,nextOffset:4});
   await lab.refresh();
   assert.deepEqual(Array.from(lab.data.counts,r => r.count),[5,1,1]);
+  assert.deepEqual(Array.from(lab.data.counts,r => r.preview),['同学a、同学b、同学c 等5人','同学f','同学g']);
   assert.equal(lab.data.unset,1);
   assert.equal(lab.data.figures.length,4);
   const tap = {currentTarget:{dataset:{id:'a'}}};

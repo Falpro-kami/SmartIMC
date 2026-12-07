@@ -32,7 +32,6 @@
       <view class="drawer-identity"><view class="avatar"><image wx:if="{{avatar}}" src="{{avatar}}" data-src="{{avatar}}" mode="aspectFill" binderror="avatarFailed" /><text wx:else>{{initials}}</text></view><view class="identity-text"><text class="user-name">{{name}}</text><text class="team-name">{{teamName}}</text><view wx:if="{{roleTags.length}}" class="role-tags"><text wx:for="{{roleTags}}" wx:key="value" class="role-tag role-{{item.value}}">{{item.label}}</text></view></view></view>
       <button class="drawer-close imc-touch" bindtap="closeDrawer" aria-label="关闭侧边栏">×</button>
     </view>
-    <button class="drawer-entry imc-touch" bindtap="openTeamMembers"><text>查看团队成员</text><text class="drawer-arrow">›</text></button>
-    <view class="drawer-lab"><drawer-lab /></view>
+    <drawer-lab class="drawer-lab" bind:directory="openTeamMembers" />
   </view>
 </view>

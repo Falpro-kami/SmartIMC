@@ -37,20 +37,26 @@ Component({
           if (!Number.isInteger(page.nextOffset) || page.nextOffset <= offset) throw new Error('Invalid directory page');
           offset = page.nextOffset;
         }
-        const counts = {'在位':0, '出差':0, '下班':0};
+        const groups = new Map(['在位','出差','下班'].map(label => [label,{label,count:0,names:[]}]));
         const figures = [];
         let unset = 0;
         for (const {id, name, presence} of statuses.values()) {
-          if (!Object.prototype.hasOwnProperty.call(counts,presence)) { unset++; continue; }
-          counts[presence]++;
+          const group = groups.get(presence);
+          if (!group) { unset++; continue; }
+          group.count++;
+          if (group.names.length < 3) group.names.push(name || '成员');
           if (presence === '在位' && figures.length < 4) figures.push({id, name});
         }
         const selectedId = figures.some(person => person.id === this.data.selectedId) ? this.data.selectedId : '';
-        this.setData({figures, counts:Object.entries(counts).map(([label,count]) => ({label,count})), unset, selectedId, error:false});
+        const counts = Array.from(groups.values(), ({label,count,names}) => ({
+          label, count, preview:names.join('、') + (count > names.length ? ' 等' + count + '人' : '')
+        }));
+        this.setData({figures, counts, unset, selectedId, error:false});
       } catch (_) {
         if (epoch === this._epoch) this.setData({figures:[], counts:null, selectedId:'', unset:0, error:true});
       }
     },
+    openDirectory() { this.triggerEvent('directory'); },
     pickPerson(event) {
       const id = event.currentTarget.dataset.id;
       this.setData({selectedId:this.data.selectedId === id ? '' : id});
