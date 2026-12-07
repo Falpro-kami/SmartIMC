@@ -8,6 +8,36 @@ const fileId = n => 'kf_' + String(n).padStart(32, '0');
 const entryId = n => 'kb_' + String(n).padStart(32, '0');
 const member = { teamId: 'IMC', status: 'active', roles: [] };
 
+test('图谱一帧内连续缩放只重绘最后位置，销毁画布后忽略旧帧', () => {
+  const path = require.resolve('../miniprogram/pages/knowledge/graph');
+  let page, frame, cancelled, draws = 0;
+  require('node:vm').runInNewContext(require('node:fs').readFileSync(path, 'utf8'), {
+    Page(definition) { page = definition; },
+    require: name => name.endsWith('member-page') ? definition => definition : {}
+  });
+  page.data.count = 1;
+  page.draw = () => { draws++; };
+  page._canvas = { node: {
+    requestAnimationFrame(callback) { assert.equal(frame, undefined); frame = callback; return 0; },
+    cancelAnimationFrame(id) { cancelled = id; }
+  } };
+  const view = { x: 0, y: 0, scale: 1 };
+  for (let i = 1; i <= 100; i++) page.zoomAt(view, {x:0, y:0}, {x:i, y:i}, 1 + i / 100);
+  assert.equal(draws, 0);
+  frame();
+  frame = undefined;
+  assert.deepEqual({...page._view}, {x:100, y:100, scale:2});
+  assert.equal(draws, 1);
+  page.requestDraw();
+  page.releaseCanvas();
+  assert.equal(cancelled, 0);
+  frame();
+  assert.equal(draws, 1);
+  page._canvas = { node: {} };
+  page.requestDraw();
+  assert.equal(draws, 2);
+});
+
 test('团队云盘只返回本空间发布的文件，普通条目和附件不会混入', async () => {
   const name = '财务报销流程.pdf';
   const regular = { id: fileId(1), name, size: 42, ext: 'pdf', drive: true };

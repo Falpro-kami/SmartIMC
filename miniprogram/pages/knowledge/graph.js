@@ -14,10 +14,10 @@ Page(require('../../utils/member-page')({
     clearTimeout(this._indexTimer);
     this._token++;
     this.closeRelations();
-    this._canvas = null;
+    this.releaseCanvas();
     this._gesture = null;
   },
-  onUnload() { clearTimeout(this._indexTimer); this._detailToken++; },
+  onUnload() { clearTimeout(this._indexTimer); this._detailToken++; this.releaseCanvas(); },
   async onPullDownRefresh() {
     try { await this.load(0, this.data.appliedQuery); } finally { wx.stopPullDownRefresh(); }
   },
@@ -81,7 +81,8 @@ Page(require('../../utils/member-page')({
       node.height = height * ratio;
       const ctx = node.getContext('2d');
       ctx.scale(ratio, ratio);
-      this._canvas = { ctx, width, height, left, top };
+      this.releaseCanvas();
+      this._canvas = { node, ctx, width, height, left, top, frame: null };
       this._layout = layout(this._network.nodes, this._network.edges, width, height);
       this.resetView();
     });
@@ -102,7 +103,21 @@ Page(require('../../utils/member-page')({
     const scale = Math.max(0.18, Math.min(3.5, view.scale * factor));
     const multiplier = scale / view.scale;
     this._view = { scale, x: target.x - (origin.x - view.x) * multiplier, y: target.y - (origin.y - view.y) * multiplier };
-    this.draw();
+    this.requestDraw();
+  },
+  requestDraw() {
+    const canvas = this._canvas;
+    if (!canvas || !this.data.count || canvas.frame != null) return;
+    if (!canvas.node.requestAnimationFrame) return this.draw();
+    canvas.frame = canvas.node.requestAnimationFrame(() => {
+      canvas.frame = null;
+      if (canvas === this._canvas && this.data.count) this.draw();
+    });
+  },
+  releaseCanvas() {
+    const canvas = this._canvas;
+    this._canvas = null;
+    if (canvas?.frame != null) canvas.node.cancelAnimationFrame?.(canvas.frame);
   },
   draw() {
     const { ctx, width, height } = this._canvas;
@@ -190,7 +205,7 @@ Page(require('../../utils/member-page')({
       drag.node.x = (a.x - this._view.x) / this._view.scale;
       drag.node.y = (a.y - this._view.y) / this._view.scale;
     } else this._view = { scale: drag.view.scale, x: drag.view.x + a.x - drag.point.x, y: drag.view.y + a.y - drag.point.y };
-    this.draw();
+    this.requestDraw();
   },
   endTouch(event) {
     const drag = this._gesture;

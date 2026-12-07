@@ -293,6 +293,59 @@ function createBubble(platform = {}) {
 
 const touch = (pageX, pageY) => ({ identifier: 1, pageX, pageY });
 
+test('连续拖动只保留最新位置，旧回调不会覆盖松手后的吸附位置', () => {
+  const bubble = createBubble();
+  const callbacks = [];
+  const { x, y } = bubble.data;
+  bubble.setData = function(patch, callback) {
+    Object.assign(this.data, patch);
+    if (callback) callbacks.push(callback);
+  };
+  bubble.startDrag({ touches: [touch(x, y)] });
+  for (let offset = 10; offset < 110; offset++) {
+    bubble.moveDrag({ touches: [touch(x - offset, y + offset)] });
+  }
+  assert.equal(callbacks.length, 1);
+  callbacks.shift()();
+  assert.equal(bubble.data.x, x - 109);
+  assert.equal(bubble.data.y, y + 109);
+  assert.equal(callbacks.length, 1);
+  bubble.endDrag({ changedTouches: [touch(20, y + 120)] });
+  callbacks.shift()();
+  assert.equal(bubble.data.x, bubble._bounds.minX);
+  assert.equal(bubble.data.dragging, false);
+});
+
+test('流式更新复用历史列表，页面隐藏期间停止渲染，返回后追上最新回复', () => {
+  let component, notify;
+  const writes = [];
+  const chats = { subscribe(fn) { notify = fn; return () => {}; } };
+  const source = readFileSync(require.resolve('../miniprogram/components/assistant-panel/index.js'), 'utf8');
+  runInNewContext(source, { require: name => name.endsWith('/practice/component') ? require('../miniprogram/practice/component')
+    : name.includes('assistant-markdown') ? markdown : chats, Component: value => { component = value; }, clearInterval });
+  const panel = { ...component.methods, data: { ...component.data },
+    setData(patch) { writes.push(patch); Object.assign(this.data, patch); } };
+  component.lifetimes.attached.call(panel);
+  const turns = Array.from({ length: 50 }, (_, i) => ({ id: String(i), sequence: i, reply: '历史正文' }));
+  const state = { current: { id: 'chat', turns, pending: '提问' }, list: [{ id: 'chat', updatedMs: 0 }], deleting: new Set() };
+  for (let i = 0; i < 100; i++) {
+    state.current.partialReply = '回复' + i;
+    notify(state);
+  }
+  assert.equal(writes.filter(patch => 'turns' in patch).length, 1);
+  assert.equal(writes.filter(patch => 'threadList' in patch).length, 1);
+  component.pageLifetimes.hide.call(panel);
+  const before = writes.length;
+  state.deleting.add('chat');
+  state.current.partialReply = '最新回复';
+  notify(state);
+  assert.equal(writes.length, before);
+  component.pageLifetimes.show.call(panel);
+  assert.equal(panel.data.partialReply, '最新回复');
+  assert.equal(panel.data.threadList[0].deleting, true);
+  component.lifetimes.detached.call(panel);
+});
+
 test('系统附件选择器引起页面隐藏时，聊天浮窗保持打开', () => {
   const bubble = createBubble();
   bubble.openChat();

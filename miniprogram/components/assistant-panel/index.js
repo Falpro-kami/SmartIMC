@@ -54,7 +54,10 @@ Component(require('../../practice/component')('assistant-panel', {
   lifetimes: {
     attached() {
       this.place();
-      this._unsubscribe = chats.subscribe(state => this.render(state));
+      this._unsubscribe = chats.subscribe(state => {
+        this._latestState = state;
+        if (!this._pageHidden) this.render(state);
+      });
     },
     ready() {
       if (!this.data.floating) return;
@@ -68,11 +71,26 @@ Component(require('../../practice/component')('assistant-panel', {
     },
     detached() {
       if (this._unsubscribe) this._unsubscribe();
+      this._latestState = null;
       clearInterval(this._pendingTimer);
       this._pendingTimer = null;
     }
   },
-  pageLifetimes: { resize() { this.place(); }, hide() { this._keyboard = 0; this.place(); } },
+  pageLifetimes: {
+    resize() { this.place(); },
+    hide() {
+      this._pageHidden = true;
+      this._keyboard = 0;
+      clearInterval(this._pendingTimer);
+      this._pendingTimer = null;
+    },
+    show() {
+      if (!this._pageHidden) return;
+      this._pageHidden = false;
+      this.place();
+      if (this._latestState) this.render(this._latestState);
+    }
+  },
   methods: {
     place() {
       const keyboard = this._keyboard || 0;
@@ -95,11 +113,17 @@ Component(require('../../practice/component')('assistant-panel', {
       this.setData({ panelStyle: `${anchorStyle}left:${left}px;right:auto;bottom:${bottom}px;width:${width}px;height:${height}px` });
     },
     render({ current, list, cursor, listing, listError, deleting }) {
-      const turns = (current?.turns || []).map(presentTurn);
+      const turnsChanged = !this._turnViews || this._turnsSource !== current?.turns;
+      if (turnsChanged) {
+        this._turnsSource = current?.turns;
+        this._turnViews = (this._turnsSource || []).map(presentTurn);
+      }
+      const turns = this._turnViews;
       const firstId = turns[0]?.id;
       const previousFirst = this._firstId;
       const partialReply = current?.partialReply || '';
-      if (this._partialText !== partialReply) {
+      const partialChanged = this._partialText !== partialReply;
+      if (partialChanged) {
         this._partialText = partialReply;
         this._partialMarkdown = parseReply(partialReply, true);
       }
@@ -109,12 +133,12 @@ Component(require('../../practice/component')('assistant-panel', {
       if (endId !== this.data.endId) scrollTarget = endId;
       else if (previousFirst && firstId !== previousFirst) scrollTarget = `turn-${previousFirst}`;
       this._firstId = firstId;
-      const expandedTurnId = this._chatId === current?.id && turns.some(turn => turn.id === this.data.expandedTurnId && turn.steps?.length)
+      const chatChanged = this._chatId !== current?.id;
+      const expandedTurnId = !chatChanged && this.data.expandedTurnId && turns.some(turn => turn.id === this.data.expandedTurnId && turn.steps?.length)
         ? this.data.expandedTurnId : '';
       this._chatId = current?.id;
       this._pendingSince = current?.pendingSince || 0;
-      this.setData({ turns, expandedTurnId, pending: current?.pending || '', partialReply, draft: current?.draft || '', error: current?.error || '',
-        partialBlocks: this._partialMarkdown.blocks,
+      const patch = { expandedTurnId, pending: current?.pending || '', partialReply, draft: current?.draft || '', error: current?.error || '',
         draftImage: current?.imagePath || '', pendingImage: current?.pendingImage || '', choosingImage: !!current?.choosingImage,
         draftFile: current?.file || null, pendingFile: current?.pendingFile || null,
         pendingLabel: stageLabel(current?.phase, current?.searchingSources) || (partialReply ? '生成回复' : '处理请求'),
@@ -122,8 +146,21 @@ Component(require('../../practice/component')('assistant-panel', {
         ready: !!current?.loaded, loadingChat: !!current?.loading, moreTurns: !!current?.before,
         canSend: !!(current?.loaded && !current.pending && !current.choosingImage &&
           (current.draft.trim() || current.imagePath || current.file)), endId, scrollTarget,
-        threadList: list.map(thread => ({ ...thread, selected: thread.id === current?.id, deleting: deleting.has(thread.id), date: this.dateLabel(thread.updatedMs) })),
-        loadingList: listing, listError, moreThreads: !!cursor });
+        loadingList: listing, listError, moreThreads: !!cursor };
+      if (turnsChanged) patch.turns = turns;
+      if (partialChanged) patch.partialBlocks = this._partialMarkdown.blocks;
+      const deletionChanged = !this._deleting || deleting.size !== this._deleting.size ||
+        [...deleting].some(id => !this._deleting.has(id));
+      if (list !== this._listSource || chatChanged || deletionChanged) {
+        this._listSource = list;
+        this._deleting = new Set(deleting);
+        patch.threadList = list.map(thread => ({ ...thread, selected: thread.id === current?.id,
+          deleting: deleting.has(thread.id), date: this.dateLabel(thread.updatedMs) }));
+      }
+      for (const key of Object.keys(patch)) {
+        if (patch[key] === this.data[key]) delete patch[key];
+      }
+      if (Object.keys(patch).length) this.setData(patch);
       if (this._pendingSince && !this._pendingTimer) {
         this._pendingTimer = setInterval(() => {
           const pendingDuration = durationLabel(Math.max(0, Date.now() - this._pendingSince), true);

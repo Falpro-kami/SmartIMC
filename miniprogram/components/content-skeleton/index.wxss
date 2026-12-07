@@ -27,4 +27,5 @@
 .line { position:relative; overflow:hidden; }
 .line::after { content:""; position:absolute; inset:0; background:linear-gradient(100deg,transparent 15%,rgba(255,255,255,.85) 50%,transparent 85%); animation:var(--imc-animation, skeleton-sweep 2300ms ease-in-out infinite); }
 @keyframes skeleton-sweep { from{transform:translateX(-110%)} 85%,to{transform:translateX(110%)} }
+.lines, .avatar, .runner, .line::after { animation-play-state:var(--imc-loop-state,running); }
 @media (prefers-reduced-motion:reduce){.line::after{display:none}}

@@ -16,7 +16,7 @@ Component({
   data: { visible: false, opened: false, leftDocked: false, headerBottom: 0, dragging: false, x: 0, y: 0, width: WIDTH, height: HEIGHT },
   lifetimes: {
     attached() { this.place(); },
-    detached() { clearTimeout(this._openTimer); clearTimeout(this._closeTimer); }
+    detached() { this._gesture = null; clearTimeout(this._openTimer); clearTimeout(this._closeTimer); }
   },
   pageLifetimes: {
     show() { this.place(); },
@@ -41,9 +41,10 @@ Component({
         gesture.top = clamp(gesture.top, minY, maxY);
       }
       const dockedX = state.side === 'left' ? minX : maxX;
-      this.setData({ visible: state.visible && maxY >= minY, leftDocked: state.side === 'left', dragging,
+      const placement = { visible: state.visible && maxY >= minY, leftDocked: state.side === 'left', dragging,
         x: dragging ? gesture.left : dockedX,
-        y: dragging ? gesture.top : Math.round(minY + state.position * (maxY - minY)) });
+        y: dragging ? gesture.top : Math.round(minY + state.position * (maxY - minY)) };
+      if (Object.keys(placement).some(key => this.data[key] !== placement[key])) this.setData(placement);
     },
     setHeaderBottom(bottom) {
       const headerBottom = Math.ceil(bottom);
@@ -74,7 +75,16 @@ Component({
       const touch = gesture && event.touches?.find(item => item.identifier === gesture.id);
       if (!touch) return;
       this.trackDrag(gesture, touch);
-      if (gesture.moved) this.setData({ dragging: true, x: gesture.left, y: gesture.top });
+      if (gesture.moved && !gesture.writing) this.renderDrag(gesture);
+    },
+    renderDrag(gesture) {
+      if (this._gesture !== gesture || (this.data.dragging && this.data.x === gesture.left && this.data.y === gesture.top)) return;
+      gesture.writing = true;
+      const { left, top } = gesture;
+      this.setData({ dragging:true, x:left, y:top }, () => {
+        gesture.writing = false;
+        if (left !== gesture.left || top !== gesture.top) this.renderDrag(gesture);
+      });
     },
     endDrag(event) {
       const gesture = this._gesture;

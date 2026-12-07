@@ -53,6 +53,7 @@ Component({
     renderUnread(value, count) {
       if (this._detached) return;
       const unreadCount = Number.isSafeInteger(count) && count >= 0 ? count : value ? Math.max(this.data.unreadCount || 0, 1) : 0;
+      if (this.data.unreadCount === unreadCount && this.data.hasUnread === (unreadCount > 0)) return;
       this.setData({ hasUnread: unreadCount > 0, unreadCount, unreadLabel: unreadCount > 99 ? '99+' : unreadCount ? String(unreadCount) : '' });
     },
     startNotifications() {
@@ -77,7 +78,9 @@ Component({
           if (!roleTags.length) roleTags = [{ value: 'member', label: '成员' }];
         } else if (member) roleTags = [{ value: 'inactive', label: { pending: '待审核', disabled: '已停用', removed: '已移出' }[member.status] || '-' }];
         const currentUnread = access.notificationCurrent ? access.notificationCurrent() : result.hasUnread;
-        this.setData({ roleTags });
+        const previous = this.data.roleTags || [];
+        if (roleTags.length !== previous.length || roleTags.some((role, index) =>
+          previous[index].value !== role.value || previous[index].label !== role.label)) this.setData({ roleTags });
         this.renderUnread(currentUnread === true, access.notificationCountCurrent ? access.notificationCountCurrent() : result.unreadCount);
       } catch (_) { /* Keep the last server-confirmed identity; avoid extra header explanatory text. */ }
       finally { this._identityLoading = false; }
@@ -120,7 +123,10 @@ Component({
         initials: profile ? Array.from(profile.name).slice(-2).join('') : '人',
         loading: false, error: '' };
       if (changed || (avatar && this.data.avatar !== avatar)) patch.avatar = avatar;
-      this.setData(patch);
+      for (const key of Object.keys(patch)) {
+        if (patch[key] === this.data[key]) delete patch[key];
+      }
+      if (Object.keys(patch).length) this.setData(patch);
       if (fileId && !this.data.avatar) this.loadAvatar(fileId);
     },
     async loadAvatar(fileId) {

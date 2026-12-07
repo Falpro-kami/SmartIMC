@@ -17,7 +17,6 @@
         data-id="{{tool.id}}"
         bindtap="openTool"
       >
-        <view class="landing-ring" aria-hidden="true" style="animation-delay:{{tool.arrivalDelay + 300}}ms" />
         <view class="tool-face" style="animation-delay:{{tool.arrivalDelay}}ms">
           <image class="tool-icon" src="{{tool.icon}}" mode="aspectFit" />
           <text class="tool-label">{{tool.name}}</text>

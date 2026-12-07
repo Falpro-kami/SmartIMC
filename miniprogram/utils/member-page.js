@@ -1,5 +1,11 @@
 const membership = require('../services/membership');
 const motion = require('../services/motion-preference');
+function syncMotion(page, enabled) {
+  const motionStyle = enabled ? (page._memberVisible === false ? '--imc-loop-state:paused;' : '') : motion.offStyle;
+  if (page.data.motionEnabled !== enabled || page.data.motionStyle !== motionStyle) {
+    page.setData({ motionEnabled:enabled, motionStyle });
+  }
+}
 function wrap(definition, service = membership) {
   const wrapped = { ...definition, data: { ...definition.data, membershipAllowed: false } };
   const activate = page => {
@@ -15,9 +21,7 @@ function wrap(definition, service = membership) {
     return definition.onShow && definition.onShow.call(page);
   };
   wrapped.onLoad = function(options) {
-    this._unsubscribeMotion = motion.subscribe(enabled => this.setData({
-      motionEnabled:enabled, motionStyle:enabled ? '' : motion.offStyle
-    }));
+    this._unsubscribeMotion = motion.subscribe(enabled => syncMotion(this, enabled));
     this._memberOptions = options;
     if (options?.practice) {
       this.setData({practiceFlow:options.practice});
@@ -25,6 +29,7 @@ function wrap(definition, service = membership) {
   };
   wrapped.onShow = function() {
     this._memberVisible = true;
+    syncMotion(this, motion.current());
     this._memberActive = false;
     this._memberChecking = !service.current().approved;
     this.setData({ membershipAllowed: service.current().approved });
@@ -42,6 +47,7 @@ function wrap(definition, service = membership) {
   };
   wrapped.onHide = function() {
     this._memberVisible = false;
+    syncMotion(this, motion.current());
     if (this._memberActive && (!this.data.practiceFlow || this._practiceInbox) && definition.onHide) definition.onHide.call(this);
     this._memberActive = false;
   };
