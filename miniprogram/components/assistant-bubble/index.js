@@ -116,7 +116,7 @@ Component({
       if (!this.data.opened || this.data.closing) return;
       clearTimeout(this._openTimer);
       this.setData({ closing: true });
-      this._closeTimer = setTimeout(() => this.closeChat(), 275);
+      this._closeTimer = setTimeout(() => this.closeChat(), 355);
     },
     endPractice() {
       this._practiceDone = null;

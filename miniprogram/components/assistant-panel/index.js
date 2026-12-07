@@ -42,14 +42,15 @@ function presentTurn(turn) {
 }
 
 Component(require('../../practice/component')('assistant-panel', {
-  properties: { floating: Boolean, closing: Boolean, leftDocked: Boolean, headerBottom: Number, anchorY: Number },
+  properties: { floating: Boolean, closing: Boolean, leftDocked: Boolean, headerBottom: Number,
+    anchorX: Number, anchorY: Number, anchorWidth: Number, anchorHeight: Number },
   data: { panelStyle: '', history: false, threadList: [], loadingList: false, listError: '', moreThreads: false,
     turns: [], pending: '', pendingLabel: '', pendingDuration: '', expandedTurnId: '', partialReply: '', partialBlocks: [],
     draft: '', draftImage: '',
     pendingImage: '', draftFile: null, pendingFile: null, attachmentMenu: false, choosingImage: false,
     error: '', loadingChat: false, ready: false, moreTurns: false,
     promptLimit: chats.PROMPT_LIMIT, canSend: false, scrollTarget: '', endId: '' },
-  observers: { 'floating, leftDocked, headerBottom, anchorY': function() { this.place(); } },
+  observers: { 'floating, leftDocked, headerBottom, anchorX, anchorY, anchorWidth, anchorHeight': function() { this.place(); } },
   lifetimes: {
     attached() {
       this.place();
@@ -57,8 +58,12 @@ Component(require('../../practice/component')('assistant-panel', {
     },
     ready() {
       if (!this.data.floating) return;
+      this.place();
       this.createSelectorQuery().select('.assistant-panel').boundingClientRect(rect => {
-        if (rect?.height > 0 && rect.width > 0) this.triggerEvent('panelready');
+        if (rect?.height > 0 && rect.width > 0) {
+          this.setData({ revealed:true });
+          this.triggerEvent('panelready');
+        }
       }).exec();
     },
     detached() {
@@ -83,8 +88,11 @@ Component(require('../../practice/component')('assistant-panel', {
       const left = this.data.leftDocked ? safeLeft + MARGIN : safeRight - MARGIN - width;
       const height = Math.max(120, Math.min(580, windowHeight - top - bottom));
       const panelTop = windowHeight - bottom - height;
-      const anchor = Math.max(0, Math.min(height, (this.data.anchorY || windowHeight - bottom) - panelTop));
-      this.setData({ panelStyle: `--bubble-anchor:${anchor}px;left:${left}px;right:auto;bottom:${bottom}px;width:${width}px;height:${height}px` });
+      const { anchorX, anchorY, anchorWidth, anchorHeight } = this.data;
+      const anchorStyle = anchorWidth > 0 && anchorHeight > 0 && width > 0
+        ? `--from-x:${anchorX - left}px;--from-y:${anchorY - panelTop}px;--from-w:${anchorWidth / width};--from-h:${anchorHeight / height};`
+        : '';
+      this.setData({ panelStyle: `${anchorStyle}left:${left}px;right:auto;bottom:${bottom}px;width:${width}px;height:${height}px` });
     },
     render({ current, list, cursor, listing, listError, deleting }) {
       const turns = (current?.turns || []).map(presentTurn);

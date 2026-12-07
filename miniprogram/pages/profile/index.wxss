@@ -14,3 +14,6 @@
 .expiry-warning { color: #ad4037; }
 @media (max-width: 350px) { .account-panel { margin-left: 12px; margin-right: 12px; } }
 .reset-action { color: #ad323a; }
+
+.profile-row-face { display:flex; width:100%; min-width:0; align-items:center; justify-content:inherit; gap:inherit; }
+.primary .profile-row-face { justify-content:center; }

@@ -1,5 +1,5 @@
 <template name="claimRow">
-  <view hover-class="imc-row-down" class="{{practiceFocus === 'openClaim' ? 'guide-target' : ''}} claim-row imc-touch" data-id="{{row.id}}" bindtap="openClaim">
+  <view hover-class="imc-row-down" class="{{practiceFocus === 'openClaim' ? 'guide-target' : ''}} claim-row imc-touch {{rowIndex < 7 ? 'row-arrival' : ''}}" style="--row-delay:{{rowIndex * 60}}ms" data-id="{{row.id}}" bindtap="openClaim">
     <view class="claim-main">
       <text class="claim-name">{{student ? row.category || '报销记录' : (showName ? row.ownerName + ' · ' : '') + row.category}}</text>
       <text wx:if="{{student && (row.number || row.registered)}}" class="muted">{{row.number}}{{row.number && row.registered ? ' · ' : ''}}{{row.registered}}</text>
@@ -41,7 +41,7 @@
       </picker>
       <button wx:if="{{current.id && !error && (!studentOnly || studentRules.length)}}" class="{{practiceFocus === 'startForm' ? 'guide-target' : ''}} primary imc-touch" bindtap="startForm">提交报销</button>
       <view wx:if="{{claims.length}}" class="card motion-enter">
-        <template wx:for="{{claims}}" wx:key="id" is="claimRow" data="{{practiceFocus: practiceFocus, row: item, student: studentOnly, showName: false}}" />
+        <template wx:for="{{claims}}" wx:key="id" is="claimRow" data="{{rowIndex: index, practiceFocus: practiceFocus, row: item, student: studentOnly, showName: false}}" />
       </view>
       <view wx:elif="{{!error}}" class="state">{{studentOnly ? (categoryIndex ? '该类别暂无报销记录' : '暂无报销记录，登记后可在这里查看进度。') : '暂无报销申请'}}</view>
     </block>
@@ -67,7 +67,7 @@
           </view>
           <button class="minor imc-touch" bindtap="exportWeek" data-owner="{{person.id}}" disabled="{{busy}}">导出此人 ZIP</button>
         </view>
-        <template wx:for="{{person.claims}}" wx:key="id" is="claimRow" data="{{practiceFocus: practiceFocus, row: item, student: true}}" />
+        <template wx:for="{{person.claims}}" wx:key="id" is="claimRow" data="{{rowIndex: index, practiceFocus: practiceFocus, row: item, student: true}}" />
       </view>
       <view wx:if="{{!groups.length && !error}}" class="state">该周暂无报销申请</view>
     </block>
@@ -96,7 +96,7 @@
         <button class="primary imc-touch" bindtap="sendWeek" disabled="{{busy || !reportCount}}">报送 {{reportCount}} 笔 · ¥{{selectedAmount}}</button>
       </view>
       <view wx:elif="{{claims.length}}" class="card">
-        <template wx:for="{{claims}}" wx:key="id" is="claimRow" data="{{practiceFocus: practiceFocus, row: item, showName: true}}" />
+        <template wx:for="{{claims}}" wx:key="id" is="claimRow" data="{{rowIndex: index, practiceFocus: practiceFocus, row: item, showName: true}}" />
       </view>
       <view wx:elif="{{!error}}" class="state">暂无符合条件的申请</view>
     </block>
@@ -116,14 +116,14 @@
       </view>
       <view wx:for="{{groups}}" wx:key="id" wx:for-item="person" class="card motion-enter">
         <view class="group-title"><text class="title">{{person.name}}</text><text class="muted">{{person.invoices}} 张 · ¥{{person.amount}}</text></view>
-        <template wx:for="{{person.claims}}" wx:key="id" is="claimRow" data="{{practiceFocus: practiceFocus, row: item, showName: false}}" />
+        <template wx:for="{{person.claims}}" wx:key="id" is="claimRow" data="{{rowIndex: index, practiceFocus: practiceFocus, row: item, showName: false}}" />
       </view>
       <view wx:if="{{!groups.length && !error}}" class="state">本周暂无已报送申请</view>
       <view wx:if="{{inboxGroups.length}}" class="card">
         <text class="title">该周收件 · 未报送</text>
         <view wx:for="{{inboxGroups}}" wx:key="id" wx:for-item="person" class="inbox-person">
           <view class="group-title"><text class="claim-name">{{person.name}}</text><text class="muted">{{person.invoices}} 张 · ¥{{person.amount}}</text></view>
-          <template wx:for="{{person.claims}}" wx:key="id" is="claimRow" data="{{practiceFocus: practiceFocus, row: item, showName: false}}" />
+          <template wx:for="{{person.claims}}" wx:key="id" is="claimRow" data="{{rowIndex: index, practiceFocus: practiceFocus, row: item, showName: false}}" />
         </view>
         <text wx:if="{{hasMoreInbox}}" class="muted">另有更多收件，可在收件核验中查看。</text>
       </view>

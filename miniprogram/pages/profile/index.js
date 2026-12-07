@@ -5,16 +5,24 @@ const PERSONAL_ENTRIES = [
   { id: 'my-submissions', title: '我的提交', icon: 'file' },
   { id: 'my-favorites', title: '我的收藏', icon: 'star' }
 ];
+function rowDelays(status, canManage, canReset) {
+  const ids = ['profile', 'replay', ...PERSONAL_ENTRIES.map(entry => entry.id)];
+  if (status === 'not_joined') ids.push('join');
+  ids.push('directory');
+  if (canManage) {
+    ids.push('members', 'backup', 'expiry');
+    if (canReset) ids.push('reset');
+  }
+  ids.push('settings');
+  return Object.fromEntries(ids.map((id, index) => [id, index * 65]));
+}
 Page(require('../../utils/member-page')({
-  tabArrivalEnd(event) {
-    if (event.target.id === event.currentTarget.id && event.detail.animationName === 'imc-tab-arrive') this.selectComponent('#quick-guide')?.align();
-  },
   assistantHeaderLayout(event) {
     this.selectComponent('#assistant-bubble')?.setHeaderBottom(event.detail.bottom);
     this.selectComponent('#quick-guide')?.align();
   },
   data: { loading: true, error: '', status: '', statusLabel: '', roleText: '', canManage: false, canReset: false, resetting: false, applying: false,
-    personalEntries: PERSONAL_ENTRIES, expiryLabel: '-', expiryWarning: false },
+    personalEntries: PERSONAL_ENTRIES, rowDelays: rowDelays('', false, false), expiryLabel: '-', expiryWarning: false },
   onHide() { this.setData({ tabInView: false }); },
   onShow() {
     this.setData({ tabInView: true });
@@ -31,11 +39,13 @@ Page(require('../../utils/member-page')({
       if (this._unloaded || epoch !== this._accessEpoch) return;
       const member = result.member;
       const status = member ? member.status : 'not_joined';
+      const canManage = access.can(member, 'members.manage');
+      const canReset = status === 'active' && member.roles.includes('super_admin');
       this._loaded = true;
       this.setData({ status,
         statusLabel: { active: '已加入', pending: '待审核', disabled: '已停用', not_joined: '未加入' }[status] || '-',
         roleText: member && member.status === 'active' ? member.roleLabels.join('、') : '-',
-        canManage: access.can(member, 'members.manage'), canReset: status === 'active' && member.roles.includes('super_admin') });
+        canManage, canReset, rowDelays:rowDelays(status, canManage, canReset) });
       if (this.data.canManage) this.loadAdminStatus(epoch);
     } catch (error) { if (!this._unloaded && epoch === this._accessEpoch) this.setData({ error: error.message, canManage: false, canReset: false, expiryLabel: '-', expiryWarning: false }); }
     finally { if (!this._unloaded && epoch === this._accessEpoch) this.setData({ loading: false }); }

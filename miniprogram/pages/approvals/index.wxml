@@ -8,11 +8,11 @@
   <view wx:if="{{error}}" class="error"><text>{{error}}</text><button class="imc-touch" bindtap="loadApprovals">重试</button></view>
   <view wx:if="{{!loading && !error && !requests.length}}" class="state">{{emptyText}}</view>
   <view wx:if="{{requests.length}}" class="requests-card motion-enter"><block wx:for="{{requests}}" wx:key="key">
-    <button wx:if="{{activeTab === 'pending' || item.sharingTaskId || item.leaveId || item.financeClaimId || item.periodId || item.eventId}}" class="{{practiceFocus === 'openApproval' ? 'guide-target' : ''}} request-row imc-touch" data-id="{{item.key}}" bindtap="openApproval">
+    <button wx:if="{{activeTab === 'pending' || item.sharingTaskId || item.leaveId || item.financeClaimId || item.periodId || item.eventId}}" class="{{practiceFocus === 'openApproval' ? 'guide-target' : ''}} request-row imc-touch {{index < 7 ? 'row-arrival' : ''}}" style="--row-delay:{{index * 60}}ms" data-id="{{item.key}}" bindtap="openApproval">
       <view class="request-info"><text class="request-name">{{item.title}}</text><text class="request-type">{{item.type}}</text><text wx:if="{{item.timeRange || item.dateLabel}}" class="request-date">{{item.timeRange || item.dateLabel}}</text></view>
       <text class="request-status status-{{item.statusTone}}">{{item.statusLabel}}</text><text class="arrow">›</text>
     </button>
-    <view wx:else class="request-row">
+    <view wx:else class="request-row {{index < 7 ? 'row-arrival' : ''}}" style="--row-delay:{{index * 60}}ms">
       <view class="request-info"><text class="request-name">{{item.title}}</text><text class="request-type">{{item.type}}</text><text wx:if="{{item.dateLabel}}" class="request-date">{{item.dateLabel}}</text></view>
       <text class="request-status status-{{item.statusTone}}">{{item.statusLabel}}</text>
     </view>

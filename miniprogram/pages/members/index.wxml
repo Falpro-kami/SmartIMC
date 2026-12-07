@@ -5,7 +5,7 @@
   <view wx:if="{{error}}" class="error">{{error}}</view>
   <content-skeleton wx:if="{{loading && !members.length}}" layout="people" label="正在读取成员" />
   <view wx:if="{{!loading && !error && !members.length}}" class="state">暂无成员申请</view>
-  <button wx:for="{{members}}" wx:key="id" class="{{practiceFocus === 'openEditor' ? 'guide-target' : ''}} member-row imc-touch" data-id="{{item.id}}" bindtap="openEditor"><view class="row-main"><text class="member-name">{{item.name}}</text><text class="role-text">{{item.roleText}}</text></view><text class="member-status">{{item.statusLabel}}</text><text class="arrow">›</text></button>
+  <button wx:for="{{members}}" wx:key="id" class="{{practiceFocus === 'openEditor' ? 'guide-target' : ''}} member-row imc-touch {{index < 7 ? 'row-arrival' : ''}}" style="--row-delay:{{index * 60}}ms" data-id="{{item.id}}" bindtap="openEditor"><view class="row-main"><text class="member-name">{{item.name}}</text><text class="role-text">{{item.roleText}}</text></view><text class="member-status">{{item.statusLabel}}</text><text class="arrow">›</text></button>
   <button wx:if="{{hasMore}}" class="more imc-touch" bindtap="loadMore">加载更多</button>
   <view wx:if="{{editor}}" class="overlay {{sheetClosing ? 'closing' : ''}}" bindtap="closeEditor" catchtouchmove="stopTap"><view class="sheet" catchtap="stopTap">
     <view class="sheet-heading"><text>{{editor.name}}</text><button class="imc-touch" bindtap="closeEditor" disabled="{{saving}}">×</button></view>

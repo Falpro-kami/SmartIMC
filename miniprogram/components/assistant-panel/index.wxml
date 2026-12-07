@@ -13,7 +13,7 @@
   </block>
 </template>
 
-<view class="assistant-panel {{practiceFlow ? 'practice-panel' : ''}} {{floating ? 'floating' : 'standalone'}} {{leftDocked ? 'dock-left' : ''}} {{closing ? 'leaving' : ''}}" style="{{panelStyle}}" aria-label="IMC助手">
+<view class="assistant-panel {{practiceFlow ? 'practice-panel' : ''}} {{floating ? 'floating' : 'standalone'}} {{revealed ? 'revealed' : ''}} {{closing ? 'leaving' : ''}}" style="{{panelStyle}}" aria-label="IMC助手">
   <view class="panel-header">
     <button class="panel-action imc-touch" bindtap="toggleHistory" aria-label="{{history ? '返回对话' : '对话历史'}}">
       <view wx:if="{{history}}" class="back-symbol" aria-hidden="true" /><view wx:else class="clock-symbol" aria-hidden="true" />
