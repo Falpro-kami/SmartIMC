@@ -1,0 +1,21 @@
+/* Interaction feedback uses compositor-friendly movement and never delays a tap. */
+@media (prefers-reduced-motion: no-preference) {
+  .button-hover{opacity:.82}
+  .request-row:active,.member-row:active,.library-entry:active,.event-card:active{transform:scale(.99)}
+  .request-row,.member-row,.library-entry,.event-card,.filter,.approval-tab,.text-button,.panel-action,.guide-action{
+    transition:transform 130ms cubic-bezier(.2,.75,.25,1),color 150ms ease-out,background-color 150ms ease-out
+  }
+  .primary,.secondary,.primary-action,.admin-primary,.admin-secondary,.text-action,.action-button,.filter-button,.category-tab,.file-preview,.tool-icon,.entry-row,.home-row,.claim-row,.message-summary,.panel-send,.portrait-stack {
+    transition:transform 130ms cubic-bezier(.2,.75,.25,1),background-color 150ms ease-out,color 150ms ease-out;
+  }
+  .primary:active,.secondary:active,.primary-action:active,.admin-primary:active,.admin-secondary:active,.action-button:active,.panel-send:active {transform:scale(.97)}
+  .entry-row:active,.claim-row:active,.home-row:active,.file-preview:active,.message-summary:active {transform:scale(.99)}
+  .tool-entry--pressed .tool-icon {transform:translateY(1px) scale(.92)}
+  .filter-button:active,.category-tab:active,.text-action:active {transform:scale(.96)}
+  .backup-password,.field,.leave-field,.leave-textarea,.knowledge-search,.panel-composer,.input {
+    transition:border-color 150ms ease-out,box-shadow 150ms ease-out;
+  }
+  .backup-password:focus,.field:focus-within,.leave-field:focus-within,.leave-textarea:focus,.knowledge-search:focus-within,.panel-composer:focus-within,.input:focus {
+    border-color:#92afe1;box-shadow:0 0 0 2px rgba(78,119,185,.12)
+  }
+}

@@ -1,5 +1,6 @@
 const localCache = require('./local-cache');
 const uploads = require('./uploads');
+const cache = require('./session-cache');
 const ROOT = '/pages/knowledge/index';
 const CATEGORIES = ['设备与实验', '制度与流程', '项目与复盘', '学习与分享', '工具与代码', '团队云盘'];
 const EXTENSIONS = ['doc', 'docx', 'pdf', 'md', 'txt', 'xlsx', 'csv', 'ppt', 'pptx', 'png', 'jpg', 'jpeg'];
@@ -7,10 +8,18 @@ const fs = (name, data) => new Promise((resolve, reject) => wx.getFileSystemMana
 const api = (name, data) => new Promise((resolve, reject) => wx[name]({ ...data, success: resolve, fail: reject }));
 const date = ms => ms ? new Date(ms + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ') : '';
 
-async function call(action, data = {}) {
+const listKey = (action,data) => 'knowledge:'+action+':'+JSON.stringify(data);
+function call(action,data={},force=false) {
+  if ((action==='list' || action==='driveList') && !data.offset && !data.query)
+    return cache.load(listKey(action,data),()=>request(action,data),15000,force);
+  return request(action,data);
+}
+function peekList(action,data) { return !data.offset && !data.query && cache.peek(listKey(action,data),15000); }
+async function request(action, data) {
   const response = await wx.cloud.callFunction({ name: 'imcAssistant', data: { ...data, action: `knowledge.${action}` }, config: { timeout: 50000 } })
     .catch(() => { throw new Error('团队知识库暂时无法连接，请重试。'); });
   if (!response.result?.ok) throw Object.assign(new Error(response.result?.message || '知识库操作失败，请重试。'), { code: response.result?.code });
+  if (!['list','driveList','detail','processingStatus','versions','leaderboard','suggestions','download','graph','graphDetails','finance','runPending'].includes(action)) cache.invalidate('knowledge:');
   if (['save', 'publishDriveFile', 'restore', 'rollback'].includes(action)) {
     // Best effort immediate wake. The server has already persisted the work.
     call('runPending').catch(() => {});
@@ -84,4 +93,4 @@ const fileView = file => ({ ...file, sizeLabel: file.size >= 1048576 ? `${(file.
   indexLabel: { indexed: '正文可检索', partial: '部分内容可检索', failed: '正文提取失败', pending: '等待提取',
     attachment: file.fileInfoIndexed ? '仅文件信息可检索' : file.drive ? '云盘文件' : '仅附件预览' }[file.indexState] || '' });
 
-module.exports = { ROOT, CATEGORIES, EXTENSIONS, call, date, selectFiles, upload, download, driveURL, fileView, fs, api };
+module.exports = { ROOT, CATEGORIES, EXTENSIONS, call, peekList, date, selectFiles, upload, download, driveURL, fileView, fs, api };

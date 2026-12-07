@@ -69,6 +69,7 @@ test('实际收件箱切换未读、展开、打开对应业务、已读、删�
     }
   );
   vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/pages/messages/index.js'), 'utf8'), {
+    clearTimeout, setTimeout,
     Page: (def) => {
       page = { ...view(def.data), ...Object.fromEntries(Object.entries(def).filter(([k]) => k !== 'data')) };
     },

@@ -2,7 +2,7 @@ const access = require('../../services/access');
 Page(require('../../utils/member-page')({
   data: { loading: true, error: '', members: [], hasMore: false, roleOptions: [], editor: null, saving: false },
   onLoad(options = {}) { this._focusId = options.id || ''; this.loadMembers(); },
-  onUnload() { this._unloaded = true; },
+  onUnload() { this._unloaded = true; clearTimeout(this._sheetTimer); },
   async loadMembers() {
     if (this._loading) return;
     this._loading = true;
@@ -50,10 +50,15 @@ Page(require('../../utils/member-page')({
     if (this.data.saving) return;
     const member = this.data.members.find(value => value.id === event.currentTarget.dataset.id);
     if (!member) return;
-    this.setData({ editor: { ...member, roles: member.roles.slice(),
+    clearTimeout(this._sheetTimer);
+    this.setData({ sheetClosing:false,editor: { ...member, roles: member.roles.slice(),
       options: this.data.roleOptions.map(option => ({ ...option, selected: member.roles.includes(option.value) })) }, formError: '' });
   },
-  closeEditor() { if (!this.data.saving) this.setData({ editor: null }); },
+  closeEditor() {
+    if (this.data.saving || this.data.sheetClosing) return;
+    this.setData({sheetClosing:true});
+    this._sheetTimer=setTimeout(()=>this.setData({editor:null,sheetClosing:false}),145);
+  },
   stopTap() {},
   changeRoles(event) {
     const roles = event.detail.value;

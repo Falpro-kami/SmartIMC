@@ -66,18 +66,19 @@ Page(require('../../utils/member-page')({
   },
   async loadAdminData(force = false) {
     if (!this.data.adminMode || this.data.adminLoading) return;
-    const cached = adminData.peek && adminData.peek();
+    const cached = adminData.peek && adminData.peek(this.data.adminMode);
     if (cached) this.renderAdmin(cached);
     this.setData({ adminLoading: !cached && !this.data.billing, adminError: '' });
     try {
-      const result = await adminData.status(force === true);
+      const result = this.data.adminMode==='backup' ? await adminData.backups(force===true) : await adminData.status(force === true);
       if (this._unloaded) return;
       this.renderAdmin(result);
     } catch (error) { if (!this._unloaded) this.setData({ adminError: error.message }); }
     finally { if (!this._unloaded) this.setData({ adminLoading: false }); }
   },
-  renderAdmin(result) { this.setData({ billing: result.billing, expiryLabel: adminData.expiryLabel(result.billing),
-    expiryWarning: result.billing.daysRemaining !== null && result.billing.daysRemaining <= 14, backups: result.backups.map(adminData.present) }); },
+  renderAdmin(result) { this.setData({adminReady:true,pendingBackup:result.pending || null,backups:result.backups.map(adminData.present),
+    ...(result.billing?{billing:result.billing,expiryLabel:adminData.expiryLabel(result.billing),
+      expiryWarning:result.billing.daysRemaining!==null && result.billing.daysRemaining<=14}:{})}); },
   onBackupPassword(event) { this.setData({ password: event.detail.value }); },
   onBackupPasswordConfirm(event) { this.setData({ passwordConfirm: event.detail.value }); },
   onImportPassword(event) { this.setData({ importPassword: event.detail.value }); },
@@ -91,25 +92,34 @@ Page(require('../../utils/member-page')({
         if (this._unloaded) return resolve(false);
         wx.showModal({ title: '导入加密备份', content: `包含 ${plan.documents} 条记录和 ${plan.files} 个附件。仅补回缺失项，保留已有数据。`,
           success: item => resolve(item.confirm), fail: reject });
-      }), (done, total) => { if (!this._unloaded) this.setData({ importStatus: `已处理 ${done} / ${total}` }); });
+      }), (done, total, phase) => { if (!this._unloaded) this.setData({ importStatus: phase ? phase+' '+Math.floor(done/total*100)+'%' : `已处理 ${done} / ${total}` }); });
       if (!this._unloaded) this.setData({ importStatus: result ? `导入完成，新增 ${result.added} 项，保留 ${result.skipped} 项。` : '' });
     } catch (error) {
       if (!this._unloaded) this.setData({ importStatus: /cancel/i.test(error.errMsg || '') ? '' : (error.message || '导入中断，可重新选择备份继续。') });
     } finally { if (!this._unloaded) this.setData({ importing: false }); }
   },
   async createBackup() {
-    if (this.data.importing || this.data.creating || this.data.downloading || !this.data.billing) return;
+    if (this.data.importing || this.data.creating || this.data.downloading || !this.data.adminReady) return;
     const password = this.data.password;
     if (password.length < 12 || password.length > 128) { wx.showToast({ title: '密码需12至128个字符', icon: 'none' }); return; }
-    if (password !== this.data.passwordConfirm) { wx.showToast({ title: '两次输入的密码不一致', icon: 'none' }); return; }
+    if (!this.data.pendingBackup && password !== this.data.passwordConfirm) { wx.showToast({ title: '两次输入的密码不一致', icon: 'none' }); return; }
     this.setData({ creating: true, password: '', passwordConfirm: '', adminError: '' });
     try {
-      const result = await adminData.create(password);
+      const result = await adminData.create(password, state => {
+        if (!this._unloaded) this.setData({createStatus:state.phase==='verify'?'正在复核备份':state.phase==='files'?'正在备份附件':'已读取 '+state.documents+' 条记录'});
+      },this.data.pendingBackup);
       if (this._unloaded) return;
-      this.setData({ backups: [adminData.present(result.backup)].concat(this.data.backups).slice(0, 10) });
+      this.setData({ pendingBackup:null,backups: [adminData.present(result.backup)].concat(this.data.backups).slice(0, 10) });
       wx.showToast({ title: '备份已创建', icon: 'success' });
-    } catch (error) { if (!this._unloaded) wx.showToast({ title: error.message, icon: 'none' }); }
-    finally { if (!this._unloaded) this.setData({ creating: false }); }
+    } catch (error) { if (!this._unloaded) {wx.showToast({ title: error.message, icon: 'none' }); await this.loadAdminData(true);} }
+    finally { if (!this._unloaded) this.setData({ creating: false,createStatus:'' }); }
+  },
+  async discardBackup(){
+    if(this.data.creating || !this.data.pendingBackup) return;
+    const {confirm}=await wx.showModal({title:'取消未完成的备份？',content:'已完成的备份仍可下载。'});
+    if(!confirm || this._unloaded) return;
+    try {await adminData.discard(this.data.pendingBackup.id); await this.loadAdminData(true);}
+    catch(error){wx.showToast({title:error.message,icon:'none'});}
   },
   async downloadBackup(event) {
     if (this.data.downloading || this.data.creating || this.data.importing) return;
@@ -131,8 +141,6 @@ Page(require('../../utils/member-page')({
     if (!file) return;
     if (typeof wx.shareFileMessage === 'function') {
       wx.shareFileMessage({ ...file, fail: error => { if (!/cancel/i.test(error.errMsg || '')) wx.showToast({ title: '导出失败，请重试', icon: 'none' }); } });
-    } else if (typeof wx.saveFileToDisk === 'function') {
-      wx.saveFileToDisk({ filePath: file.filePath, fail: () => wx.showToast({ title: '保存失败，请重试', icon: 'none' }) });
-    } else wx.showToast({ title: '请在新版手机微信中导出', icon: 'none' });
+    } else require('../../services/uploads').exportFile(file.filePath,file.fileName).catch(()=>wx.showToast({title:'保存失败，请重试',icon:'none'}));
   }
 }));

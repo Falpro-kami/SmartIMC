@@ -55,25 +55,29 @@ Page(require('../../utils/member-page')({
     this._unloaded = true;
     for (const path of this._downloads || []) knowledge.fs('unlink', { filePath: path }).catch(() => {});
   },
-  async onPullDownRefresh() { try { await this.load(); } finally { wx.stopPullDownRefresh(); } },
+  async onPullDownRefresh() { try { await this.load(false,true); } finally { wx.stopPullDownRefresh(); } },
   onReachBottom() { if (this.data.more && !this.data.loading) return this.load(true); },
-  async load(more = false) {
+  async load(more = false, force = false) {
     const mode = this.data.mode;
     if (mode === 'create' || mode === 'edit' && this.data.entry) return;
     clearTimeout(this._indexTimer);
     const token = this._token = (this._token || 0) + 1;
     const offset = more ? this._offset : 0;
     const current = () => !this._unloaded && this._token === token;
-    this.setData({ loading: true, error: '' });
+    const drive = mode==='list' && this.data.category==='团队云盘';
+    const params = drive ? {query:this.data.searched,offset} :
+      {view:mode==='trash'?'trash':this.data.scope,query:this.data.searched,category:this.data.category,offset};
+    const warm = (mode==='list' || mode==='trash') && knowledge.peekList?.(drive?'driveList':'list',params);
+    this.setData({ loading: !warm, error: '' });
     try {
       if (mode === 'list' && this.data.category === '团队云盘') {
-        const result = await knowledge.call('driveList', { query: this.data.searched, offset });
+        const result = await knowledge.call('driveList', params,force);
         if (!current()) return;
         this._offset = result.nextOffset;
         const files = result.files.map(knowledge.fileView);
         this.setData({ driveFiles: more ? this.data.driveFiles.concat(files) : files, more: result.more });
       } else if (mode === 'list' || mode === 'trash') {
-        const result = await knowledge.call('list', { view: mode === 'trash' ? 'trash' : this.data.scope, query: this.data.searched, category: this.data.category, offset });
+        const result = await knowledge.call('list', params,force);
         if (!current()) return;
         this._offset = result.nextOffset;
         const items = result.entries.map(item => ({ ...item, ...processing(item), updated: knowledge.date(item.updatedMs).slice(0, 10),
@@ -124,7 +128,7 @@ Page(require('../../utils/member-page')({
       const { entries } = await knowledge.call('processingStatus', { ids });
       if (!current()) return;
       const byId = new Map(entries.map(item => [item.id, item]));
-      if (this.data.entries.some(item => ids.includes(item.id) && byId.get(item.id)?.revision !== item.revision)) return this.load();
+      if (this.data.entries.some(item => ids.includes(item.id) && byId.get(item.id)?.revision !== item.revision)) return this.load(false,true);
       const patches = {};
       this.data.entries.forEach((item, i) => {
         const updated = byId.get(item.id);
@@ -134,7 +138,7 @@ Page(require('../../utils/member-page')({
       if (Object.keys(patches).length) this.setData(patches);
     } catch (error) {
       if (!current()) return;
-      if (error.code === 'ACCESS_DENIED') return this.load();
+      if (error.code === 'ACCESS_DENIED') return this.load(false,true);
     }
     this.scheduleStatusRefresh();
   },

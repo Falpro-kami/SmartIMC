@@ -33,7 +33,7 @@ exports.main = async (event = {}) => {
     }
     const result = await createService({ db, cloud, access, resources, envId: ENV })(id, event);
     if (result.ok && event.action === 'startReset') await require('./schedule-wake')(cloud, 'reset');
-    if (result.ok && (event.action === 'applyImport' || (event.action === 'stepReset' && result.done))) await require('./schedule-wake')(cloud, 'all');
+    if (result.ok && (event.action === 'applyImport' || (event.action === 'fullApply' && result.status === 'restored') || (event.action === 'stepReset' && result.done))) await require('./schedule-wake')(cloud, 'all');
     return result;
   } catch (error) {
     if (error.businessCode) return { ok: false, code: error.businessCode, message: error.message };

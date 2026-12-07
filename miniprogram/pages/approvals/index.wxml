@@ -1,7 +1,7 @@
 <flow-practice id="flow-practice" wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" highlight-next="{{practiceHighlightNext}}" nested="{{practiceNested}}" />
 <block wx:if="{{membershipAllowed && (!practiceFlow || practiceReady)}}">
 <view class="approvals-page imc-theme">
-  <view class="approval-tabs">
+  <view class="approval-tabs tab-{{activeTab}}">
     <button wx:for="{{tabs}}" wx:key="id" class="approval-tab {{activeTab === item.id ? 'approval-tab-selected' : ''}}" data-id="{{item.id}}" bindtap="switchTab">{{item.label}}</button>
   </view>
   <content-skeleton wx:if="{{loading}}" label="正在读取内容" />

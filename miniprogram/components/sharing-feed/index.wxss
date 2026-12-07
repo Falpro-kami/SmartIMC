@@ -1,3 +1,4 @@
+@import "../../styles/interactions.wxss";
 @import "../../practice/focus.wxss";
 .feed-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin:0 0 18px; }
 .feed-title { font-size:23px; font-weight:650; color:#192b45; }

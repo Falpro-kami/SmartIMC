@@ -83,7 +83,19 @@ module.exports = function resetService({ db, resources, envId, now = Date.now })
           const name = job.tables[index];
           if (!TABLES.includes(name)) throw new Error('RESET_UNEXPECTED_TABLE');
           const table = db.collection(name);
-          const { data: rows } = await table.field({ _id: true }).limit(100).get();
+          const fields=name==='adminBackups'?{_id:true,id:true,status:true,upload:true,currentFile:true}:{_id:true};
+          const { data: rows } = await table.field(fields).limit(100).get();
+          if(name==='adminBackups'){
+            const pending=rows.filter(row=>row.status==='building' && row.upload || row.currentFile?.upload);
+            if(pending.length){
+              const {manager}=await resources();
+              const storage=await require('./archive-storage')(manager.storage,envId);
+              for(const row of pending) {
+                if(row.status==='building') await storage.abort('admin-backups/'+row.id+'.imcbak',row.upload);
+                if(row.currentFile?.upload) await storage.abort(row.currentFile.path,row.currentFile.upload);
+              }
+            }
+          }
           if (rows.length) await table.where({ _id: db.command.in(rows.map(row => row._id)) }).remove();
           else index++;
         } else {

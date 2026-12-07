@@ -14,6 +14,6 @@
     <block wx:elif="{{phase === 'pending'}}"><text class="gate-title">申请已提交</text><text class="gate-state">等待管理员审核</text><button class="gate-secondary" bindtap="checkStatus">查询审核结果</button></block>
     <block wx:elif="{{phase === 'disabled'}}"><text class="gate-title">账号未获准访问</text><text class="gate-state">请联系管理员</text><button class="gate-secondary" bindtap="checkStatus">查询成员状态</button></block>
     <block wx:elif="{{phase === 'error'}}"><text class="gate-title">身份验证失败</text><text class="gate-error">{{error}}</text><button class="gate-secondary" bindtap="checkStatus">重试</button></block>
-    <text wx:else class="gate-state">正在验证身份…</text>
+    <content-skeleton wx:else layout="people" label="正在验证成员身份" />
   </view>
 </view>

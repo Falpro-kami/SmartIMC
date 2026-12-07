@@ -34,7 +34,7 @@ Component({
       this.startNotifications();
     },
     ready() { this._ready = true; this.reportLayout(); },
-    detached() { this._detached = true; this.stopNotifications(); if (this._unsubscribe) this._unsubscribe(); if (this._unsubscribeUnread) this._unsubscribeUnread(); if (this._unsubscribeChanges) this._unsubscribeChanges(); }
+    detached() { this._detached = true; clearTimeout(this._drawerTimer); this.stopNotifications(); if (this._unsubscribe) this._unsubscribe(); if (this._unsubscribeUnread) this._unsubscribeUnread(); if (this._unsubscribeChanges) this._unsubscribeChanges(); }
   },
   pageLifetimes: { show() { this.loadProfile(); this.startNotifications(); this.reportLayout(); },
     hide() { this.closeDrawer(); this.stopNotifications(); }, resize() { this.reportLayout(); } },
@@ -85,6 +85,7 @@ Component({
     openMessages() {
       if (this._navigating) return;
       this._navigating = true;
+      access.messages?.(0).catch(()=>{});
       wx.navigateTo({ url: '/pages/messages/index',
         fail() { wx.showToast({ title: '页面打开失败，请重试', icon: 'none' }); },
         complete: () => { this._navigating = false; } });
@@ -136,8 +137,12 @@ Component({
         if (!this._detached) this.setData({ loading: false, error: '个人资料读取失败，点击重试', name: '-' });
       }
     },
-    openDrawer() { this.setData({ drawerOpen: true }); },
-    closeDrawer() { this.setData({ drawerOpen: false }); },
+    openDrawer() { clearTimeout(this._drawerTimer); this.setData({drawerOpen:true,drawerClosing:false}); },
+    closeDrawer() {
+      if (!this.data.drawerOpen || this.data.drawerClosing) return;
+      this.setData({drawerClosing:true});
+      this._drawerTimer=setTimeout(()=>this.setData({drawerOpen:false,drawerClosing:false}),150);
+    },
     retryProfile() { this.loadProfile(true); },
     openTeamMembers() {
       if (this._navigating) return;

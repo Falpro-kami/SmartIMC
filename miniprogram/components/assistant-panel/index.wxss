@@ -1,3 +1,4 @@
+@import "../../styles/interactions.wxss";
 @import "../../practice/focus.wxss";
 .assistant-panel { position: fixed; display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; color: #101b2b; background: #fff; }
 .assistant-panel.floating { z-index: 40; right: 8px; bottom: calc(78px + env(safe-area-inset-bottom)); width: calc(100% - 16px); max-width: 440px; height: 58vh; max-height: 580px; border: 1px solid #e3e5e8; border-radius: 12px; box-shadow: 0 8px 28px rgba(35, 61, 105, .14); }
@@ -103,6 +104,12 @@
   from { opacity: .4; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
 }
+@media (prefers-reduced-motion:no-preference){
+  .thread-history{animation:history-arrive 180ms cubic-bezier(.2,.8,.2,1)}
+  .panel-action:active{transform:scale(.92)}
+  .panel-action,.panel-send{transition:transform 120ms ease-out,background-color 150ms ease-out}
+}
+@keyframes history-arrive{from{opacity:.55;transform:translateX(-8px)}to{opacity:1;transform:none}}
 
 
 .assistant-panel.standalone.practice-panel{position:relative;height:100%}

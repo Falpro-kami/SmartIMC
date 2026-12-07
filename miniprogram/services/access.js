@@ -30,7 +30,7 @@ function get(force = false) {
     if (epoch === identityEpoch) {
       const nextScope = JSON.stringify([result.accountCode, result.member && result.member.status, result.member && result.member.revision, result.member && result.member.roles]);
       const changed = scope && scope !== nextScope;
-      if (changed) cache.clear();
+      if (changed) cache.changeViewer();
       const keepUnread = !changed && (version !== unreadVersion || typeof result.hasUnread !== 'boolean');
       scope = nextScope; identity = { ...result, hasUnread: keepUnread && unread !== null ? unread : result.hasUnread, unreadCount: keepUnread && unreadCount !== null ? unreadCount : result.unreadCount };
       if (version === unreadVersion && typeof result.hasUnread === 'boolean') publishUnread(result.hasUnread, result.unreadCount);
@@ -92,7 +92,8 @@ module.exports = { get, refreshIdentity, identityScope: () => scope, apply: () =
   sync: action => call({ action }),
   subscribeChanges: (channel, listener) => cache.subscribe(channel, listener),
   notifications, refreshUnread, subscribeUnread, notificationCurrent: () => unread, notificationCountCurrent: () => unreadCount,
-  leave: data => call(data),
+  leave: (data,force=false) => data.action==='leaveList' && !data.offset ?
+    read('leaveList',data,force) : call(data),
   async changeLeave(data) {
     const result = await call(data);
     cache.publish(['home', 'approvals', 'messages']);
@@ -102,8 +103,9 @@ module.exports = { get, refreshIdentity, identityScope: () => scope, apply: () =
   peek: (action, data) => cache.peek('access:' + action + ':' + JSON.stringify(data)),
   approvals: (scope, offset, force, source = 'members') => read('approvals', { scope, offset, source }, force),
   directory: (offset, force) => read('directory', { offset }, force),
-  messages: async offset => { const epoch = identityEpoch, version = ++unreadVersion;
-    const result = await call({ action: 'messages', offset });
+  messages: async (offset,force=false) => { const epoch = identityEpoch, version = ++unreadVersion;
+    const result = offset ? await call({action:'messages',offset}) :
+      await cache.load('access:messages:first',()=>call({action:'messages',offset:0}),8000,force);
     if (epoch === identityEpoch && version === unreadVersion && typeof result.hasUnread === 'boolean') publishUnread(result.hasUnread, result.unreadCount);
     return result; },
   readMessage: id => mutate({ action: 'readMessage', id }),

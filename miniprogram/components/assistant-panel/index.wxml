@@ -24,7 +24,7 @@
   </view>
 
   <flow-practice id="flow-practice" wx:if="{{floating && practiceFlow}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" highlight-next="{{practiceHighlightNext}}" />
-  <scroll-view wx:if="{{history}}" class="panel-scroll" scroll-y>
+  <scroll-view wx:if="{{history}}" class="panel-scroll thread-history" scroll-y>
     <content-skeleton wx:if="{{loadingList && !threadList.length}}" label="正在读取对话历史" />
     <button wx:if="{{listError}}" class="panel-link" bindtap="retryList">加载失败，点击重试</button>
     <text wx:if="{{!loadingList && !listError && !threadList.length}}" class="panel-status">暂无历史对话</text>

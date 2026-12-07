@@ -5,6 +5,12 @@
 .library-rail { box-sizing: border-box; padding: 12px 5px; border-right: 1px solid #e3e5e8; background: #f7f8fa; }
 .category-tab { display: flex; justify-content: center; align-items: center; width: 100%; min-height: 44px; margin: 0 0 1px; padding: 5px 2px; border-radius: 6px; box-shadow: inset 0 -1px #e7eaee; color: #565d69; background: transparent; font-size: 12px; line-height: 1.3; text-align: center; }
 .category-tab.current { box-shadow: none; color: #25364b; background: #e7edf5; font-weight: 600; }
+.category-tab.current{position:relative}
+.category-tab.current::before{position:absolute;content:"";top:32%;bottom:32%;left:0;width:2px;border-radius:2px;background:#7086a3}
+@media (prefers-reduced-motion:no-preference){
+  .category-tab.current::before{animation:category-mark 180ms ease-out}
+}
+@keyframes category-mark{from{transform:scaleY(.25);opacity:.35}to{transform:scaleY(1);opacity:1}}
 .library-results { min-width: 0; padding: 14px 13px calc(16px + env(safe-area-inset-bottom)); }
 .knowledge-search, .library-heading, .entry-footer, .file-types, .title-row, .file-row, .settings-row, .rank-row { display: flex; align-items: center; gap: 8px; }
 .knowledge-search { margin-bottom: 10px; padding-right: 8px; border-radius: 6px; background: #f2f3f5; gap: 0; }

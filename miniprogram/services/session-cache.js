@@ -2,16 +2,22 @@
 const values = new Map();
 const pending = new Map();
 let generation = 0;
+let viewerGeneration = 0;
 const subscribers = new Map();
-const prefixes = { home: ['home:'], messages: ['access:messages'], approvals: ['access:approvals:'],
+const prefixes = { home: ['home:'], messages: ['access:messages','finance:'], approvals: ['access:approvals:','access:leaveList:','finance:'],
   weekly: ['weekly:'], members: ['access:list:', 'access:directory:'] };
-function peek(key) { const entry = values.get(key); return entry ? entry.value : null; }
+function peek(key, maxAge = Infinity) {
+  const entry = values.get(key);
+  return entry && Date.now() - entry.time < maxAge ? entry.value : null;
+}
 function load(key, loader, ttl = 60000, force = false) {
   const entry = values.get(key);
   if (!force && entry && Date.now() - entry.time < ttl) return Promise.resolve(entry.value);
   if (pending.has(key)) return pending.get(key);
   const epoch = generation;
+  const viewer = viewerGeneration;
   const request = Promise.resolve().then(loader).then(value => {
+    if (viewer !== viewerGeneration) throw Object.assign(new Error('成员身份已变化，请重新打开页面。'),{code:'IDENTITY_CHANGED'});
     if (epoch === generation) values.set(key, { value, time: Date.now() });
     return value;
   }).finally(() => { if (pending.get(key) === request) pending.delete(key); });
@@ -35,4 +41,5 @@ function publish(channels) {
   for (const channel of unique) for (const listener of subscribers.get(channel) || []) listeners.add(listener);
   for (const listener of listeners) listener(unique);
 }
-module.exports = { load, peek, subscribe, publish, set: (key, value) => values.set(key, { value, time: Date.now() }), invalidate, clear: () => invalidate() };
+module.exports = { load, peek, subscribe, publish, set: (key, value) => values.set(key, { value, time: Date.now() }), invalidate, clear: () => invalidate(),
+  changeViewer() { viewerGeneration++; invalidate(); } };

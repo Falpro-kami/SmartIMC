@@ -24,7 +24,7 @@
   <text wx:if="{{error}}" class="profile-error" bindtap="retryProfile">{{error}}</text>
 </view>
 
-<view wx:if="{{drawerOpen}}" class="drawer-overlay imc-theme" bindtap="closeDrawer" catchtouchmove="stopTap">
+<view wx:if="{{drawerOpen}}" class="drawer-overlay imc-theme {{drawerClosing ? 'leaving' : ''}}" bindtap="closeDrawer" catchtouchmove="stopTap">
   <view class="team-drawer" style="padding-top: {{top}}px;" catchtap="stopTap">
     <view class="drawer-heading">
       <view class="drawer-identity"><view class="avatar"><image wx:if="{{avatar}}" src="{{avatar}}" data-src="{{avatar}}" mode="aspectFill" binderror="avatarFailed" /><text wx:else>{{initials}}</text></view><view class="identity-text"><text class="user-name">{{name}}</text><text class="team-name">{{teamName}}</text><view wx:if="{{roleTags.length}}" class="role-tags"><text wx:for="{{roleTags}}" wx:key="value" class="role-tag role-{{item.value}}">{{item.label}}</text></view></view></view>

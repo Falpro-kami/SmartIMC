@@ -1,3 +1,4 @@
+@import "../../styles/interactions.wxss";
 @import "../../styles/controls.wxss";
 :host { display: block; min-width: 0; }
 .document { position: relative; border: 1px solid #e5eaf2; border-radius: 6px; background: #fff; }

@@ -21,24 +21,26 @@ function createService({ db, cloud, access, resources, envId, now = Date.now }) 
     const result = [];
     for (let offset = 0; ; offset += 100) {
       const table = db.collection(name);
-      const query = name === 'teamMessages' ? table.where({ kind: db.command.neq('finance') }) : table;
+      const query = name === 'teamMessages' ? table.where({ kind: db.command.neq('finance') })
+        : name === 'teamSecurity' ? table.where({_id:db.command.neq('archive-encryption-v6')}) : table;
       const batch = await query.orderBy('_id', 'asc').skip(offset).limit(100).get();
       result.push(...batch.data);
       if (Buffer.byteLength(format.json(result)) > LIMIT) reject('BACKUP_TOO_LARGE', '数据较大，请使用电脑备份工具。');
       if (batch.data.length < 100) return result;
     }
   }
-  async function collectionNames(api, tag) {
+  async function collectionNames(api, tag, full = false) {
     const names = [];
     for (let offset = 0; ; offset += 100) {
       const result = await api('ListTables', { Tag: tag, MgoLimit: 100, MgoOffset: offset });
       const batch = result.Tables || [];
-      names.push(...batch.map(item => item.TableName).filter(name => name !== TABLE && !PRIVATE_TABLES.has(name)));
+      names.push(...batch.map(item => item.TableName).filter(name => name !== TABLE && (full || !PRIVATE_TABLES.has(name))));
       if (batch.length < 100) return names.sort();
     }
   }
   const present = row => ({ id: row._id, createdAt: row.createdAt, status: row.status, bytes: row.bytes || 0,
-    documentCount: row.documentCount || 0, fileCount: row.fileCount || 0, collectionCount: row.collectionCount || 0, canExport: row.scopeVersion === SCOPE_VERSION });
+    documentCount: row.documentCount || 0, fileCount: row.fileCount || 0, collectionCount: row.collectionCount || 0,
+    scopeVersion:row.scopeVersion, canExport: [5,6].includes(row.scopeVersion) });
   async function status(id) {
     const { api } = await resources();
     const result = await api('DescribeBillingInfo');
@@ -159,12 +161,31 @@ function createService({ db, cloud, access, resources, envId, now = Date.now }) 
     if (event.action !== 'status' && (await db.collection('teamSecurity').where({ _id: 'business-reset' }).limit(1).get()).data.length) {
       reject('RESET_ACTIVE', '系统正在重置，请稍后操作。');
     }
+    if (typeof event.action === 'string' && event.action.startsWith('full')) {
+      const {manager,api} = await resources();
+      const storage = await require('./archive-storage')(manager.storage,envId);
+      const tableNames = async () => {
+        const {EnvList} = await api('DescribeEnvs');
+        const env = EnvList.find(item=>item.EnvId===envId && item.Status==='NORMAL');
+        if (!env) reject('ENV_UNAVAILABLE','云环境暂时不可用。');
+        return collectionNames(api,env.Databases[0].InstanceId,true);
+      };
+      return require('./full-backup')({db,envId,authorize,storage,tableNames,now})(id,event);
+    }
     if (event.action === 'prepareImport') return require('./restore').prepare(id);
     if (event.action === 'inspectImport' || event.action === 'applyImport') {
       return require('./restore').restore({ actor: id, event, db, cloud, resources, envId, authorize,
         scope: SCOPE_VERSION, privateTables: PRIVATE_TABLES, privatePrefixes: PRIVATE_PREFIXES });
     }
     if (event.action === 'status') return status(id);
+    if (event.action === 'backupList') {
+      const recent=await db.collection(TABLE).where({status:'ready'}).orderBy('createdAt','desc').limit(10).get();
+      const active=document(await db.collection(TABLE).doc('active_'+id).get());
+      const row=active?.id && document(await db.collection(TABLE).doc(active.id).get());
+      await authorize(id);
+      return {ok:true,backups:recent.data.map(present),pending:row?.status==='building' && row.actor===id ?
+        {id:row.id,step:row.step,status:row.status,phase:row.phase,documents:row.documentCount}:null};
+    }
     if (event.action === 'create') return create(id, event);
     if (event.action === 'chunk') return chunk(id, event);
     reject('INVALID_ACTION', '不支持的备份操作。');

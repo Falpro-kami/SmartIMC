@@ -16,6 +16,11 @@
 .approval-tabs { border: 0; border-radius: 10px; padding: 4px; background: #e9edf4; margin-bottom: 17px; }
 .approval-tab { color: #687688; background: transparent; font-size: 14px; border-radius: 7px; }
 .approval-tab-selected { background: #fff; color: #2860cf; }
+.approval-tabs{position:relative}
+.approval-tabs::before{content:"";position:absolute;left:4px;top:4px;bottom:4px;width:calc((100% - 8px) / 3);background:#fff;border-radius:7px;pointer-events:none}
+.approval-tabs.tab-pending::before{transform:translateX(100%)}.approval-tabs.tab-done::before{transform:translateX(200%)}
+.approval-tabs .approval-tab{position:relative;background:transparent}
+@media (prefers-reduced-motion:no-preference){.approval-tabs::before{transition:transform 200ms cubic-bezier(.2,.8,.24,1)}}
 .requests-card { border: 1px solid #e9edf5; border-radius: 14px; padding: 0 16px; background: #fff; }
 .request-row { border: 0; border-bottom: 1px solid #edf0f4; border-radius: 0; padding: 16px 0; margin: 0; min-height: 80px; }
 .request-row:last-child { border-bottom: 0; }

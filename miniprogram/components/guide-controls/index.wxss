@@ -5,3 +5,7 @@
 .reading-tip{display:flex;justify-content:center;padding-top:6px;pointer-events:none}
 .reading-tip text{position:relative;padding:3px 10px;border-radius:6px;background:#2459aa;color:#fff;font-size:14px;font-weight:650;line-height:20px}
 .reading-tip text::before{content:"";position:absolute;top:-4px;left:50%;width:8px;height:8px;background:#2459aa;transform:translateX(-50%) rotate(45deg)}
+@media (prefers-reduced-motion:no-preference){
+  .reading-tip text{animation:guide-pointer-arrive 200ms cubic-bezier(.2,.8,.24,1)}
+}
+@keyframes guide-pointer-arrive{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}

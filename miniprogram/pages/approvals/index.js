@@ -17,7 +17,7 @@ Page(require('../../utils/member-page')({
   },
   onShow() {
     if (!this._unsubscribeLive && access.subscribeChanges) this._unsubscribeLive = access.subscribeChanges('home', () => {
-      this.loadApprovals();
+      this.loadApprovals(true);
     });
     return this.loadApprovals();
   },
@@ -29,7 +29,7 @@ Page(require('../../utils/member-page')({
     this.setData({ activeTab: tab, emptyText: EMPTY[tab] });
     return this.loadApprovals();
   },
-  async loadApprovals() {
+  async loadApprovals(force = false) {
     const epoch = this._epoch = (this._epoch || 0) + 1;
     const tab = this.data.activeTab;
     const active = () => !this._unloaded && epoch === this._epoch;
@@ -47,22 +47,27 @@ Page(require('../../utils/member-page')({
       if (tab === 'mine' || roles.includes('finance_admin')) sources.push('finance');
       if (tab === 'mine') sources.push('weekly');
       if (tab === 'mine' || academic && member.id === sharingConfig.reviewerId) sources.push('challenge');
-      const lists = await Promise.all(sources.map(async source => {
-        const rows = [];
+      const rows = new Map();
+      let failed=false;
+      const paint=()=>{
+        if(active() && !failed) this.setData({canReviewMembers,loading:false,
+          requests:[...rows.values()].sort((a,b)=>b.createdMs-a.createdMs || a.key.localeCompare(b.key))});
+      };
+      await Promise.all(sources.map(async source => {
         let offset = 0;
-        while (active()) {
-          const page = await access.approvals(tab, offset, true, source);
-          for (const row of page.requests) rows.push({ ...row, key: source + ':' + row.id, dateLabel: dateLabel(row.createdMs) });
+        while (active() && !failed) {
+          const page = await access.approvals(tab, offset, force === true, source);
+          for (const row of page.requests) {
+            const key=source+':'+row.id;
+            rows.set(key,{...row,key,dateLabel:dateLabel(row.createdMs)});
+          }
+          if (page.requests.length) paint();
           if (!page.hasMore) break;
           if (!Number.isSafeInteger(page.nextOffset) || page.nextOffset <= offset) throw new Error('审批列表分页异常，请重试。');
           offset = page.nextOffset;
         }
-        return rows;
-      }));
-      if (active()) {
-        const rows = new Map(lists.flat().map(row => [row.key, row]));
-        this.setData({ canReviewMembers, requests: [...rows.values()].sort((a,b) => b.createdMs - a.createdMs || a.key.localeCompare(b.key)) });
-      }
+      })).catch(error=>{failed=true;throw error;});
+      paint();
     } catch (error) {
       if (active()) this.setData({ error: error.message, requests: [] });
     } finally { if (active()) this.setData({ loading: false }); }

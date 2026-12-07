@@ -6,7 +6,7 @@
         <button class="mark-read" bindtap="toggleAllVisible" disabled="{{deleting || !visibleMessages.length}}">{{allSelected ? '取消全选' : hasMore ? '全选已加载' : '全选'}}</button>
         <text class="selection-count">已选 {{selectedCount}} 条</text>
       </view>
-      <view wx:else class="message-filters">
+      <view wx:else class="message-filters {{filter === 'unread' ? 'on-unread' : ''}}">
         <button class="filter-button {{filter === 'all' ? 'filter-active' : ''}}" data-filter="all" bindtap="changeFilter" aria-label="{{filter === 'all' ? '全部消息，已选中' : '全部消息'}}">全部<text wx:if="{{allCountLabel}}" class="filter-count">{{allCountLabel}}</text></button>
         <button class="{{practiceFocus === 'changeFilter' ? 'guide-target' : ''}} filter-button {{filter === 'unread' ? 'filter-active' : ''}}" data-filter="unread" bindtap="changeFilter" aria-label="{{filter === 'unread' ? '未读消息，已选中' : '未读消息'}}">未读<text wx:if="{{unreadLabel}}" class="filter-count">{{unreadLabel}}</text></button>
       </view>
@@ -30,7 +30,8 @@
           <text class="message-preview">{{item.summary}}</text>
         </view>
       </button>
-      <view wx:if="{{item.expanded}}" class="message-details motion-enter">
+      <view wx:if="{{item.expanded || collapsingId === item.id}}" class="message-fold {{item.expanded ? 'opening' : 'closing'}}" aria-hidden="{{!item.expanded}}">
+      <view class="message-fold-clip"><view class="message-details">
         <text class="message-body" selectable>{{item.body || '暂无正文'}}</text>
         <view class="message-footer">
           <text class="message-date">{{item.timeLabel}}</text>
@@ -43,6 +44,7 @@
         <button wx:if="{{item.targetAvailable}}" class="{{practiceFocus === 'openMessage' ? 'guide-target' : ''}} related-message" data-id="{{item.id}}" bindtap="openMessage">查看相关内容</button>
         <text wx:elif="{{item.targetLoading}}" class="target-loading">正在读取入口…</text>
         <button wx:elif="{{item.targetError}}" class="related-message" data-id="{{item.id}}" bindtap="retryTarget">重试读取入口</button>
+      </view></view>
       </view>
     </view>
     <view wx:if="{{moreError}}" class="error"><text>{{moreError}}</text><button bindtap="loadMore">重试加载</button></view>

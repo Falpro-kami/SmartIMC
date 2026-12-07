@@ -32,4 +32,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .tab-icon-wrap { transition: background-color 140ms ease-out, transform 100ms ease-out; }
   .tab-pressed .tab-icon-wrap { transform: scale(.94); }
+  .tab-selected .tab-icon {animation:tab-settle 240ms cubic-bezier(.2,.7,.3,1)}
+  .tab-label{transition:color 140ms ease-out}
 }
+@keyframes tab-settle{0%{transform:translateY(2px) scale(.92)}65%{transform:translateY(-1px) scale(1.03)}100%{transform:none}}

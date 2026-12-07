@@ -1,3 +1,4 @@
+@import "../../styles/interactions.wxss";
 @import "../../styles/controls.wxss";
 :host { display: block; position: sticky; top: 0; z-index: 30; background: #fff; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
 .user-header { padding: 24px 16px 16px; background: #fff; color: #101b2b; }
@@ -56,6 +57,14 @@
 .drawer-entry { display: flex; box-sizing: border-box; width: 100%; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 16px; border: 1px solid #e5eaf2; background: white; color: #101b2b; border-radius: 10px; font-size: 16px; line-height: 1.5; text-align: left; font-family: inherit; }
 .drawer-arrow { color: #6b788a; font-size: 24px; }
 @keyframes drawer-enter { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+.drawer-overlay.leaving{pointer-events:none}
+@media (prefers-reduced-motion:no-preference){
+  .drawer-overlay{animation:drawer-shade 180ms ease-out}
+  .drawer-overlay.leaving{animation:drawer-shade 145ms ease-in reverse both}
+  .drawer-overlay.leaving .team-drawer{animation:drawer-enter 145ms ease-in reverse both}
+}
+@media (prefers-reduced-motion:reduce){.team-drawer{animation:none}.drawer-overlay.leaving{visibility:hidden}}
+@keyframes drawer-shade{from{background-color:rgba(24,33,47,0)}to{background-color:rgba(24,33,47,.3)}}
 @media (max-width: 350px) { .user-header .avatar { width: 52px; height: 52px; } .user-header .identity { gap: 12px; } .user-header .role-tag { font-size: 12px; } }
 @media (max-width: 350px) { .user-header { padding-left: 12px; padding-right: 12px; } }
 

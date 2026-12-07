@@ -100,6 +100,7 @@ module.exports = {
         backups: [
           {
             id: 'demo-backup',
+            scopeVersion: 6,
             dateLabel: '12月7日 09:00',
             sizeLabel: '248 KB',
             collectionCount: 3,

@@ -35,7 +35,12 @@ Page(require('../../utils/member-page')({
     if (!this._visible || this._unloaded || more === true && (this.data.loading || !this.data.hasMore)) return;
     const epoch = this._epoch = (this._epoch || 0) + 1, mode = this.data.mode;
     const current = () => this._visible && this._epoch === epoch;
-    this.setData({ loading: true, error: '' });
+    const cached = mode==='list' && !more && access.peek?.('leaveList',{action:'leaveList',offset:0});
+    if (cached) {
+      this._offset=cached.nextOffset;
+      this.setData({rows:cached.requests,hasMore:cached.hasMore});
+    }
+    this.setData({ loading: !cached, error: '' });
     try {
       if (mode === 'new') {
         const { reviewers } = await access.leave({ action: 'leaveReviewers' });

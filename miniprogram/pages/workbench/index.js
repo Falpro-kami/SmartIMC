@@ -40,6 +40,15 @@ Page(require('../../utils/member-page')({
     const data = event.currentTarget.dataset;
     const tool = TOOLS.find(item => item.id === data.id);
     if (!tool) return;
+    // Start only the selected page's first read while native navigation is running.
+    const firstRead = {
+      weekly:()=>require('../../services/weekly').call('list',{offset:0}),
+      knowledge:()=>require('../../services/knowledge').call('list',{view:'all',query:'',category:'',offset:0}),
+      finance:()=>require('../../services/finance').call('list'),
+      leave:()=>require('../../services/access').leave({action:'leaveList',offset:0}),
+      'lab-equipment':()=>require('../../services/equipment').loadAll()
+    };
+    if (firstRead[tool.id]) Promise.resolve().then(firstRead[tool.id]).catch(()=>{});
 
     wx.navigateTo({
       url: tool.url,

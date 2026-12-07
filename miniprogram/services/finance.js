@@ -2,10 +2,16 @@ const config = require('../config/cloud');
 const { newId, dateLabel, monday, removeLocal } = require('./sharing');
 const { cloudError } = require('./sharing-errors');
 const uploads = require('./uploads');
+const cache = require('./session-cache');
 
 const errorOptions = { service: '财务报销', prefix: 'FINANCE', contact: '小程序管理员', setup: '部署云服务' };
 
-async function call(action, data = {}) {
+function call(action,data={}) {
+  if (action==='list' && !Object.keys(data).length)
+    return cache.load('finance:initial',()=>request(action,data),10000);
+  return request(action,data);
+}
+async function request(action, data) {
   if (!getApp().globalData.cloudReady) throw new Error('云开发尚未准备好，请重新打开小程序。');
   let response;
   try {
@@ -17,6 +23,7 @@ async function call(action, data = {}) {
   }
   const result = response.result;
   if (!result || !result.ok) throw new Error(result && result.message || '财务报销服务暂时不可用。');
+  if (!['list','detail','weekView','deskWeek','chunk','members','summary','export'].includes(action)) cache.invalidate('finance:');
   return result;
 }
 async function upload(file, kind, claimId, naming) {

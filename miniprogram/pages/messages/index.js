@@ -34,6 +34,8 @@ Page(require('../../utils/member-page')({
     return this.loadMessages(this._loaded === true);
   },
   onHide() {
+    clearTimeout(this._collapseTimer);
+    if (this.data.collapsingId) this.setData({collapsingId:''});
     this._visible = false;
     if (this._unsubscribeLive) this._unsubscribeLive();
     if (this._unsubscribeUnread) this._unsubscribeUnread();
@@ -87,8 +89,13 @@ Page(require('../../utils/member-page')({
       else this._selected.add(id);
       return this.updateView();
     }
-    this._expandedId = this._expandedId === id ? '' : id;
-    this.updateView();
+    const closing = this._expandedId === id;
+    clearTimeout(this._collapseTimer);
+    this._expandedId = closing ? '' : id;
+    this.updateView({collapsingId:closing?id:''});
+    if (closing) this._collapseTimer=setTimeout(()=>{
+      if (!this._unloaded && this.data.collapsingId===id) this.setData({collapsingId:''});
+    },150);
     if (this._expandedId === id) return this.resolveTarget(id);
   },
   toggleSelection() {
@@ -183,7 +190,7 @@ Page(require('../../utils/member-page')({
       const target = Math.max(50, this._offset || 0), rows = new Map();
       let result, offset = 0;
       do {
-        result = await (this._practiceInbox || access).messages(offset);
+        result = await (this._practiceInbox || access).messages(offset,quiet);
         if (!current()) return;
         checkPage(result, offset);
         result.messages.forEach(message => rows.set(message.id, message));

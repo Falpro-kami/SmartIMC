@@ -98,4 +98,4 @@ async function restore({ actor, event, db, cloud, resources, envId, authorize, s
   }
   return { ok: true, next, total, added };
 }
-module.exports = { prepare, restore };
+module.exports = { prepare, restore, revive, folder };
