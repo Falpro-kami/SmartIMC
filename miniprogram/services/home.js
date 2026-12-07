@@ -24,4 +24,6 @@ module.exports = { peek: () => cache.peek('home:dashboard'),
   list: (offset, force = false) => cache.load('home:list:' + offset, () => call({ action: 'announcements', offset }), 30000, force),
   get: (id, force = false) => cache.load('home:detail:' + id, () => call({ action: 'announcement', id }), 30000, force),
   save: item => mutate({ ...item, action: 'saveAnnouncement' }),
+  drafts: () => call({ action: 'releaseDrafts' }),
+  discard: ({id, stream, token}) => call({ action: 'discardReleaseDraft', id, stream, token }),
   withdraw: item => mutate({ action: 'withdrawAnnouncement', id: item.id, revision: item.revision }), present };

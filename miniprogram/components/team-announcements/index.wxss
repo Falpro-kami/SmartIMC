@@ -49,3 +49,4 @@ button::after { border: 0; }
 .field-label { font-size: 14px; line-height: 22px; margin-bottom: 8px; }
 .title-input, .body-input { border-color: #e4e8ef; border-radius: 9px; background: #fafbfd; }
 .pinned-tag { border-radius: 4px; font-size: 11px; }
+.draft-choices { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }

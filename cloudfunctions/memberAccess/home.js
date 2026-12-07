@@ -85,6 +85,34 @@ module.exports = function home(db, access, approvals, leave, messages) {
       after = data[data.length - 1]._id;
     }
   }
+  async function drafts(id) {
+    await authorize(id, true);
+    const { data } = await db.collection(TABLE).where({ teamId: access.TEAM_ID, status: 'releaseDraft' }).limit(100).get();
+    await authorize(id, true);
+    return { ok: true, drafts: data.sort((a,b) => b.updatedMs - a.updatedMs).map(row => ({
+      id: row.announcementId, stream: row._id, token: row.token, version: row.version,
+      sourceLabel: row.scope === 'frontend' ? '小程序' : '云端 ' + row.scope.slice(6),
+      title: row.title, body: row.body, revision: 0, pinned: false, sendMail: false
+    })) };
+  }
+  async function releaseDraft(transaction, event) {
+    if (typeof event.stream !== 'string' || !/^release_(frontend|cloud_[a-zA-Z0-9_-]{1,64})$/.test(event.stream))
+      reject('INVALID_INPUT', '草稿来源无效。');
+    const ref = transaction.collection(TABLE).doc(event.stream);
+    const row = document(await ref.get());
+    if (!row || row.teamId !== access.TEAM_ID || row.status !== 'releaseDraft' ||
+        row.token !== event.token || row.announcementId !== event.id)
+      reject('CONFLICT', '版本草稿已更新或已处理，请返回列表重新打开。');
+    return { ref, row };
+  }
+  async function discard(id, event) {
+    await db.runTransaction(async tx => {
+      await authorize(id, true, tx);
+      const { ref } = await releaseDraft(tx, event);
+      await ref.update({ data: { status: 'releaseDismissed' } });
+    });
+    return { ok: true };
+  }
   async function save(id, event, withdraw = false) {
     await authorize(id, true);
     if (!/^ann_[a-f0-9]{32}$/.test(event.id || '') || !Number.isSafeInteger(event.revision) || event.revision < 0) reject('INVALID_INPUT', '公告参数不正确。');
@@ -98,6 +126,14 @@ module.exports = function home(db, access, approvals, leave, messages) {
       await authorize(id, true, transaction);
       const ref = transaction.collection(TABLE).doc(event.id);
       const previous = document(await ref.get());
+      let release = previous?.release;
+      if (event.stream !== undefined) {
+        if (withdraw || event.revision !== 0 || previous || typeof event.sendMail !== 'boolean')
+          reject('CONFLICT', '此版本无法重复发布，请刷新公告列表。');
+        const draft = await releaseDraft(transaction, event);
+        release = { stream: event.stream, version: draft.row.version, commit: draft.row.commit, sendMail: event.sendMail };
+        await draft.ref.update({data: { status: 'releaseAnnounced', baseline: draft.row.commit }});
+      }
       const profile = document(await transaction.collection('userProfiles').doc(id).get());
       if (previous && (previous.teamId !== access.TEAM_ID || previous.status !== 'published')) reject('NOT_FOUND', '公告不存在或已撤下。');
       if ((!previous && (event.revision !== 0 || withdraw)) || (previous && previous.revision !== event.revision)) reject('CONFLICT', '公告已更新，请重新打开后操作。');
@@ -107,12 +143,13 @@ module.exports = function home(db, access, approvals, leave, messages) {
       else await ref.set({ data: { teamId: access.TEAM_ID, status: 'published', title, body, pinned: event.pinned,
         authorName: profile.name, createdBy: previous ? previous.createdBy : id, updatedBy: id,
         createdMs: previous ? previous.createdMs : now, publishedMs: previous ? previous.publishedMs : now,
-        updatedMs: now, revision: event.revision + 1 } });
+        updatedMs: now, revision: event.revision + 1, ...(release ? { release } : {}) } });
       const messageId = 'msg_' + createHash('sha256').update('announcement:' + event.id).digest('hex').slice(0, 32);
       const notice = { title: '团队公告 · ' + (withdraw ? previous.title : title), body };
       if (!previous) {
         await messages.put(transaction, { _id: messageId, teamId: access.TEAM_ID, recipientKey: audience,
-          kind: 'announcement', subjectId: event.id, ...notice, createdMs: now, state: 'open', readBy: [] });
+          kind: 'announcement', subjectId: event.id, ...notice, createdMs: now, state: 'open', readBy: [],
+          ...(release && !release.sendMail ? {mailDone:true} : {}) });
       } else {
         const messageRef = transaction.collection('teamMessages').doc(messageId);
         const message = document(await messageRef.get());
@@ -128,5 +165,5 @@ module.exports = function home(db, access, approvals, leave, messages) {
     });
     return { ok: true, id: event.id };
   }
-  return { dashboard, list, get, save, withdraw: (id, event) => save(id, event, true) };
+  return { dashboard, list, get, save, drafts, discard, withdraw: (id, event) => save(id, event, true) };
 };

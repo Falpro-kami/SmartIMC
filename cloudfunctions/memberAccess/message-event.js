@@ -3,8 +3,8 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const scope = new AsyncLocalStorage();
 
 async function write(tx, id, data) {
-  await tx.collection('teamMessages').doc(id).set({data:{...data, mailDue:Date.now()}});
-  scope.getStore()?.add(id);
+  await tx.collection('teamMessages').doc(id).set({data:{...data, mailDue:data.mailDone ? Number.MAX_SAFE_INTEGER : Date.now()}});
+  if (!data.mailDone) scope.getStore()?.add(id);
 }
 
 function onMessages(cloud, handler) {

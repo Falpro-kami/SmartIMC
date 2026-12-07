@@ -5,12 +5,18 @@
   </view>
   <view wx:if="{{error}}" class="announcement-error"><text>{{error}}</text><button class="secondary-action imc-touch" bindtap="loadAnnouncements">重试</button></view>
   <block wx:elif="{{mode === 'edit' && draft}}">
+    <view wx:if="{{!draft.revision && releaseDrafts.length}}" class="draft-choices">
+      <button wx:for="{{releaseDrafts}}" wx:key="id" class="secondary-action imc-touch" disabled="{{saving || item.id === draft.id}}" data-id="{{item.id}}" bindtap="chooseDraft">{{item.sourceLabel}} · {{item.version}}</button>
+      <button class="text-action imc-touch" disabled="{{saving || !draft.stream}}" data-id="" bindtap="chooseDraft">写普通公告</button>
+    </view>
     <view class="announcement-card">
       <text class="field-label">公告标题</text><input class="title-input imc-field" maxlength="80" value="{{draft.title}}" bindinput="onTitle" disabled="{{saving}}" placeholder="请输入公告标题" />
       <text class="field-label body-label">正文</text><textarea class="body-input imc-field" maxlength="10000" value="{{draft.body}}" bindinput="onBody" disabled="{{saving}}" placeholder="请输入公告内容" auto-height />
       <view class="pin-field"><text>置顶公告</text><switch checked="{{draft.pinned}}" bindchange="onPinned" disabled="{{saving}}" color="#2860cf" /></view>
+      <view wx:if="{{draft.stream}}" class="pin-field"><text>同时发送邮件</text><switch checked="{{draft.sendMail}}" bindchange="onMail" disabled="{{saving}}" /></view>
     </view>
     <text wx:if="{{formError}}" class="form-error">{{formError}}</text>
+    <button wx:if="{{draft.stream}}" class="text-action imc-touch" bindtap="discardRelease" disabled="{{saving}}">丢弃草稿</button>
     <button class="{{practiceFocus === 'saveAnnouncement' ? 'guide-target' : ''}} primary-action full-width imc-touch" bindtap="saveAnnouncement" loading="{{saving}}" disabled="{{saving}}">{{draft.revision ? '保存修改' : '发布公告'}}</button>
   </block>
   <block wx:elif="{{mode === 'detail' && selected}}">

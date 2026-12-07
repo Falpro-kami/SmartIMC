@@ -11,7 +11,7 @@ function cue(flow, d, kind) {
         : ['changeFilter', '点「未读」，看看哪些提醒还没处理。'];
     case 'notice':
     case 'notice-publish':
-      if (mode === 'edit') return ['saveAnnouncement', '填写标题和正文，再点发布。'];
+      if (mode === 'edit') return ['saveAnnouncement', d.draft?.stream ? '核对版本草稿，按需打开邮件提醒，再点发布。此处仅演练。' : '填写标题和正文，再点发布。'];
       if (mode === 'detail') return ['', '这里是公告正文。'];
       return flow === 'notice'
         ? ['selectAnnouncement', '点置顶公告，查看设备校准安排。']
