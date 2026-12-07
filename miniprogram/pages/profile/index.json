@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "我的",
   "usingComponents": {
+    "quick-guide": "/components/quick-guide/index",
     "user-header": "/components/user-header/index"
   },
   "backgroundColor": "#f3f5f9"

@@ -23,7 +23,10 @@ const GROUPS = [
 ];
 const TOOLS = GROUPS.flatMap(group => group.tools);
 Page(require('../../utils/member-page')({
-  assistantHeaderLayout(event) { this.selectComponent('#assistant-bubble')?.setHeaderBottom(event.detail.bottom); },
+  assistantHeaderLayout(event) {
+    this.selectComponent('#assistant-bubble')?.setHeaderBottom(event.detail.bottom);
+    this.selectComponent('#quick-guide')?.align();
+  },
   data: { applicationGroups: GROUPS },
 
   onHide() { this.setData({ tabInView: false }); },

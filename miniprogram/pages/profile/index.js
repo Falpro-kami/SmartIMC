@@ -6,7 +6,10 @@ const PERSONAL_ENTRIES = [
   { id: 'my-favorites', title: '我的收藏', icon: 'star' }
 ];
 Page(require('../../utils/member-page')({
-  assistantHeaderLayout(event) { this.selectComponent('#assistant-bubble')?.setHeaderBottom(event.detail.bottom); },
+  assistantHeaderLayout(event) {
+    this.selectComponent('#assistant-bubble')?.setHeaderBottom(event.detail.bottom);
+    this.selectComponent('#quick-guide')?.align();
+  },
   data: { loading: true, error: '', status: '', statusLabel: '', roleText: '', canManage: false, canReset: false, resetting: false, applying: false,
     personalEntries: PERSONAL_ENTRIES, expiryLabel: '-', expiryWarning: false },
   onHide() { this.setData({ tabInView: false }); },
@@ -47,6 +50,7 @@ Page(require('../../utils/member-page')({
   openProfile() {
     wx.navigateTo({ url: '/pages/profile/edit' });
   },
+  replayGuide() { this.selectComponent('#quick-guide')?.replay(); },
   openPersonal(event) {
     const entry = PERSONAL_ENTRIES.find(item => item.id === event.currentTarget.dataset.id);
     if (entry) wx.navigateTo({ url: '/pages/module/index?id=' + entry.id });

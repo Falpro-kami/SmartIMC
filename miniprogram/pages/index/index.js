@@ -1,7 +1,10 @@
 const home = require('../../services/home');
 const sharingReview = row => /^sh_20\d{6}(?:_[a-f0-9]{32})?$/.test(row.sharingTaskId || '') && row.type === '分享审批' && row.statusLabel === '待审批';
 Page(require('../../utils/member-page')({
-  assistantHeaderLayout(event) { this.selectComponent('#assistant-bubble')?.setHeaderBottom(event.detail.bottom); },
+  assistantHeaderLayout(event) {
+    this.selectComponent('#assistant-bubble')?.setHeaderBottom(event.detail.bottom);
+    this.selectComponent('#quick-guide')?.align();
+  },
   data: { loading: true, error: '', todos: [], allTodos: [], expandedTodos: false, announcements: [], canManage: false },
   onShow() {
     this.setData({ tabInView: true });

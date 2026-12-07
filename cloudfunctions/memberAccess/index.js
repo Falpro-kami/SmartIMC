@@ -16,7 +16,8 @@ function document(result) { return Array.isArray(result.data) ? result.data[0] :
 async function self(id) {
   const member = await access.readMember(db, id);
   const active = access.allowed(member, 'equipment.read');
-  const result = { ok: true, accountCode: id, member: access.present(member), roleOptions: active ? access.ROLES : [] };
+  const result = { ok: true, accountCode: id, member: access.present(member), roleOptions: active ? access.ROLES : [],
+    guidePending: active && member.guidePending === true };
   if (!active) return { ...result, hasUnread: false, unreadCount: 0 };
   // The badge is optional. Only the membership lookup above decides admission.
   try { Object.assign(result, await messages.state(id, member)); }
@@ -33,6 +34,10 @@ const main = async (event = {}, context = {}) => {
     if (event.action !== 'apply') {
       const viewer = await access.readMember(db, id);
       if (!access.allowed(viewer, 'equipment.read')) reject('MEMBERSHIP_REQUIRED', '通过 IMC 成员审核后才能访问。');
+    }
+    if (event.action === 'finishGuide') {
+      await db.collection('teamMembers').doc(id).update({ data: { guidePending: false } });
+      return { ok: true };
     }
     if (event.action === 'syncConnect') return await sync.connect(db, access, id, cloud.getWXContext().OPENID);
     if (event.action === 'syncState') return { ok: true, state: await sync.state(db) };
@@ -162,6 +167,7 @@ const main = async (event = {}, context = {}) => {
       else superIds.delete(event.id);
       if (!superIds.size) reject('LAST_SUPER_ADMIN', '至少需要保留一名启用中的系统管理员。');
       await targetRef.update({ data: { roles: event.roles, status: event.status,
+        ...(target.status === 'pending' && event.status === 'active' && target.guidePending === undefined ? { guidePending: true } : {}),
         revision: event.revision + 1, updatedAt: db.serverDate(), updatedBy: id } });
       await sync.membership(transaction, target, event.status);
       await securityRef.update({ data: { superAdminIds: Array.from(superIds), ...sharingBinding, updatedAt: db.serverDate() } });

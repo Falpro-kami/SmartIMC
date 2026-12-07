@@ -1,6 +1,6 @@
 <block wx:if="{{membershipAllowed}}">
 <view class="tab-page imc-theme">
-<user-header title="工作台" bind:layout="assistantHeaderLayout" />
+<user-header id="guide-header" title="工作台" bind:layout="assistantHeaderLayout" />
 <view class="workbench-page {{tabInView ? 'motion-enter' : ''}}">
   <view wx:for="{{applicationGroups}}" wx:for-item="group" wx:key="id" class="app-section">
     <text class="section-title">{{group.title}}</text>
@@ -10,6 +10,7 @@
         wx:for-item="tool"
         wx:key="id"
         class="tool-entry"
+        id="guide-{{tool.id}}"
         hover-class="tool-entry--pressed"
         aria-label="{{tool.name}}"
         data-id="{{tool.id}}"
@@ -23,5 +24,6 @@
 </view>
 </view>
 <assistant-bubble id="assistant-bubble" />
+<quick-guide id="quick-guide" tab="workbench" active="{{tabInView}}" />
 </block>
 <membership-gate wx:else />

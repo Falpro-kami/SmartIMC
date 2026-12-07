@@ -1,5 +1,5 @@
 <block wx:if="{{membershipAllowed}}">
-<view class="tab-page imc-theme"><user-header title="首页" bind:layout="assistantHeaderLayout" />
+<view class="tab-page imc-theme"><user-header id="guide-header" title="首页" bind:layout="assistantHeaderLayout" />
   <view class="home-content {{tabInView ? 'motion-enter' : ''}}">
     <home-preview id="home-preview" />
     <content-skeleton wx:if="{{loading}}" layout="cards" label="正在读取内容" />
@@ -20,5 +20,6 @@
   </view>
 </view>
 <assistant-bubble id="assistant-bubble" />
+<quick-guide id="quick-guide" tab="index" active="{{tabInView}}" />
 </block>
 <membership-gate wx:else />

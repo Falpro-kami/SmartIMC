@@ -2,6 +2,7 @@
   "navigationBarTitleText": "首页",
   "enablePullDownRefresh": true,
   "usingComponents": {
+    "quick-guide": "/components/quick-guide/index",
     "user-header": "/components/user-header/index",
     "home-preview": "/components/home-preview/index"
   },

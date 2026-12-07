@@ -1,0 +1,10 @@
+<view wx:if="{{step}}" class="guide" catchtap="noop" catchtouchmove="noop">
+  <view wx:if="{{ring}}" class="focus" style="{{ring}}" />
+  <view wx:else class="shade" />
+  <view class="card {{position}}" role="dialog" aria-label="{{step.title}}">
+    <view class="top"><text>使用导览 · {{number}} / {{total}}</text><button wx:if="{{number < total}}" class="skip" bindtap="skip">跳过</button></view>
+    <text class="title">{{step.title}}</text>
+    <text class="body">{{step.text}}</text>
+    <view class="actions"><button wx:if="{{number > 1}}" bindtap="back">上一步</button><button class="next" bindtap="next">{{number === total ? '完成' : '下一步'}}</button></view>
+  </view>
+</view>

@@ -85,6 +85,10 @@ function refreshIdentity() {
 }
 function read(action, data, force = false) { return cache.load('access:' + action + ':' + JSON.stringify(data), () => call({ ...data, action }), 30000, force); }
 module.exports = { get, refreshIdentity, identityScope: () => scope, apply: () => mutate({ action: 'apply' }),
+  async finishGuide(id) {
+    await call({ action: 'finishGuide' });
+    if (identity?.accountCode === id) identity.guidePending = false;
+  },
   sync: action => call({ action }),
   subscribeChanges: (channel, listener) => cache.subscribe(channel, listener),
   notifications, refreshUnread, subscribeUnread, notificationCurrent: () => unread, notificationCountCurrent: () => unreadCount,
