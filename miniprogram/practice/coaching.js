@@ -12,7 +12,7 @@ function cue(flow, d, kind) {
     case 'notice':
     case 'notice-publish':
       if (mode === 'edit') return ['saveAnnouncement', '填写标题和正文，再点发布。'];
-      if (mode === 'detail') return ['', '这里是公告正文。看完可以进入下一流程。'];
+      if (mode === 'detail') return ['', '这里是公告正文。'];
       return flow === 'notice'
         ? ['selectAnnouncement', '点置顶公告，查看设备校准安排。']
         : ['newAnnouncement', '点发布公告，试着写一条团队通知。'];
@@ -20,8 +20,9 @@ function cue(flow, d, kind) {
     case 'report-review':
     case 'report-publish':
       if (mode === 'form') return ['savePeriod', '选择模板，设置晚交和缺交时间，再保存发布计划。'];
+      if (mode === 'team' && d.filteredRows?.some(row => row.expanded)) return ['', '这里是成员的示例周报。'];
       if (mode === 'team') return ['toggleTeamContent', '筛选提交状态，点「查看周报」展开成员填写的内容。'];
-      if (mode === 'preview') return ['', '这里是提交效果，点「返回填写」可以继续编辑。'];
+      if (mode === 'preview') return ['submit', '确认预览后，在本页点「提交周报」。'];
       if (mode === 'detail')
         return d.report?.status === 'submitted'
           ? ['', '示例周报已提交，可以继续下一流程。']
@@ -53,6 +54,7 @@ function cue(flow, d, kind) {
         : ['startForm', '点「提交报销」打开申请单。'];
     case 'library':
     case 'drive':
+      if (mode === 'detail' && flow === 'drive') return ['', '这里可以核对刚上传的示例文件。'];
       if (mode === 'detail')
         return d.fileTitle ? ['', '这里是示例附件的内容。'] : ['previewFile', '点附件名称查看校准说明。'];
       if (flow === 'library') return ['open', '试试搜索「天平」，再点开资料卡片。'];
@@ -77,7 +79,7 @@ function cue(flow, d, kind) {
         return d.tab === 'teams'
           ? ['register', '填写组名，勾选成员。示例报名通过后可到作品页提交。']
           : d.tab === 'works'
-            ? ['chooseWork', '选择一份示例作品，再点提交。']
+            ? (d.draftWork ? ['submitWork', '点「提交最终作品」，完成比赛演练。'] : ['chooseWork', '选择一份示例作品。'])
             : ['changeTab', '点「组队报名」查看队伍信息。'];
       return flow === 'contest'
         ? ['openEvent', '点赛事卡片，查看赛事介绍。']
@@ -91,7 +93,7 @@ function cue(flow, d, kind) {
         ? ['openSource', '点回答下方的来源，打开设备详情。']
         : ['input', '输入「电子天平在哪里？」并发送，体验带引用的回答。'];
     case 'contact':
-      return ['contactFields', '以后在「我的」打开个人资料，即可在这里填写电话和通知邮箱。本步只需看一下位置。'];
+      return ['contactFields', '以后在「我的」打开个人资料，即可在这里填写电话和通知邮箱。看完点「下一流程」。'];
     case 'directory':
       return ['', '在成员姓名下查看联系方式，右侧是成员当前状态。'];
     case 'settings':
@@ -109,9 +111,13 @@ function cue(flow, d, kind) {
   }
 }
 function update(view, kind, flow) {
+  // A linked record ends the originating reading flow; it is not a new exercise.
+  const origin = view._rehearsal?.originFlow;
+  if (origin && origin !== flow && (origin === 'inbox' || origin === 'chat')) return;
   const next = cue(flow, view.data, kind);
   if (!next) return;
-  const [focus, hint] = next;
+  const [focus, text] = next;
+  const hint = focus ? text : text + ' 看完点「下一流程」。';
   if (view.data.practiceFocus === focus && view.data.practiceHint === hint) return;
   view.setData({ practiceFocus: focus, practiceHint: hint });
   if (view.triggerEvent) view.triggerEvent('practiceguide', { hint });

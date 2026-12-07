@@ -8,6 +8,7 @@
         <weekly-fields wx:if="{{preview.schema}}" schema="{{preview.schema}}" answers="{{preview.answers}}" selected-fields="{{preview.selectedFields}}" files="{{preview.files}}" image-urls="{{preview.imageURLs}}" readonly embedded outline="{{previewKind === 'template' && previewMode === 'outline'}}" bindfile="fieldFile" />
         <block wx:else><text wx:if="{{!preview.files.length}}" class="empty">暂无文件</text><view wx:for="{{preview.files}}" wx:key="id" class="file-row"><view class="file-info"><text class="file-name">{{item.name}}</text><text class="meta">{{item.sizeLabel}}</text></view><button class="text-button" data-id="{{item.id}}" bindtap="useFile">查看</button></view></block>
       </view>
+      <button wx:if="{{practiceFlow === 'report'}}" class="primary wide guide-target" bindtap="submit">提交周报</button>
     </view><view wx:else class="error">{{error}}</view>
   </block>
   <block wx:else>

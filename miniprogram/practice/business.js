@@ -126,7 +126,7 @@ module.exports = {
     chooseFiles: ({ set }) => set({ files: [file] }),
     chooseCover: ({ set }) => set({ cover: { name: '示例封面.png' } }),
     changeComment: setValue('comment'),
-    submit({ data, set }) {
+    submit({ data, finish }) {
       const row = {
         ...data.selected,
         canUpload: false,
@@ -134,9 +134,9 @@ module.exports = {
         reviewLabel: '待审核',
         submission: { title: data.title, note: data.note, files: data.files }
       };
-      set({ selected: row, tasks: [row] });
+      finish({ selected: row, tasks: [row] });
     },
-    review({ data, key, set }) {
+    review({ data, key, finish }) {
       const row = {
         ...data.selected,
         canReview: false,
@@ -144,7 +144,7 @@ module.exports = {
         reviewLabel: key.decision === 'approved' ? '已通过' : '已退回',
         submission: { ...data.selected.submission, reviewComment: data.comment || '' }
       };
-      set({ selected: row, tasks: [row] });
+      finish({ selected: row, tasks: [row] });
     }
   },
   'finance-claims': {
@@ -185,10 +185,10 @@ module.exports = {
     inputDescription: setValue('form.description'),
     addFile: ({ set }) => set({ 'form.files': [invoice], materialChoices: material([invoice]) }),
     removeFile: ({ set }) => set({ 'form.files': [], materialChoices: material([]) }),
-    submit({ data, set, toast }) {
+    submit({ data, finish, toast }) {
       if (!data.form.files.length || !Number(data.form.amount)) return toast('请完善金额和发票');
       const row = { ...claim, ...data.form, id: 'demo-new' };
-      set({ mode: 'detail', detail: row, claims: [row, ...data.claims] });
+      finish({ mode: 'detail', detail: row, claims: [row, ...data.claims] });
       toast('示例报销已提交');
     },
     openClaim: ({ data, key, set }) =>
@@ -196,13 +196,13 @@ module.exports = {
     back: ({ set }) => set({ mode: 'list' }),
     previewFile: ({ toast }) => toast('示例发票 · 126.00 元'),
     selectProgress: ({ value, set }) => set({ progressStage: Number(value) }),
-    saveProgress({ data, set }) {
+    saveProgress({ data, finish }) {
       const row = { ...data.detail, stage: data.progressStage, label: data.stages[data.progressStage] };
-      set({ detail: row, claims: [row], groups: claimGroups(row), inboxGroups: claimGroups(row) });
+      finish({ detail: row, claims: [row], groups: claimGroups(row), inboxGroups: claimGroups(row) });
     },
-    review: ({ data, set }) => {
+    review: ({ data, finish }) => {
       const row = { ...data.detail, reviewState: 'ready', label: '已核验' };
-      set({ detail: row, claims: [row], groups: claimGroups(row), inboxGroups: claimGroups(row) });
+      finish({ detail: row, claims: [row], groups: claimGroups(row), inboxGroups: claimGroups(row) });
     }
   },
   'ai-challenge': {
@@ -235,11 +235,12 @@ module.exports = {
           registrationState: 'approved',
           canUpload: true
         },
-        registerEdit: false
+        registerEdit: false,
+        tab: 'works'
       });
     },
     chooseWork: ({ set }) => set({ draftWork: file }),
-    submitWork: ({ set }) => set({ 'myTeam.work': file, draftWork: null }),
+    submitWork: ({ finish }) => finish({ 'myTeam.work': file, draftWork: null }),
     editEvent: ({ set }) =>
       set({
         mode: 'editor',
@@ -254,8 +255,8 @@ module.exports = {
     changeForm,
     chooseEventFile: ({ key, set }) =>
       set({ ['form.' + key.kind]: key.kind === 'cover' ? { name: '赛事封面.png' } : file }),
-    saveEvent: ({ data, set }) =>
-      set({ mode: 'list', events: [{ ...event, ...data.form, id: 'demo-new' }, ...data.events] }),
+    saveEvent: ({ data, finish }) =>
+      finish({ mode: 'list', events: [{ ...event, ...data.form, id: 'demo-new' }, ...data.events] }),
     cancelEditor: ({ set }) => set({ mode: 'list' })
   },
   'assistant-panel': {

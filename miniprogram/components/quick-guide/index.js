@@ -43,8 +43,6 @@ Component({
         tour.steps = steps;
         const index = steps.findIndex(step => step.id === selected.id);
         tour.index = index < 0 ? 0 : index;
-        if (tour.returned === selected.id && index >= 0) tour.index = Math.min(index + 1, steps.length - 1);
-        tour.returned = '';
       }
       if (this._practicingChat && currentPage().selectComponent('#assistant-bubble')?.data?.practiceFlow === 'chat') return;
       this._practicingChat = false;
@@ -74,7 +72,7 @@ Component({
       if (!tour || !this.visible()) return;
       const epoch = ++this._epoch, step = tour.steps[tour.index];
       clearTimeout(this._timer);
-      this.setData({ step, number: tour.index + 1, total: tour.steps.length, ring: '', position: 'lower' },
+      this.setData({ step, number: tour.index + 1, total: tour.steps.length, fallback:false, ring: '', position: 'lower' },
         () => this.measure(step, epoch, 0));
     },
     measure(step, epoch, attempt) {
@@ -83,6 +81,7 @@ Component({
       const owner = header ? page.selectComponent('#guide-header') : bubble ? page.selectComponent('#assistant-bubble') : page;
       const retry = () => {
         if (attempt < 8) this._timer = setTimeout(() => this.measure(step, epoch, attempt + 1), 90);
+        else if (step.id !== 'finish') this.setData({fallback:true});
       };
       if (!owner) { retry(); return; }
       const q = header || bubble ? owner.createSelectorQuery() : wx.createSelectorQuery();
@@ -107,8 +106,7 @@ Component({
           position: top - 64 > height - bottom ? 'upper' : 'lower' });
       });
     },
-    back() { if (tour && tour.index > 0 && tour.index < tour.steps.length - 1) this.go(tour.index - 1); },
-    next() {
+    enter() {
       if (!tour || this._switching || this._opening || !this.visible()) return;
       const session = tour, step = session.steps[session.index];
       if (step.id === 'finish') return this.finish();
@@ -119,42 +117,54 @@ Component({
           this.setData({step:null, ring:''});
           bubble.openPractice(() => {
             this._practicingChat = false;
-            if (tour === session && this.visible()) this.go(session.index + 1);
+            if (tour === session && this.visible()) this.move('next');
           });
           return;
         }
       }
       this._opening = true;
       wx.navigateTo({ url: step.url + (step.url.includes('?') ? '&' : '?') + 'practice=' + step.id,
-        events: { practiceReturn: value => {
-          if (tour === session && value?.id === step.id && session.steps[session.index]?.id === step.id)
-            session.returned = value.advance ? step.id : '';
-        } },
         fail: () => wx.showToast({ title: '打开失败，请重试', icon: 'none' }),
-        complete: () => { this._opening = false; } });
+        complete: () => {
+          this._opening = false;
+          const pending = this._afterOpen;
+          this._afterOpen = null;
+          if (pending && pending.page === currentPage() && tour === session) this.move(pending.direction, step.id);
+        } });
     },
-    skip() {
-      if (tour && !this._opening && this.visible() && tour.index < tour.steps.length - 1) this.go(tour.index + 1);
+    currentStep() {
+      if (!tour) return null;
+      return { id:tour.steps[tour.index].id, number:tour.index + 1 };
     },
-    skipAll() {
-      if (!tour || this._opening || this._switching) return;
-      const session = tour, last = session.steps.length - 1;
-      if (session.index === last) return;
+    move(direction, expectedFlow) {
+      const session = tour;
+      if (!session || this._switching || (expectedFlow && expectedFlow !== this.currentStep().id)) return;
+      if (this._opening) {
+        if (!this.visible()) this._afterOpen = {direction, page:currentPage()};
+        return;
+      }
+      const previous = session.index, last = session.steps.length - 1;
+      if (previous === last) return;
+      const index = {previous:previous-1, next:previous+1, end:last}[direction];
+      if (!Number.isInteger(index) || index < 0 || index > last) return;
       if (this._practicingChat) {
         this._practicingChat = false;
         const tab = getCurrentPages().find(page => page.route === routeFor(this.data.tab));
         tab?.selectComponent('#assistant-bubble')?.endPractice();
       }
-      if (this.visible()) return this.go(last);
-      // A module or nested detail is open above the guiding tab.
-      const previous = session.index;
-      session.index = last;
-      session.returned = '';
+      if (this.visible()) return this.go(index);
+      session.index = index;
       this._switching = true;
-      wx.switchTab({url:'/' + routeFor(session.steps[last].tab),
-        fail:() => { if (tour === session) session.index = previous; wx.showToast({title:'返回导览失败，请重试',icon:'none'}); },
-        complete:() => { this._switching = false; if (tour === session && session.index === last && this.visible()) this.showStep(); }
-      });
+      const targetTab = session.steps[index].tab, pages = getCurrentPages();
+      const callbacks = {
+        fail:() => { if (tour === session) session.index = previous; wx.showToast({title:'切换流程失败，请重试',icon:'none'}); },
+        complete:() => { this._switching = false; if (tour === session && session.index === index && this.visible()) this.showStep(); }
+      };
+      if (pages.length > 1 && pages[0].route === routeFor(targetTab)) {
+        wx.navigateBack({delta:pages.length - 1, ...callbacks});
+      } else {
+        wx.switchTab({url:'/' + routeFor(targetTab), ...callbacks});
+      }
     },
     finish() {
       if (!tour || !this.visible() || this.data.step?.id !== 'finish' || tour.steps[tour.index]?.id !== 'finish') return;

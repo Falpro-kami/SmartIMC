@@ -11,7 +11,7 @@ module.exports = function withPractice(kind, definition) {
           if (!flow) return original.apply(this, args);
           if (
             kind === 'assistant-panel' &&
-            ['place', 'keyboardChange', 'dismissKeyboard', 'skipPractice', 'collapse', 'ready'].includes(name)
+            ['place', 'keyboardChange', 'dismissKeyboard', 'collapse', 'ready'].includes(name)
           )
             return original.apply(this, args);
           if (lifecycle) {

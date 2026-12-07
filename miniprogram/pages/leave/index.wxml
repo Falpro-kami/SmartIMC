@@ -1,4 +1,4 @@
-<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" nested="{{practiceNested}}" />
+<flow-practice id="flow-practice" wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" nested="{{practiceNested}}" />
 <view wx:if="{{membershipAllowed && (!practiceFlow || practiceReady)}}" class="leave-page">
   <block wx:if="{{mode === 'list'}}">
     <button class="{{practiceFocus === 'newRequest' ? 'guide-target' : ''}} leave-primary" bindtap="newRequest">发起请假</button>

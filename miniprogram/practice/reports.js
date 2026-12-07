@@ -97,7 +97,7 @@ module.exports = {
         previewKind: 'submission',
         preview: { title: period.displayTitle, schema, answers: data.answers, files: [] }
       }),
-    submit({ data, set, toast }) {
+    submit({ data, finish, toast }) {
       const row = {
         ...period,
         ownStatus: 'submitted',
@@ -105,7 +105,7 @@ module.exports = {
         entryLabel: '查看周报',
         submissionSummary: { required: 4, onTime: 3, late: 1, missing: 0 }
       };
-      set({
+      finish({
         selected: row,
         listGroups: grouping(row),
         report: { status: 'submitted', submittedMs: Date.now(), answers: data.answers },
@@ -138,9 +138,9 @@ module.exports = {
       }),
     scheduleInput: ({ set, value }) => set({ 'form.scheduled': value }),
     formInput: ({ set, key, value }) => set({ ['form.' + key.field]: value }),
-    savePeriod: ({ set, data, toast }) => {
+    savePeriod: ({ finish, data, toast }) => {
       const planned = data.form.scheduled;
-      set({
+      finish({
         mode: 'list',
         listGroups: grouping({
           ...period,
@@ -169,10 +169,10 @@ module.exports = {
     onTitle: ({ value, set }) => set({ 'draft.title': value }),
     onBody: ({ value, set }) => set({ 'draft.body': value }),
     onPinned: ({ value, set }) => set({ 'draft.pinned': value }),
-    saveAnnouncement({ data, set, toast }) {
+    saveAnnouncement({ data, finish, toast }) {
       if (!data.draft.title.trim() || !data.draft.body.trim()) return toast('请填写标题和正文');
       const row = { ...notice, ...data.draft, id: 'demo-new' };
-      set({ mode: 'detail', selected: row, announcements: [row, ...data.announcements] });
+      finish({ mode: 'detail', selected: row, announcements: [row, ...data.announcements] });
       toast('示例公告已发布');
     }
   }

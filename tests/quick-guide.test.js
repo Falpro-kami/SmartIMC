@@ -52,13 +52,14 @@ test('真实成员接口在入组审批后开启导览，仅本人能标记完�
 });
 
 test('跨页聚焦、返回、完成、重看及跳过复用同一导览', async () => {
-  let definition, page, switched, moduleNav;
+  let definition, page, switched, moduleNav, stack, backDelta;
   const saved = new Map(), marked = [];
   const result = { member:access.present(member()), accountCode:'guide-user', guidePending:true };
   const wx = {
     getStorageSync: k => saved.get(k), setStorageSync: (k,v) => saved.set(k,v),
     switchTab: args => { switched = args.url; args.complete(); }, showToast() {},
     navigateTo: args => { moduleNav = args; args.complete(); },
+    navigateBack: args => { backDelta = args.delta; args.complete(); },
     getWindowInfo: () => ({windowWidth:390,windowHeight:780}),
     createSelectorQuery() {
       return { in() {return this;}, select() {return this;}, boundingClientRect() {return this;},
@@ -67,10 +68,11 @@ test('跨页聚焦、返回、完成、重看及跳过复用同一导览', async
     }
   };
   vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/components/quick-guide/index'),'utf8'), {
-    wx, Component: value => { definition = value; }, getCurrentPages: () => [page], clearTimeout, setTimeout,
+    wx, Component: value => { definition = value; }, getCurrentPages: () => stack || [page], clearTimeout, setTimeout,
     require: n => n.endsWith('/access') ? { get: async () => result, finishGuide:async id => marked.push(id) } : {stepsFor}
   });
   const mount = async tab => {
+    stack = null;
     page = { route:'pages/'+tab+'/index', selectComponent: () => ({createSelectorQuery: () => wx.createSelectorQuery()}) };
     const view = { ...definition.methods, data:{...definition.data,active:true,tab}, _ready:true,
       setData(patch,done) {Object.assign(this.data,patch); if (done) done();} };
@@ -80,9 +82,10 @@ test('跨页聚焦、返回、完成、重看及跳过复用同一导览', async
   assert.equal(view.data.step.target, 'messages');
   assert.ok(view.data.ring);
   view.finish(); assert.deepEqual(marked,[]);
-  view.next(); assert.equal(moduleNav.url,'/pages/messages/index?practice=inbox');
+  view.move('previous'); assert.equal(view.data.step.id,'inbox');
+  view.enter(); assert.equal(moduleNav.url,'/pages/messages/index?practice=inbox');
   await view.refresh(); assert.equal(view.data.step.id,'inbox');
-  moduleNav.events.practiceReturn({id:'inbox',advance:true});
+  view.move('next');
   await view.refresh(); assert.equal(view.data.step.id,'notice');
   const remaining = stepsFor(result.member).slice(1,-1);
   for (const [i,step] of remaining.entries()) {
@@ -91,29 +94,38 @@ test('跨页聚焦、返回、完成、重看及跳过复用同一导览', async
       view=await mount(step.tab);
     }
     assert.equal(view.data.step.id,step.id);
-    view.skip(); assert.deepEqual(marked,[],'skipping block '+i);
+    view.move('next'); assert.deepEqual(marked,[],'skipping block '+i);
   }
-  view.skip(); view.back(); assert.equal(view.data.step.id,'finish');
+  view.move('next'); view.move('previous'); assert.equal(view.data.step.id,'finish');
   assert.match(view.data.step.text,/使用导览/);
-  view.next(); assert.equal(view.data.step,null);
+  view.finish(); assert.equal(view.data.step,null);
   assert.deepEqual(marked,['guide-user']);
   result.guidePending = false;
   view = await mount('profile'); assert.equal(view.data.step,null);
   await view.refresh(true); assert.equal(switched,'/pages/index/index');
   view = await mount('index'); assert.equal(view.data.number,1);
-  view.skip(); assert.equal(view.data.step.id,'notice');
-  view.skipAll(); assert.equal(switched,'/pages/profile/index');
+  view.move('next'); assert.equal(view.data.step.id,'notice');
+  view.move('end'); assert.equal(switched,'/pages/profile/index');
   view = await mount('profile'); assert.equal(view.data.step.id,'finish');
-  view.skipAll(); assert.equal(view.data.step.id,'finish');
+  view.move('end'); assert.equal(view.data.step.id,'finish');
   assert.deepEqual(marked,['guide-user']);
   await view.refresh(true);
   view = await mount('index');
   const tab = page;
   tab.selectComponent = id => id === '#quick-guide' ? view : null;
   page = {route:'pages/module/index'};
-  global.getCurrentPages = () => [tab, {route:'pages/messages/index'}, page];
+  stack = [tab, {route:'pages/messages/index'}, page];
+  global.getCurrentPages = () => stack || [page];
   try {
-    require('../miniprogram/utils/skip-guide')();
+    const navigation = require('../miniprogram/utils/guide-navigation');
+    navigation.controller().move('next', 'report'); // Nested report belongs to inbox.
+    assert.equal(view.currentStep().id, 'inbox');
+    navigation.controller().move('next');
+    assert.equal(backDelta,2);
+    assert.equal(view.currentStep().id, 'notice');
+    navigation.controller().move('previous');
+    assert.equal(view.currentStep().id, 'inbox');
+    navigation.controller().move('end');
     assert.equal(switched,'/pages/profile/index');
     view = await mount('profile');
     assert.equal(view.data.step.id,'finish');

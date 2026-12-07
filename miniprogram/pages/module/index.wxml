@@ -1,8 +1,8 @@
-<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" nested="{{practiceNested}}" />
+<flow-practice id="flow-practice" wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" nested="{{practiceNested}}" />
 <block wx:if="{{membershipAllowed && (!practiceFlow || practiceReady)}}">
 <view class="module-page imc-theme {{weeklyView === 'template-preview' || weeklyView === 'submission-preview' ? 'document-page' : ''}}">
   <view wx:if="{{settingsTarget}}"><view wx:if="{{settingsRedirectError}}" class="admin-error"><text>页面打开失败，请重试。</text><button bindtap="openSettingsRedirect">重试</button></view><view wx:else class="admin-state">正在打开页面…</view></view>
-  <team-announcements practice-flow="{{practiceFlow}}" practice-detail="{{practiceNested}}" bind:practiceguide="onPracticeGuide" wx:elif="{{announcementsMode}}" initial-id="{{announcementId}}" compose="{{composeAnnouncement}}" />
+  <team-announcements practice-flow="{{practiceFlow}}" practice-detail="{{practiceNested}}" bind:practiceguide="onPracticeGuide" wx:elif="{{announcementsMode}}" id="announcement-panel" initial-id="{{announcementId}}" compose="{{composeAnnouncement}}" />
   <weekly-reports practice-flow="{{practiceFlow}}" practice-detail="{{practiceNested}}" bind:practiceguide="onPracticeGuide" id="weekly-panel" wx:elif="{{weeklyMode}}" initial-period="{{weeklyPeriod}}" initial-view="{{weeklyView}}" initial-owner="{{weeklyOwner}}" initial-template="{{weeklyTemplate}}" choose-template="{{weeklyChooseTemplate}}" />
   <sharing-feed practice-flow="{{practiceFlow}}" practice-detail="{{practiceNested}}" bind:practiceguide="onPracticeGuide" wx:elif="{{sharingMode && !sharingSchedule && !sharingTask}}" id="sharing-feed" />
   <weekly-sharing practice-flow="{{practiceFlow}}" practice-detail="{{practiceNested}}" bind:practiceguide="onPracticeGuide" schedule-context="{{sharingSchedule}}" id="sharing-panel" wx:elif="{{sharingMode}}" initial-task="{{sharingTask}}" />

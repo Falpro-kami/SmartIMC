@@ -58,7 +58,7 @@ const setField =
   (field) =>
   ({ set, value }) =>
     set({ [field]: value });
-function decideLeave({ data, set }, approved) {
+function decideLeave({ data, set, finish }, approved) {
   const label = approved ? '已同意' : '已驳回';
   set({
     dialog: '',
@@ -73,6 +73,7 @@ function decideLeave({ data, set }, approved) {
       practiceDecision: label,
       requests: approvalRows(previous.data.activeTab, 'approve', label)
     });
+  finish();
 }
 const detail = (row, review) => ({ ...row, canReview: review, canApprove: review });
 const approvalRows = (tab, flow, resolved) => {
@@ -110,7 +111,7 @@ module.exports = {
       };
     },
     downloadBackup: ({ set, key }) => set({ exportedId: key.id }),
-    exportBackup: ({ toast }) => toast('示例备份已演练导出'),
+    exportBackup: ({ toast, finish }) => { toast('示例备份已演练导出'); finish(); },
     onBackupPassword: setField('password'),
     onBackupPasswordConfirm: setField('passwordConfirm')
   },
@@ -147,7 +148,7 @@ module.exports = {
     changeDuration: ({ set, key }) => set({ 'form.allDay': key.mode === 'day' }),
     changeReviewer: setField('reviewerIndex'),
     changeField: ({ set, key, value }) => set({ ['form.' + key.field]: value }),
-    submit({ data, set, toast }) {
+    submit({ data, finish, toast }) {
       if (!data.form.reason.trim()) return toast('请填写请假事由');
       const row = {
         ...leave,
@@ -156,7 +157,7 @@ module.exports = {
         title: '我的' + data.form.leaveType + '申请',
         timeRange: data.form.startDate + ' 至 ' + data.form.endDate
       };
-      set({ mode: 'detail', detail: row, rows: [row, ...data.rows] });
+      finish({ mode: 'detail', detail: row, rows: [row, ...data.rows] });
     },
     openAction(ctx) {
       if (ctx.key.action === 'approve')
@@ -282,7 +283,7 @@ module.exports = {
   },
   'pages/settings/index': {
     start: () => ({ view: 'main', assistantBubbleVisible: true }),
-    changeAssistantBubble: setField('assistantBubbleVisible'),
+    changeAssistantBubble: ({finish,value}) => finish({assistantBubbleVisible:value}),
     openView: ({ set, key }) => set({ view: key.view })
   },
   'pages/members/index': {
@@ -292,8 +293,8 @@ module.exports = {
     closeEditor: ({ set }) => set({ editor: null }),
     changeStatus: setField('editor.status'),
     changeRoles: setField('editor.roles'),
-    saveMember: ({ data, set }) =>
-      set({
+    saveMember: ({ data, finish }) =>
+      finish({
         members: [
           {
             ...data.editor,

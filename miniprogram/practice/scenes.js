@@ -1,4 +1,5 @@
 const coaching = require('./coaching');
+const {controller} = require('../utils/guide-navigation');
 const pages = require('./pages');
 const reports = require('./reports');
 const business = require('./business');
@@ -7,7 +8,8 @@ const scenes = { ...pages, ...reports, ...business };
 function mount(view, kind, flow, nested) {
   const scene = scenes[kind];
   if (!scene) throw new Error('缺少导览数据');
-  view._rehearsal = { scene, flow, kind };
+  const originFlow = nested ? controller()?.currentStep()?.id : flow;
+  view._rehearsal = { scene, flow, kind, originFlow };
   const seed = JSON.parse(JSON.stringify(scene.start(flow, nested, view.properties || {})));
   view.setData({ loading: false, error: '', ...seed });
   coaching.update(view, kind, flow);
@@ -27,6 +29,11 @@ function interact(view, name, event = {}) {
     view.setData(patch);
     coaching.update(view, session.kind, session.flow);
   };
+  const origin = typeof getCurrentPages === 'function' ? getCurrentPages().slice(-1)[0] : null;
+  const finish = patch => {
+    if (patch) set(patch);
+    if (origin && getCurrentPages().slice(-1)[0] === origin) controller()?.move('next', session.flow);
+  };
   return action({
     data,
     key,
@@ -34,6 +41,7 @@ function interact(view, name, event = {}) {
     detail: event.detail || {},
     flow: session.flow,
     set,
+    finish,
     toast,
     open: (url) => wx.navigateTo({ url: url + (url.includes('?') ? '&' : '?') + 'nested=1' })
   });

@@ -106,5 +106,3 @@
 
 
 .assistant-panel.standalone.practice-panel{position:relative;height:100%}
-
-.chat-guide{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#f0f5ff;color:#334866;font-size:12px}.chat-guide text{flex:1}.chat-guide button{margin:0;padding:4px 8px;font-size:12px;color:#285bae;background:white}

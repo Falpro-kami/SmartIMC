@@ -163,8 +163,12 @@ test('演练使用原生控件的事件修改示例记录，组件的正式生�
 });
 
 test('管理流程在实操控件中更新示例列表，审批结果返回原页', () => {
+  const completed = [];
+  const guide = {currentStep: () => ({id:'active'}), move: (direction, flow) => {
+    assert.equal(direction, 'next'); completed.push(flow);
+  }};
   const opened = [],
-    stack = [];
+    stack = [{selectComponent: () => guide}];
   global.wx = {
     showToast() {},
     navigateTo: ({ url }) => opened.push(url),
@@ -305,4 +309,5 @@ test('管理流程在实操控件中更新示例列表，审批结果返回原�
     delete global.wx;
     delete global.getCurrentPages;
   }
+  assert.deepEqual(completed, ['report-publish','leave','approve','verify','share-review','contest-manage','members','settings','backup']);
 });

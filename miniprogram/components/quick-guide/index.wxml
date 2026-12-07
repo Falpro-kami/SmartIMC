@@ -1,11 +1,11 @@
 <view wx:if="{{step}}" class="guide" catchtap="noop" catchtouchmove="noop">
-  <button wx:if="{{ring && number < total}}" class="focus interactive" style="{{ring}}" bindtap="next" aria-label="进入{{step.title}}" />
+  <button wx:if="{{ring && number < total}}" class="focus interactive" style="{{ring}}" bindtap="enter" aria-label="进入{{step.title}}" />
   <view wx:elif="{{ring}}" class="focus" style="{{ring}}" />
   <view wx:else class="shade" />
   <view class="card {{position}}" role="dialog" aria-label="{{step.title}}">
-    <view class="top"><text>{{number === total ? '最后一步' : '流程导览'}} · {{number}} / {{total}}</text><view wx:if="{{number < total}}" class="skip-actions"><button class="skip" bindtap="skip">跳过本流程</button><button class="skip" bindtap="skipAll">跳过全部</button></view></view>
-    <text class="title">{{step.title}}</text>
-    <text class="body">{{step.text}}</text>
-    <view class="actions"><button wx:if="{{number > 1 && number < total}}" bindtap="back">上一流程</button><button class="next" bindtap="next">{{number === total ? '知道了，完成导览' : '进入流程'}}</button></view>
+    <view class="top"><text>{{number === total ? '最后一步' : '流程导览'}} · {{number}} / {{total}}</text></view>
+    <button wx:if="{{fallback}}" class="fallback" bindtap="enter">{{step.title}} ›</button><text wx:else class="title">{{step.title}}</text>
+    <text class="body">{{number < total ? (fallback ? '点上方标题进入。' : '点高亮处进入。') : ''}}{{step.text}}</text>
+    <guide-controls id="guide-controls" wx:if="{{number < total}}" number="{{number}}" /><button wx:else class="next" bindtap="finish">知道了，完成导览</button>
   </view>
 </view>
