@@ -1,4 +1,18 @@
 const access = require('../../services/access');
+const sceneCapacity = 4;
+const poses = { '在位':'desk', '出差':'trip', '下班':'off' };
+
+function castScene(groups) {
+  const figures = [];
+  // Give every occupied status a place before filling the remaining spots.
+  for (let rank = 0; rank < sceneCapacity; rank++) {
+    for (const group of groups.values()) {
+      if (group.people[rank]) figures.push(group.people[rank]);
+      if (figures.length === sceneCapacity) return figures;
+    }
+  }
+  return figures;
+}
 
 Component({
   data: { scene:'day', date:'', figures:[], counts:null, unset:0, selectedId:'', error:false },
@@ -37,19 +51,18 @@ Component({
           if (!Number.isInteger(page.nextOffset) || page.nextOffset <= offset) throw new Error('Invalid directory page');
           offset = page.nextOffset;
         }
-        const groups = new Map(['在位','出差','下班'].map(label => [label,{label,count:0,names:[]}]));
-        const figures = [];
+        const groups = new Map(Object.keys(poses).map(label => [label,{label,count:0,people:[]}]));
         let unset = 0;
         for (const {id, name, presence} of statuses.values()) {
           const group = groups.get(presence);
           if (!group) { unset++; continue; }
           group.count++;
-          if (group.names.length < 3) group.names.push(name || '成员');
-          if (presence === '在位' && figures.length < 4) figures.push({id, name});
+          if (group.people.length < sceneCapacity) group.people.push({id, name:name || '成员', presence, pose:poses[presence]});
         }
+        const figures = castScene(groups);
         const selectedId = figures.some(person => person.id === this.data.selectedId) ? this.data.selectedId : '';
-        const counts = Array.from(groups.values(), ({label,count,names}) => ({
-          label, count, preview:names.join('、') + (count > names.length ? ' 等' + count + '人' : '')
+        const counts = Array.from(groups.values(), ({label,count,people}) => ({
+          label, count, preview:people.slice(0,3).map(person => person.name).join('、') + (count > 3 ? ' 等' + count + '人' : '')
         }));
         this.setData({figures, counts, unset, selectedId, error:false});
       } catch (_) {

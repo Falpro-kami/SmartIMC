@@ -3,9 +3,9 @@
     <image class="room-image" mode="aspectFill" src="/assets/ui/drawer-lab-{{scene}}.jpg" aria-hidden="true" />
     <view class="caption"><text class="title">实验室一角</text><text class="date">{{date}}</text></view>
     <view class="floor">
-      <button wx:for="{{figures}}" wx:key="id" class="figure" data-id="{{item.id}}" bindtap="pickPerson" hover-class="pressed" aria-label="{{item.name}}，在位">
-        <text wx:if="{{selectedId === item.id}}" class="nametag">{{item.name}}</text>
-        <presence-person status="在位" compact />
+      <button wx:for="{{figures}}" wx:key="id" class="figure figure-{{item.pose}} {{selectedId === item.id ? 'selected' : ''}}" data-id="{{item.id}}" bindtap="pickPerson" hover-class="pressed" aria-label="{{item.name}}，{{item.presence}}">
+        <view wx:if="{{selectedId === item.id}}" class="nametag"><text class="tag-name">{{item.name}}</text><text> · {{item.presence}}</text></view>
+        <view class="actor"><presence-person status="{{item.presence}}" /></view>
       </button>
     </view>
   </view>

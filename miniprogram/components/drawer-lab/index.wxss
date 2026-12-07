@@ -6,10 +6,20 @@
 .title { font-size:20px; font-weight:650; line-height:26px; }
 .date { font-size:12px; line-height:18px; }
 .floor { position:absolute; left:4%; right:4%; bottom:4%; display:flex; justify-content:space-around; align-items:flex-end; }
-.figure { position:relative; display:flex; align-items:flex-end; justify-content:center; width:44px; height:44px; margin:0; padding:0; border:0; border-radius:0; background:transparent; overflow:visible; line-height:1; }
+.figure { position:relative; display:flex; align-items:flex-end; justify-content:center; width:48px; height:48px; margin:0; padding:0; border:0; border-radius:0; background:transparent; overflow:visible; line-height:1; }
+.figure-desk { bottom:5px; }
+.figure-trip .actor { animation:var(--imc-animation, lab-stride 3100ms ease-in-out infinite); animation-play-state:var(--imc-loop-state,running); }
+.figure-off .actor::after { content:'☾'; position:absolute; right:1px; top:1px; font-size:15px; line-height:16px; font-weight:700; color:#f6ebff; text-shadow:0 1px 2px #514062; }
+.actor { position:relative; pointer-events:none; }
+.figure.selected { z-index:1; }
+@keyframes lab-stride { 0%,65%,100% { transform:none; } 20% { transform:translate(2px,-2px); } 40% { transform:translate(4px,0); } }
+@media (prefers-reduced-motion:reduce) { .figure-trip .actor { animation:none; } }
 .figure::after,.directory::after { border:0; }
 .pressed { opacity:.72; }
-.nametag { position:absolute; left:50%; bottom:32px; transform:translateX(-50%); max-width:58px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:3px 5px; border-radius:4px; background:#fffdf4; color:#38463e; font-size:11px; line-height:14px; }
+.nametag { position:absolute; z-index:1; left:50%; bottom:48px; transform:translateX(-50%); display:flex; gap:2px; white-space:nowrap; padding:3px 5px; border-radius:4px; background:#fffdf4; color:#38463e; font-size:11px; line-height:14px; }
+.tag-name { max-width:55px; overflow:hidden; text-overflow:ellipsis; }
+.figure:first-child .nametag { left:0; transform:none; }
+.figure:last-child:not(:first-child) .nametag { left:auto; right:0; transform:none; }
 .summary { flex:1 0 auto; display:flex; flex-direction:column; padding-top:12px; }
 .roster-heading { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #dfe5e1; }
 .roster-title { font-size:17px; font-weight:650; color:#263b33; }
