@@ -1,3 +1,4 @@
+@import "../../styles/control-feedback.wxss";
 @import "../../styles/controls.wxss";
 :host { display: block; }
 .form-section { padding: 18px; margin: 16px 0; border: 1px solid #e5eaf2; border-radius: 10px; background: #fff; }

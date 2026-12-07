@@ -1,3 +1,4 @@
+@import "../../styles/control-feedback.wxss";
 .preview-section { margin-bottom: 18px; }
 .preview-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; color: #101b2b; font-size: 19px; font-weight: 600; }
 .preview-counter { color: #8a98ad; font-size: 12px; font-weight: 400; letter-spacing: 2px; }

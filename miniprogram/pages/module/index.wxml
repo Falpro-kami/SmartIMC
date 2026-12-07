@@ -1,7 +1,7 @@
 <flow-practice id="flow-practice" wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" highlight-next="{{practiceHighlightNext}}" nested="{{practiceNested}}" />
 <block wx:if="{{membershipAllowed && (!practiceFlow || practiceReady)}}">
 <view class="module-page imc-theme {{weeklyView === 'template-preview' || weeklyView === 'submission-preview' ? 'document-page' : ''}}">
-  <view wx:if="{{settingsTarget}}"><view wx:if="{{settingsRedirectError}}" class="admin-error"><text>页面打开失败，请重试。</text><button bindtap="openSettingsRedirect">重试</button></view><view wx:else class="admin-state">正在打开页面…</view></view>
+  <view wx:if="{{settingsTarget}}"><view wx:if="{{settingsRedirectError}}" class="admin-error"><text>页面打开失败，请重试。</text><button class="imc-touch" bindtap="openSettingsRedirect">重试</button></view><view wx:else class="admin-state">正在打开页面…</view></view>
   <team-announcements practice-flow="{{practiceFlow}}" practice-detail="{{practiceNested}}" bind:practiceguide="onPracticeGuide" wx:elif="{{announcementsMode}}" id="announcement-panel" initial-id="{{announcementId}}" compose="{{composeAnnouncement}}" />
   <weekly-reports practice-flow="{{practiceFlow}}" practice-detail="{{practiceNested}}" bind:practiceguide="onPracticeGuide" id="weekly-panel" wx:elif="{{weeklyMode}}" initial-period="{{weeklyPeriod}}" initial-view="{{weeklyView}}" initial-owner="{{weeklyOwner}}" initial-template="{{weeklyTemplate}}" choose-template="{{weeklyChooseTemplate}}" />
   <sharing-feed practice-flow="{{practiceFlow}}" practice-detail="{{practiceNested}}" bind:practiceguide="onPracticeGuide" wx:elif="{{sharingMode && !sharingSchedule && !sharingTask}}" id="sharing-feed" />
@@ -10,7 +10,7 @@
   <finance-claims practice-flow="{{practiceFlow}}" practice-detail="{{practiceNested}}" bind:practiceguide="onPracticeGuide" id="finance-panel" wx:elif="{{financeMode}}" initial-claim="{{financeClaim}}" />
   <block wx:elif="{{adminMode}}">
     <content-skeleton wx:if="{{adminLoading}}" layout="detail" label="正在读取内容" />
-    <view wx:elif="{{adminError}}" class="admin-error"><text>{{adminError}}</text><button bindtap="loadAdminData">重试</button></view>
+    <view wx:elif="{{adminError}}" class="admin-error"><text>{{adminError}}</text><button class="imc-touch" bindtap="loadAdminData">重试</button></view>
     <block wx:elif="{{adminReady || billing}}">
       <view wx:if="{{adminMode === 'expiry'}}" class="admin-card">
         <view class="admin-title"><text>云服务</text></view>
@@ -25,17 +25,17 @@
           <view class="admin-title"><text>创建备份</text></view>
           <text class="backup-count">包含各业务记录和附件，包括财务、周报、请假、比赛、知识库、团队云盘和助手会话。</text>
           <text class="backup-label">备份密码</text>
-          <input class="backup-password" password maxlength="128" value="{{password}}" bindinput="onBackupPassword" placeholder="12至128个字符" disabled="{{creating}}" />
+          <input class="backup-password imc-field" password maxlength="128" value="{{password}}" bindinput="onBackupPassword" placeholder="12至128个字符" disabled="{{creating}}" />
           <block wx:if="{{!pendingBackup}}"><text class="backup-label password-confirm-label">确认密码</text>
-          <input class="backup-password" password maxlength="128" value="{{passwordConfirm}}" bindinput="onBackupPasswordConfirm" placeholder="再次输入备份密码" disabled="{{creating}}" /></block>
-          <button class="admin-primary" bindtap="createBackup" disabled="{{creating || downloading || importing}}" loading="{{creating}}">{{creating ? (createStatus || '正在准备') : pendingBackup ? '继续上次备份' : '创建加密备份'}}</button>
-          <button wx:if="{{pendingBackup && !creating}}" class="admin-secondary" bindtap="discardBackup">取消未完成的备份</button>
+          <input class="backup-password imc-field" password maxlength="128" value="{{passwordConfirm}}" bindinput="onBackupPasswordConfirm" placeholder="再次输入备份密码" disabled="{{creating}}" /></block>
+          <button class="admin-primary imc-touch" bindtap="createBackup" disabled="{{creating || downloading || importing}}" loading="{{creating}}">{{creating ? (createStatus || '正在准备') : pendingBackup ? '继续上次备份' : '创建加密备份'}}</button>
+          <button wx:if="{{pendingBackup && !creating}}" class="admin-secondary imc-touch" bindtap="discardBackup">取消未完成的备份</button>
         </view>
         <view class="admin-card">
           <view class="admin-title"><text>导入备份</text></view>
           <text class="backup-count">重置前请将完整备份导出并保存。重置后可用原密码在同一云环境补回缺失记录和附件。</text>
-          <input class="backup-password" password maxlength="128" placeholder="原备份密码" value="{{importPassword}}" bindinput="onImportPassword" disabled="{{importing}}" />
-          <button class="admin-secondary" bindtap="importBackup" disabled="{{creating || downloading || importing}}" loading="{{importing}}">选择备份并导入</button>
+          <input class="backup-password imc-field" password maxlength="128" placeholder="原备份密码" value="{{importPassword}}" bindinput="onImportPassword" disabled="{{importing}}" />
+          <button class="admin-secondary imc-touch" bindtap="importBackup" disabled="{{creating || downloading || importing}}" loading="{{importing}}">选择备份并导入</button>
           <text wx:if="{{importStatus}}" class="backup-count">{{importStatus}}</text>
         </view>
         <view class="admin-card">
@@ -45,8 +45,8 @@
             <view class="backup-record-head"><text>{{item.dateLabel}}</text><text class="backup-size">{{item.sizeLabel}}</text></view>
             <text class="backup-count">{{item.scopeVersion === 6 ? '完整业务备份' : '旧版备份'}} · {{item.documentCount}} 条记录 · {{item.fileCount}} 个文件</text>
             <text wx:if="{{!item.canExport}}" class="backup-count">旧备份需重新创建后导出。</text>
-            <button wx:elif="{{exportedId === item.id}}" class="{{practiceFocus === 'exportBackup' ? 'guide-target' : ''}} admin-secondary" data-id="{{item.id}}" bindtap="exportBackup" disabled="{{creating || downloading || importing}}">导出备份</button>
-            <button wx:else class="{{practiceFocus === 'downloadBackup' ? 'guide-target' : ''}} admin-secondary" data-id="{{item.id}}" bindtap="downloadBackup" disabled="{{creating || downloading || importing}}" loading="{{downloading === item.id}}">{{downloading === item.id ? '下载中 ' + progress + '%' : '下载备份'}}</button>
+            <button wx:elif="{{exportedId === item.id}}" class="{{practiceFocus === 'exportBackup' ? 'guide-target' : ''}} admin-secondary imc-touch" data-id="{{item.id}}" bindtap="exportBackup" disabled="{{creating || downloading || importing}}">导出备份</button>
+            <button wx:else class="{{practiceFocus === 'downloadBackup' ? 'guide-target' : ''}} admin-secondary imc-touch" data-id="{{item.id}}" bindtap="downloadBackup" disabled="{{creating || downloading || importing}}" loading="{{downloading === item.id}}">{{downloading === item.id ? '下载中 ' + progress + '%' : '下载备份'}}</button>
           </view>
         </view>
       </block>

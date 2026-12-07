@@ -5,9 +5,9 @@
   <guide-callout wx:if="{{ring && calloutAnchor && number < total}}" id="entry-callout" anchor="{{calloutAnchor}}" label="{{calloutLabel}}" />
   <view class="card {{position}}" role="dialog" aria-label="{{step.title}}">
     <view class="top"><text>{{number === total ? '最后一步' : '流程导览'}} · {{number}} / {{total}}</text></view>
-    <button wx:if="{{fallback}}" class="fallback" bindtap="enter">{{step.title}} ›</button><text wx:else class="title">{{step.title}}</text>
+    <button wx:if="{{fallback}}" class="fallback imc-touch" bindtap="enter">{{step.title}} ›</button><text wx:else class="title">{{step.title}}</text>
     <text wx:if="{{step.id === 'presence' && presencePreview}}" class="body">头像旁的小人正展示「{{presencePreview}}」。点「下一流程」继续。</text>
     <text wx:else class="body">{{number < total ? (fallback ? '点上方标题进入。' : '点高亮处进入。') : ''}}{{step.text}}</text>
-    <guide-controls id="guide-controls" wx:if="{{number < total}}" number="{{number}}" highlight-next="{{step.id === 'presence' && !!presencePreview}}" /><button wx:else class="next" bindtap="finish">知道了，完成导览</button>
+    <guide-controls id="guide-controls" wx:if="{{number < total}}" number="{{number}}" highlight-next="{{step.id === 'presence' && !!presencePreview}}" /><button wx:else class="next imc-touch" bindtap="finish">知道了，完成导览</button>
   </view>
 </view>

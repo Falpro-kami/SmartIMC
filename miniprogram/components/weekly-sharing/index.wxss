@@ -1,3 +1,4 @@
+@import "../../styles/control-feedback.wxss";
 @import "../../styles/interactions.wxss";
 @import "../../styles/motion.wxss";
 @import "../../practice/focus.wxss";

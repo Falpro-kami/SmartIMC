@@ -1,3 +1,4 @@
+@import "../../styles/control-feedback.wxss";
 .guide,.shade { position:fixed; inset:0; top:0; left:0; right:0; bottom:0; }
 .guide { z-index:10000; overflow:hidden; }
 .shade { background:rgba(16,26,44,.55); }

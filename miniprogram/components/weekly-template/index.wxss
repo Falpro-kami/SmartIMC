@@ -1,3 +1,4 @@
+@import "../../styles/control-feedback.wxss";
 @import "../../styles/controls.wxss";
 :host { display: block; }
 .templates { font-size: 16px; line-height: 1.6; color: #101b2b; }

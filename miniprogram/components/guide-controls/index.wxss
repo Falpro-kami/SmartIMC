@@ -1,3 +1,4 @@
+@import "../../styles/control-feedback.wxss";
 .controls{display:flex;align-items:center;gap:8rpx}
 .controls button{flex:1;min-width:0;margin:0;padding:0 8rpx;border-radius:8rpx;background:transparent;color:#42536a;font-size:25rpx;line-height:62rpx;white-space:nowrap}
 .controls button::after{border:0}.controls button[disabled]{color:#a1aab6}.controls .next{background:#e4edfd;color:#2454ae}

@@ -1,5 +1,5 @@
 <template name="claimRow">
-  <view class="{{practiceFocus === 'openClaim' ? 'guide-target' : ''}} claim-row" data-id="{{row.id}}" bindtap="openClaim">
+  <view hover-class="imc-row-down" class="{{practiceFocus === 'openClaim' ? 'guide-target' : ''}} claim-row imc-touch" data-id="{{row.id}}" bindtap="openClaim">
     <view class="claim-main">
       <text class="claim-name">{{student ? row.category || '报销记录' : (showName ? row.ownerName + ' · ' : '') + row.category}}</text>
       <text wx:if="{{student && (row.number || row.registered)}}" class="muted">{{row.number}}{{row.number && row.registered ? ' · ' : ''}}{{row.registered}}</text>
@@ -15,31 +15,31 @@
 <view class="finance {{mode === 'form' && studentOnly ? 'student-form' : ''}}">
   <view wx:if="{{mode === 'list' && studentOnly && !current.financeDesk}}" class="group-title student-heading">
     <text class="title">我的报销</text>
-    <picker wx:if="{{current.id}}" range="{{categoryChoices}}" value="{{categoryIndex}}" bindchange="changeStudentCategory">
+    <picker class="imc-picker" wx:if="{{current.id}}" range="{{categoryChoices}}" value="{{categoryIndex}}" bindchange="changeStudentCategory">
       <view class="category-picker">{{categoryChoices[categoryIndex]}} <text>▾</text></view>
     </picker>
   </view>
   <view wx:elif="{{mode === 'list'}}" class="tabs">
-    <button wx:if="{{current.financeDesk}}" class="{{section === 'desk' ? 'active' : ''}}" data-section="desk" bindtap="changeSection">报销管理</button>
-    <button class="{{section === 'mine' ? 'active' : ''}}" data-section="mine" bindtap="changeSection">我的报销</button>
-    <button wx:if="{{!studentOnly && current.finance}}" class="{{section === 'queue' ? 'active' : ''}}" data-section="queue" bindtap="changeSection">收件核验</button>
-    <button wx:if="{{!studentOnly && (current.finance || current.reviewer)}}" class="{{section === 'week' ? 'active' : ''}}" data-section="week" bindtap="changeSection">周度归档</button>
+    <button wx:if="{{current.financeDesk}}" class="{{section === 'desk' ? 'active' : ''}} imc-touch" data-section="desk" bindtap="changeSection">报销管理</button>
+    <button class="{{section === 'mine' ? 'active' : ''}} imc-touch" data-section="mine" bindtap="changeSection">我的报销</button>
+    <button wx:if="{{!studentOnly && current.finance}}" class="{{section === 'queue' ? 'active' : ''}} imc-touch" data-section="queue" bindtap="changeSection">收件核验</button>
+    <button wx:if="{{!studentOnly && (current.finance || current.reviewer)}}" class="{{section === 'week' ? 'active' : ''}} imc-touch" data-section="week" bindtap="changeSection">周度归档</button>
   </view>
-  <button wx:else class="back" bindtap="back" disabled="{{busy}}">‹ 返回</button>
+  <button wx:else class="back imc-touch" bindtap="back" disabled="{{busy}}">‹ 返回</button>
 
   <view wx:if="{{error && !(mode === 'form' && studentOnly)}}" class="error">
     <text>{{error}}</text>
-    <button wx:if="{{mode !== 'form' && !returning}}" bindtap="retry" disabled="{{busy}}">刷新</button>
+    <button class="imc-touch" wx:if="{{mode !== 'form' && !returning}}" bindtap="retry" disabled="{{busy}}">刷新</button>
   </view>
   <content-skeleton wx:if="{{loading && !appending}}" label="正在读取报销记录" />
   <view wx:if="{{busy && progress !== null}}" class="transfer">{{progress ? '下载中 ' + progress + '%' : '正在准备 ZIP…'}}</view>
 
   <block wx:if="{{mode === 'list' && (!loading || appending)}}">
     <block wx:if="{{section === 'mine'}}">
-      <picker wx:if="{{current.financeDesk}}" class="desk-category" range="{{categoryChoices}}" value="{{categoryIndex}}" bindchange="changeStudentCategory" disabled="{{busy}}">
+      <picker wx:if="{{current.financeDesk}}" class="desk-category imc-picker" range="{{categoryChoices}}" value="{{categoryIndex}}" bindchange="changeStudentCategory" disabled="{{busy}}">
         <view class="category-picker">{{categoryChoices[categoryIndex]}} <text>▾</text></view>
       </picker>
-      <button wx:if="{{current.id && !error && (!studentOnly || studentRules.length)}}" class="{{practiceFocus === 'startForm' ? 'guide-target' : ''}} primary" bindtap="startForm">提交报销</button>
+      <button wx:if="{{current.id && !error && (!studentOnly || studentRules.length)}}" class="{{practiceFocus === 'startForm' ? 'guide-target' : ''}} primary imc-touch" bindtap="startForm">提交报销</button>
       <view wx:if="{{claims.length}}" class="card motion-enter">
         <template wx:for="{{claims}}" wx:key="id" is="claimRow" data="{{practiceFocus: practiceFocus, row: item, student: studentOnly, showName: false}}" />
       </view>
@@ -48,7 +48,7 @@
 
     <block wx:elif="{{section === 'desk'}}">
       <view class="card">
-        <picker mode="date" value="{{week}}" end="{{deskPickerEnd}}" bindchange="changeWeek" disabled="{{busy}}">
+        <picker class="imc-picker" mode="date" value="{{week}}" end="{{deskPickerEnd}}" bindchange="changeWeek" disabled="{{busy}}">
           <view class="pick">
             <view><text class="claim-name">{{deskWeekLabel}}</text><text class="muted">{{deskWeekRange}}</text></view>
             <text>更换周次 ›</text>
@@ -56,8 +56,8 @@
         </picker>
         <text wx:if="{{claims.length}}" class="muted desk-summary">{{hasMore ? '已加载 ' : ''}}{{groups.length}} 人 · {{claims.length}} 笔 · {{submittedCount}} 笔有发票 · {{paidCount}} 笔已到账</text>
         <view class="desk-actions">
-          <button class="primary" bindtap="exportWeek" disabled="{{busy || !claims.length}}">导出所选周 ZIP</button>
-          <button class="secondary" bindtap="retry" disabled="{{busy}}">刷新</button>
+          <button class="primary imc-touch" bindtap="exportWeek" disabled="{{busy || !claims.length}}">导出所选周 ZIP</button>
+          <button class="secondary imc-touch" bindtap="retry" disabled="{{busy}}">刷新</button>
         </view>
       </view>
       <view wx:for="{{groups}}" wx:key="id" wx:for-item="person" class="card motion-enter">
@@ -65,7 +65,7 @@
           <view class="claim-main"><text class="title">{{person.displayName}}</text>
             <text class="muted">{{person.claims.length}} 笔 · {{person.submitted}} 笔有发票</text>
           </view>
-          <button class="minor" bindtap="exportWeek" data-owner="{{person.id}}" disabled="{{busy}}">导出此人 ZIP</button>
+          <button class="minor imc-touch" bindtap="exportWeek" data-owner="{{person.id}}" disabled="{{busy}}">导出此人 ZIP</button>
         </view>
         <template wx:for="{{person.claims}}" wx:key="id" is="claimRow" data="{{practiceFocus: practiceFocus, row: item, student: true}}" />
       </view>
@@ -73,15 +73,15 @@
     </block>
 
     <block wx:elif="{{section === 'queue'}}">
-      <button class="{{practiceFocus === 'startForm' ? 'guide-target' : ''}} primary" data-kind="proxy" bindtap="startForm">代同学录入</button>
+      <button class="{{practiceFocus === 'startForm' ? 'guide-target' : ''}} primary imc-touch" data-kind="proxy" bindtap="startForm">代同学录入</button>
       <view class="filters">
-        <button class="{{queue === 'review' ? 'active' : ''}}" data-queue="review" bindtap="changeQueue">待核验</button>
-        <button class="{{queue === 'needs' ? 'active' : ''}}" data-queue="needs" bindtap="changeQueue">待补件</button>
-        <button class="{{queue === 'report' ? 'active' : ''}}" data-queue="report" bindtap="changeQueue">待报送</button>
-        <button class="{{queue === 'all' ? 'active' : ''}}" data-queue="all" bindtap="changeQueue">全部</button>
+        <button class="{{queue === 'review' ? 'active' : ''}} imc-touch" data-queue="review" bindtap="changeQueue">待核验</button>
+        <button class="{{queue === 'needs' ? 'active' : ''}} imc-touch" data-queue="needs" bindtap="changeQueue">待补件</button>
+        <button class="{{queue === 'report' ? 'active' : ''}} imc-touch" data-queue="report" bindtap="changeQueue">待报送</button>
+        <button class="{{queue === 'all' ? 'active' : ''}} imc-touch" data-queue="all" bindtap="changeQueue">全部</button>
       </view>
       <view wx:if="{{queue === 'report' && claims.length}}" class="card">
-        <picker mode="date" value="{{week}}" end="{{today}}" bindchange="changeWeek" disabled="{{busy}}">
+        <picker class="imc-picker" mode="date" value="{{week}}" end="{{today}}" bindchange="changeWeek" disabled="{{busy}}">
           <view class="pick">报送周 · {{week}} 起 <text>更换 ›</text></view>
         </picker>
         <checkbox-group bindchange="selectClaims">
@@ -89,11 +89,11 @@
             <label class="select-row"><checkbox value="{{item.id}}" checked="{{item.checked}}" disabled="{{busy}}" color="#2860cf" />
               <view class="claim-main"><text class="claim-name">{{item.ownerName}} · {{item.category}}</text><text class="muted">{{item.invoiceCount}} 张发票 · ¥{{item.amount}}</text></view>
             </label>
-            <button class="{{practiceFocus === 'openClaim' ? 'guide-target' : ''}} minor" bindtap="openClaim" data-id="{{item.id}}">详情</button>
+            <button class="{{practiceFocus === 'openClaim' ? 'guide-target' : ''}} minor imc-touch" bindtap="openClaim" data-id="{{item.id}}">详情</button>
           </view>
         </checkbox-group>
         <view wx:for="{{reportGroups}}" wx:key="id" class="muted">{{item.name}} · {{item.invoices}} 张 · ¥{{item.amount}}</view>
-        <button class="primary" bindtap="sendWeek" disabled="{{busy || !reportCount}}">报送 {{reportCount}} 笔 · ¥{{selectedAmount}}</button>
+        <button class="primary imc-touch" bindtap="sendWeek" disabled="{{busy || !reportCount}}">报送 {{reportCount}} 笔 · ¥{{selectedAmount}}</button>
       </view>
       <view wx:elif="{{claims.length}}" class="card">
         <template wx:for="{{claims}}" wx:key="id" is="claimRow" data="{{practiceFocus: practiceFocus, row: item, showName: true}}" />
@@ -103,7 +103,7 @@
 
     <block wx:else>
       <view class="card">
-        <picker mode="date" value="{{week}}" end="{{today}}" bindchange="changeWeek" disabled="{{busy}}">
+        <picker class="imc-picker" mode="date" value="{{week}}" end="{{today}}" bindchange="changeWeek" disabled="{{busy}}">
           <view class="pick">报送周 · {{week}} 起 <text>更换 ›</text></view>
         </picker>
         <view wx:if="{{claims.length && feishuEnabled}}" class="muted sync">
@@ -111,8 +111,8 @@
           <text wx:if="{{pendingSync}}"> · {{pendingSync}} 笔待同步</text>
           <text wx:if="{{syncErrors}}"> · {{syncErrors}} 笔失败</text>
         </view>
-        <button wx:if="{{claims.length}}" class="primary" bindtap="exportWeek" disabled="{{busy}}">导出本周完整材料 ZIP</button>
-        <button wx:if="{{claims.length && current.finance && feishuEnabled}}" class="secondary" bindtap="syncWeek" disabled="{{busy}}">同步飞书进度</button>
+        <button wx:if="{{claims.length}}" class="primary imc-touch" bindtap="exportWeek" disabled="{{busy}}">导出本周完整材料 ZIP</button>
+        <button wx:if="{{claims.length && current.finance && feishuEnabled}}" class="secondary imc-touch" bindtap="syncWeek" disabled="{{busy}}">同步飞书进度</button>
       </view>
       <view wx:for="{{groups}}" wx:key="id" wx:for-item="person" class="card motion-enter">
         <view class="group-title"><text class="title">{{person.name}}</text><text class="muted">{{person.invoices}} 张 · ¥{{person.amount}}</text></view>
@@ -128,7 +128,7 @@
         <text wx:if="{{hasMoreInbox}}" class="muted">另有更多收件，可在收件核验中查看。</text>
       </view>
     </block>
-    <button wx:if="{{hasMore}}" class="more" bindtap="more" disabled="{{busy || loading}}" loading="{{appending}}">加载更多</button>
+    <button wx:if="{{hasMore}}" class="more imc-touch" bindtap="more" disabled="{{busy || loading}}" loading="{{appending}}">加载更多</button>
   </block>
 
   <block wx:elif="{{mode === 'detail' && detail && !loading}}">
@@ -152,30 +152,30 @@
     <view wx:if="{{section === 'desk' && current.financeDesk && detail.progressVersion}}" class="card">
       <text class="title">更新报销进度</text>
       <text class="field-label">目标状态</text>
-      <picker range="{{stages}}" value="{{progressStage}}" bindchange="selectProgress" disabled="{{busy}}">
+      <picker class="imc-picker" range="{{stages}}" value="{{progressStage}}" bindchange="selectProgress" disabled="{{busy}}">
         <view class="pick">{{stages[progressStage]}} <text>更换 ›</text></view>
       </picker>
-      <button class="{{practiceFocus === 'saveProgress' ? 'guide-target' : ''}} primary" bindtap="saveProgress" disabled="{{busy || progressStage === detail.stage}}">保存进度</button>
+      <button class="{{practiceFocus === 'saveProgress' ? 'guide-target' : ''}} primary imc-touch" bindtap="saveProgress" disabled="{{busy || progressStage === detail.stage}}">保存进度</button>
     </view>
     <view wx:if="{{!studentOnly || detail.files.length}}" class="card">
       <text class="title">{{studentOnly ? '报销材料' : '已提交材料'}}</text>
-      <view wx:for="{{detail.files}}" wx:key="id" class="{{practiceFocus === 'previewFile' ? 'guide-target' : ''}} claim-row" bindtap="previewFile" data-id="{{item.id}}">
+      <view hover-class="imc-row-down" wx:for="{{detail.files}}" wx:key="id" class="{{practiceFocus === 'previewFile' ? 'guide-target' : ''}} claim-row imc-touch" bindtap="previewFile" data-id="{{item.id}}">
         <view class="claim-main"><text class="claim-name">{{item.kindLabel}}</text><text class="muted">{{item.name}}</text></view><text class="arrow">›</text>
       </view>
-      <button wx:if="{{canSupplement}}" class="{{practiceFocus === 'startForm' ? 'guide-target' : ''}} primary" data-kind="supplement" bindtap="startForm" disabled="{{busy}}">补传材料</button>
+      <button wx:if="{{canSupplement}}" class="{{practiceFocus === 'startForm' ? 'guide-target' : ''}} primary imc-touch" data-kind="supplement" bindtap="startForm" disabled="{{busy}}">补传材料</button>
     </view>
     <view wx:if="{{!studentOnly && (current.finance || current.reviewer) && detail.stage < 5}}" class="card">
       <text class="title">办理操作</text>
-      <button wx:if="{{current.finance && detail.reviewState === 'review'}}" class="{{practiceFocus === 'review' ? 'guide-target' : ''}} primary" bindtap="review" data-pass="yes" disabled="{{busy}}">材料齐全，确认已核验</button>
-      <button wx:if="{{(current.finance || (current.reviewer && !feishuEnabled && detail.weekStart)) && detail.reviewState !== 'needs'}}" class="secondary" bindtap="toggleReturn" disabled="{{busy}}">{{returning ? '取消补件要求' : '要求补件'}}</button>
+      <button wx:if="{{current.finance && detail.reviewState === 'review'}}" class="{{practiceFocus === 'review' ? 'guide-target' : ''}} primary imc-touch" bindtap="review" data-pass="yes" disabled="{{busy}}">材料齐全，确认已核验</button>
+      <button wx:if="{{(current.finance || (current.reviewer && !feishuEnabled && detail.weekStart)) && detail.reviewState !== 'needs'}}" class="secondary imc-touch" bindtap="toggleReturn" disabled="{{busy}}">{{returning ? '取消补件要求' : '要求补件'}}</button>
       <block wx:if="{{returning}}">
-        <textarea maxlength="300" value="{{reason}}" bindinput="inputReason" placeholder="说明缺少的材料" disabled="{{busy}}" />
-        <button class="{{practiceFocus === 'review' ? 'guide-target' : ''}} primary" bindtap="review" data-pass="no" disabled="{{busy || !reason}}">发送补件要求</button>
+        <textarea class="imc-field" maxlength="300" value="{{reason}}" bindinput="inputReason" placeholder="说明缺少的材料" disabled="{{busy}}" />
+        <button class="{{practiceFocus === 'review' ? 'guide-target' : ''}} primary imc-touch" bindtap="review" data-pass="no" disabled="{{busy || !reason}}">发送补件要求</button>
       </block>
       <button wx:if="{{current.reviewer && !feishuEnabled && detail.weekStart && detail.reviewState === 'ready' && detail.stage >= 1 && detail.stage < 4}}"
-        class="primary" data-stage="{{detail.stage + 1}}" bindtap="advance" disabled="{{busy}}">标记{{stages[detail.stage + 1]}}</button>
+        class="primary imc-touch" data-stage="{{detail.stage + 1}}" bindtap="advance" disabled="{{busy}}">标记{{stages[detail.stage + 1]}}</button>
       <text wx:if="{{current.reviewer && feishuEnabled && detail.weekStart && detail.stage < 4}}" class="muted description">在飞书更新办理进度，小程序会同步。</text>
-      <button wx:if="{{current.finance && detail.stage === 4 && detail.reviewState === 'ready'}}" class="primary" data-stage="5" bindtap="advance" disabled="{{busy}}">登记同学已到账</button>
+      <button wx:if="{{current.finance && detail.stage === 4 && detail.reviewState === 'ready'}}" class="primary imc-touch" data-stage="5" bindtap="advance" disabled="{{busy}}">登记同学已到账</button>
     </view>
   </block>
 
@@ -184,31 +184,31 @@
       <text class="title">提交报销</text>
       <text class="muted description">每笔申请对应一张 PDF 发票。</text>
       <text class="field-label">报销类别</text>
-      <picker range="{{formCategoryChoices}}" value="{{formCategoryIndex}}" bindchange="changeCategory" disabled="{{busy}}">
+      <picker class="imc-picker" range="{{formCategoryChoices}}" value="{{formCategoryIndex}}" bindchange="changeCategory" disabled="{{busy}}">
         <view class="pick">{{form.category || '选择类别'}} <text>›</text></view>
       </picker>
       <text wx:if="{{formRule}}" class="muted description">{{formRule.hint}}</text>
       <text class="field-label">单张发票金额（元）</text>
-      <input type="digit" value="{{form.amount}}" maxlength="10" bindinput="inputAmount" placeholder="输入发票金额" disabled="{{busy}}" />
+      <input class="imc-field" type="digit" value="{{form.amount}}" maxlength="10" bindinput="inputAmount" placeholder="输入发票金额" disabled="{{busy}}" />
       <text wx:if="{{mealWarning}}" class="attention">本张餐饮发票金额超过建议的 2,000 元。</text>
       <text class="field-label">开票日期</text>
-      <picker mode="date" value="{{form.invoiceDate || today}}" end="{{today}}" data-field="invoiceDate" bindchange="inputStudentField" disabled="{{busy}}">
+      <picker class="imc-picker" mode="date" value="{{form.invoiceDate || today}}" end="{{today}}" data-field="invoiceDate" bindchange="inputStudentField" disabled="{{busy}}">
         <view class="pick">{{form.invoiceDate || '选择开票日期'}} <text>›</text></view>
       </picker>
       <text class="field-label">{{formRule.purpose || '报销用途'}}</text>
-      <textarea value="{{form.description}}" maxlength="200" bindinput="inputDescription" placeholder="请简要填写" disabled="{{busy}}" />
+      <textarea class="imc-field" value="{{form.description}}" maxlength="200" bindinput="inputDescription" placeholder="请简要填写" disabled="{{busy}}" />
       <checkbox-group wx:if="{{formRule.confirmation}}" bindchange="confirmRule">
         <label class="finance-check"><checkbox color="#2860cf" value="confirmed" checked="{{form.confirmed}}" disabled="{{busy}}" />{{formRule.confirmation}}</label>
       </checkbox-group>
       <block wx:if="{{form.category === '交通费'}}">
         <text class="field-label">乘车方式</text>
-        <picker range="{{transportModes}}" range-key="label" value="{{transportIndex}}" bindchange="changeTransport" disabled="{{busy}}">
+        <picker class="imc-picker" range="{{transportModes}}" range-key="label" value="{{transportIndex}}" bindchange="changeTransport" disabled="{{busy}}">
           <view class="pick">{{transportModes[transportIndex].label}} <text>›</text></view>
         </picker>
         <text class="field-label">出发地</text>
-        <input value="{{form.origin}}" maxlength="80" data-field="origin" bindinput="inputStudentField" disabled="{{busy}}" />
+        <input class="imc-field" value="{{form.origin}}" maxlength="80" data-field="origin" bindinput="inputStudentField" disabled="{{busy}}" />
         <text class="field-label">目的地</text>
-        <input value="{{form.destination}}" maxlength="80" data-field="destination" bindinput="inputStudentField" disabled="{{busy}}" />
+        <input class="imc-field" value="{{form.destination}}" maxlength="80" data-field="destination" bindinput="inputStudentField" disabled="{{busy}}" />
         <checkbox-group wx:if="{{form.transportMode === 'ride'}}" bindchange="confirmTransport">
           <label class="finance-check" wx:for="{{transportChecks}}" wx:key="id">
             <checkbox color="#2860cf" value="{{item.id}}" checked="{{form[item.id]}}" disabled="{{busy}}" />{{item.label}}
@@ -222,20 +222,20 @@
       <view wx:for="{{materialChoices}}" wx:key="id" class="material-item">
         <view class="group-title"><text class="claim-name">{{item.label}}</text><text class="muted">{{item.required ? '必交' : '可选'}}</text></view>
         <view wx:if="{{item.id !== 'invoice'}}" class="attachments">
-          <button class="secondary" data-kind="{{item.id}}" bindtap="addFile"
+          <button class="secondary imc-touch" data-kind="{{item.id}}" bindtap="addFile"
             disabled="{{busy || form.files.length >= 12}}">选择文件</button>
         </view>
         <view wx:for="{{item.files}}" wx:for-item="file" wx:key="id" class="claim-row">
           <text class="claim-main muted">{{file.name}}</text>
-          <button class="minor" data-id="{{file.id}}" bindtap="removeFile" disabled="{{busy}}">移除</button>
+          <button class="minor imc-touch" data-id="{{file.id}}" bindtap="removeFile" disabled="{{busy}}">移除</button>
         </view>
       </view>
     </view>
     <view class="student-form-footer">
       <text wx:if="{{error}}" class="error submit-error" role="alert">{{error}}</text>
       <view class="student-form-actions">
-        <button class="secondary" data-kind="invoice" bindtap="addFile" disabled="{{busy}}">{{materialChoices[0].files.length ? '更换 PDF 发票' : '上传 PDF 发票'}}</button>
-        <button class="{{practiceFocus === 'submit' ? 'guide-target' : ''}} primary" bindtap="submit" disabled="{{busy}}" loading="{{busy}}">提交申请</button>
+        <button class="secondary imc-touch" data-kind="invoice" bindtap="addFile" disabled="{{busy}}">{{materialChoices[0].files.length ? '更换 PDF 发票' : '上传 PDF 发票'}}</button>
+        <button class="{{practiceFocus === 'submit' ? 'guide-target' : ''}} primary imc-touch" bindtap="submit" disabled="{{busy}}" loading="{{busy}}">提交申请</button>
       </view>
     </view>
   </block>
@@ -246,17 +246,17 @@
       <view wx:if="{{formKind === 'supplement'}}" class="attention"><text>补件要求</text><text>{{detail.reason}}</text></view>
       <block wx:else>
         <text wx:if="{{formKind === 'proxy'}}" class="field-label">报销人</text>
-        <picker wx:if="{{formKind === 'proxy'}}" range="{{members}}" range-key="label" bindchange="changeOwner" disabled="{{busy || !members.length}}">
+        <picker class="imc-picker" wx:if="{{formKind === 'proxy'}}" range="{{members}}" range-key="label" bindchange="changeOwner" disabled="{{busy || !members.length}}">
           <view class="pick">{{form.ownerName || (members.length ? '选择报销人' : '正在读取成员')}} <text>›</text></view>
         </picker>
         <text class="field-label">报销分类</text>
-        <picker range="{{categories}}" bindchange="changeCategory" disabled="{{busy}}">
+        <picker class="imc-picker" range="{{categories}}" bindchange="changeCategory" disabled="{{busy}}">
           <view class="pick">{{form.category || '选择分类'}} <text>›</text></view>
         </picker>
         <text class="field-label">金额（元）</text>
-        <input type="digit" value="{{form.amount}}" maxlength="10" bindinput="inputAmount" placeholder="输入本笔申请总额" disabled="{{busy}}" />
+        <input class="imc-field" type="digit" value="{{form.amount}}" maxlength="10" bindinput="inputAmount" placeholder="输入本笔申请总额" disabled="{{busy}}" />
         <text class="field-label">报销说明（可选）</text>
-        <textarea value="{{form.description}}" maxlength="200" bindinput="inputDescription" placeholder="填写报销用途" disabled="{{busy}}" />
+        <textarea class="imc-field" value="{{form.description}}" maxlength="200" bindinput="inputDescription" placeholder="填写报销用途" disabled="{{busy}}" />
       </block>
     </view>
     <view class="card">
@@ -265,21 +265,21 @@
         <text class="muted description">替换材料时，可移除对应旧附件。</text>
         <view wx:for="{{previousFiles}}" wx:key="id" class="claim-row">
           <view class="claim-main"><text class="claim-name">{{item.kindLabel}}</text><text class="muted">{{item.name}}</text></view>
-          <button class="minor" bindtap="togglePreviousFile" data-id="{{item.id}}" disabled="{{busy}}">{{item.removed ? '保留' : '移除旧件'}}</button>
+          <button class="minor imc-touch" bindtap="togglePreviousFile" data-id="{{item.id}}" disabled="{{busy}}">{{item.removed ? '保留' : '移除旧件'}}</button>
         </view>
       </block>
       <text class="muted description">所有申请需上传电子发票。满 500 元需加支付和购买记录截图；打车需另传行程单。</text>
-      <picker range="{{fileKinds}}" range-key="label" value="{{form.kindIndex}}" bindchange="changeKind" disabled="{{busy}}">
+      <picker class="imc-picker" range="{{fileKinds}}" range-key="label" value="{{form.kindIndex}}" bindchange="changeKind" disabled="{{busy}}">
         <view class="pick">{{fileKinds[form.kindIndex].label}} <text>选择材料类型 ›</text></view>
       </picker>
       <view class="attachments">
-        <button class="secondary" bindtap="addFile" disabled="{{busy || form.files.length >= 12}}">选择文件</button>
+        <button class="secondary imc-touch" bindtap="addFile" disabled="{{busy || form.files.length >= 12}}">选择文件</button>
       </view>
       <view wx:for="{{form.files}}" wx:key="id" class="claim-row">
         <view class="claim-main"><text class="claim-name">{{item.kindLabel}}</text><text class="muted">{{item.name}}</text></view>
-        <button class="minor" bindtap="removeFile" data-id="{{item.id}}" disabled="{{busy}}">移除</button>
+        <button class="minor imc-touch" bindtap="removeFile" data-id="{{item.id}}" disabled="{{busy}}">移除</button>
       </view>
-      <button class="{{practiceFocus === 'submit' ? 'guide-target' : ''}} primary" bindtap="submit" disabled="{{busy || !form.files.length}}" loading="{{busy}}">{{formKind === 'supplement' ? '提交补件' : '提交申请'}}</button>
+      <button class="{{practiceFocus === 'submit' ? 'guide-target' : ''}} primary imc-touch" bindtap="submit" disabled="{{busy || !form.files.length}}" loading="{{busy}}">{{formKind === 'supplement' ? '提交补件' : '提交申请'}}</button>
     </view>
   </block>
 </view>

@@ -15,39 +15,39 @@
 
 <view class="assistant-panel {{practiceFlow ? 'practice-panel' : ''}} {{floating ? 'floating' : 'standalone'}} {{leftDocked ? 'dock-left' : ''}} {{closing ? 'leaving' : ''}}" style="{{panelStyle}}" aria-label="IMC助手">
   <view class="panel-header">
-    <button class="panel-action" bindtap="toggleHistory" aria-label="{{history ? '返回对话' : '对话历史'}}">
+    <button class="panel-action imc-touch" bindtap="toggleHistory" aria-label="{{history ? '返回对话' : '对话历史'}}">
       <view wx:if="{{history}}" class="back-symbol" aria-hidden="true" /><view wx:else class="clock-symbol" aria-hidden="true" />
     </button>
     <text class="panel-title">{{history ? '对话历史' : 'IMC助手'}}</text>
-    <button class="panel-action" bindtap="newChat" aria-label="新建对话"><view class="compose-symbol" aria-hidden="true" /></button>
-    <button wx:if="{{floating}}" class="panel-action" bindtap="collapse" aria-label="收起IMC助手"><view class="down-symbol" aria-hidden="true" /></button>
+    <button class="panel-action imc-touch" bindtap="newChat" aria-label="新建对话"><view class="compose-symbol" aria-hidden="true" /></button>
+    <button wx:if="{{floating}}" class="panel-action imc-touch" bindtap="collapse" aria-label="收起IMC助手"><view class="down-symbol" aria-hidden="true" /></button>
   </view>
 
   <flow-practice id="flow-practice" wx:if="{{floating && practiceFlow}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" highlight-next="{{practiceHighlightNext}}" />
   <scroll-view wx:if="{{history}}" class="panel-scroll thread-history" scroll-y>
     <content-skeleton wx:if="{{loadingList && !threadList.length}}" label="正在读取对话历史" />
-    <button wx:if="{{listError}}" class="panel-link" bindtap="retryList">加载失败，点击重试</button>
+    <button wx:if="{{listError}}" class="panel-link imc-touch" bindtap="retryList">加载失败，点击重试</button>
     <text wx:if="{{!loadingList && !listError && !threadList.length}}" class="panel-status">暂无历史对话</text>
     <view wx:for="{{threadList}}" wx:key="id" class="thread-row {{item.selected ? 'selected' : ''}}">
-      <button class="thread-open" data-id="{{item.id}}" disabled="{{item.deleting}}" bindtap="openChat">
+      <button class="thread-open imc-touch" data-id="{{item.id}}" disabled="{{item.deleting}}" bindtap="openChat">
         <text class="thread-title">{{item.title}}</text><text class="thread-date">{{item.date}}</text>
       </button>
-      <button class="thread-delete" data-id="{{item.id}}" disabled="{{item.deleting}}" aria-label="删除对话" bindtap="deleteChat">删除</button>
+      <button class="thread-delete imc-touch" data-id="{{item.id}}" disabled="{{item.deleting}}" aria-label="删除对话" bindtap="deleteChat">删除</button>
     </view>
-    <button wx:if="{{moreThreads && !listError}}" class="panel-link" disabled="{{loadingList}}" bindtap="moreThreads">加载更多对话</button>
+    <button wx:if="{{moreThreads && !listError}}" class="panel-link imc-touch" disabled="{{loadingList}}" bindtap="moreThreads">加载更多对话</button>
   </scroll-view>
 
   <block wx:else>
     <scroll-view class="panel-scroll" scroll-y scroll-into-view="{{scrollTarget}}" bindscroll="guideScrolled">
       <content-skeleton wx:if="{{!ready && loadingChat}}" label="正在加载对话" />
-      <button wx:if="{{!ready && error}}" class="panel-link" bindtap="retryChat">加载失败，点击重试</button>
+      <button wx:if="{{!ready && error}}" class="panel-link imc-touch" bindtap="retryChat">加载失败，点击重试</button>
       <view wx:if="{{ready && !turns.length && !pending}}" class="panel-empty">
         <text class="welcome-title">今天想聊点什么？</text>
       </view>
-      <button wx:if="{{moreTurns}}" class="panel-link" disabled="{{loadingChat}}" bindtap="moreTurns">查看更早消息</button>
+      <button wx:if="{{moreTurns}}" class="panel-link imc-touch" disabled="{{loadingChat}}" bindtap="moreTurns">查看更早消息</button>
       <view wx:for="{{turns}}" wx:key="id" id="turn-{{item.id}}" class="exchange">
         <view class="chat-message user">
-          <image wx:if="{{item.image.url}}" class="chat-image" src="{{item.image.url}}" mode="aspectFill" lazy-load data-src="{{item.image.url}}" bindtap="previewImage" aria-label="查看图片" />
+          <image wx:if="{{item.image.url}}" class="chat-image imc-inline-touch" src="{{item.image.url}}" mode="aspectFill" lazy-load data-src="{{item.image.url}}" bindtap="previewImage" aria-label="查看图片" />
           <text wx:elif="{{item.image}}">图片</text>
           <view wx:if="{{item.file}}" class="chat-file"><image src="/assets/ui/file-muted.png" /><text>{{item.file.name}}</text></view>
           <text wx:if="{{item.prompt}}" user-select>{{item.prompt}}</text>
@@ -55,7 +55,7 @@
         <view class="chat-message reply">
           <template is="assistant-markdown" data="{{blocks: item.replyBlocks}}" />
         </view>
-        <button wx:if="{{item.steps.length}}" class="activity-toggle" data-id="{{item.id}}" bindtap="toggleActivity"
+        <button wx:if="{{item.steps.length}}" class="activity-toggle imc-touch" data-id="{{item.id}}" bindtap="toggleActivity"
           aria-expanded="{{expandedTurnId === item.id}}" aria-label="用时 {{item.duration}}，{{expandedTurnId === item.id ? '收起过程' : '展开过程'}}">
           <text>用时 {{item.duration}}</text><view class="activity-chevron {{expandedTurnId === item.id ? 'open' : ''}}" aria-hidden="true" />
         </button>
@@ -67,7 +67,7 @@
         </view>
         <view wx:if="{{item.sources.length}}" class="reply-sources">
           <text class="source-heading">引用来源</text>
-          <button wx:for="{{item.sources}}" wx:for-item="source" wx:key="number" class="{{practiceFocus === 'openSource' ? 'guide-target' : ''}} source-link" data-url="{{source.url}}" bindtap="openSource">
+          <button wx:for="{{item.sources}}" wx:for-item="source" wx:key="number" class="{{practiceFocus === 'openSource' ? 'guide-target' : ''}} source-link imc-touch" data-url="{{source.url}}" bindtap="openSource">
             <text class="source-number">[{{source.number}}]</text>
             <view class="source-label"><text class="source-title">{{source.title}}</text><text wx:if="{{source.location}}" class="source-location">{{source.location}}</text></view>
             <text class="source-arrow">›</text>
@@ -76,7 +76,7 @@
       </view>
       <block wx:if="{{pending}}">
         <view class="chat-message user">
-          <image wx:if="{{pendingImage}}" class="chat-image" src="{{pendingImage}}" mode="aspectFill" data-src="{{pendingImage}}" bindtap="previewImage" aria-label="查看图片" />
+          <image wx:if="{{pendingImage}}" class="chat-image imc-inline-touch" src="{{pendingImage}}" mode="aspectFill" data-src="{{pendingImage}}" bindtap="previewImage" aria-label="查看图片" />
           <view wx:if="{{pendingFile}}" class="chat-file"><image src="/assets/ui/file-muted.png" /><text>{{pendingFile.name}}</text></view>
           <text wx:if="{{(!pendingImage || pending !== '图片') && (!pendingFile || pending !== '文件')}}" user-select>{{pending}}</text>
         </view>
@@ -90,27 +90,27 @@
     <view wx:if="{{ready}}" class="panel-composer">
       <text wx:if="{{error}}" class="panel-error">{{error}}</text>
       <view wx:if="{{draftImage}}" class="composer-image">
-        <image src="{{draftImage}}" mode="aspectFill" data-src="{{draftImage}}" bindtap="previewImage" aria-label="预览待发送图片" />
-        <button class="composer-remove" bindtap="removeAttachment" aria-label="移除图片">×</button>
+        <image class="imc-inline-touch" src="{{draftImage}}" mode="aspectFill" data-src="{{draftImage}}" bindtap="previewImage" aria-label="预览待发送图片" />
+        <button class="composer-remove imc-touch" bindtap="removeAttachment" aria-label="移除图片">×</button>
       </view>
       <view wx:if="{{draftFile}}" class="composer-file">
         <view class="chat-file"><image src="/assets/ui/file-muted.png" /><text>{{draftFile.name}}</text></view>
-        <button class="composer-file-remove" bindtap="removeAttachment" aria-label="移除文件">×</button>
+        <button class="composer-file-remove imc-touch" bindtap="removeAttachment" aria-label="移除文件">×</button>
       </view>
       <view class="panel-input-row">
-        <button class="panel-add" bindtap="toggleAttachments" disabled="{{!!pending || choosingImage}}" aria-expanded="{{attachmentMenu}}" aria-label="添加附件">{{attachmentMenu ? '×' : '＋'}}</button>
+        <button class="panel-add imc-touch" bindtap="toggleAttachments" disabled="{{!!pending || choosingImage}}" aria-expanded="{{attachmentMenu}}" aria-label="添加附件">{{attachmentMenu ? '×' : '＋'}}</button>
         <textarea value="{{draft}}" bindinput="input" bindkeyboardheightchange="keyboardChange" adjust-position="{{false}}"
-          maxlength="{{promptLimit}}" disabled="{{!!pending}}" placeholder="输入消息" aria-label="输入消息" class="{{practiceFocus === 'input' ? 'guide-target' : ''}} panel-input" />
-        <button class="panel-send {{practiceFocus === 'send' ? 'guide-target' : ''}}" aria-label="发送消息" disabled="{{!canSend}}" bindtap="send">↑</button>
+          maxlength="{{promptLimit}}" disabled="{{!!pending}}" placeholder="输入消息" aria-label="输入消息" class="{{practiceFocus === 'input' ? 'guide-target' : ''}} panel-input imc-field" />
+        <button class="panel-send {{practiceFocus === 'send' ? 'guide-target' : ''}} imc-touch" aria-label="发送消息" disabled="{{!canSend}}" bindtap="send">↑</button>
       </view>
       <view wx:if="{{attachmentMenu}}" class="attachment-menu">
-        <button class="attachment-action" data-source="album" bindtap="pickAttachment">
+        <button class="attachment-action imc-touch" data-source="album" bindtap="pickAttachment">
           <view class="attachment-icon"><image src="/assets/editor/image.png" /></view><text>相册</text>
         </button>
-        <button class="attachment-action" data-source="camera" bindtap="pickAttachment">
+        <button class="attachment-action imc-touch" data-source="camera" bindtap="pickAttachment">
           <view class="attachment-icon"><view class="camera-icon" /></view><text>拍照</text>
         </button>
-        <button class="attachment-action" data-source="file" bindtap="pickAttachment">
+        <button class="attachment-action imc-touch" data-source="file" bindtap="pickAttachment">
           <view class="attachment-icon"><image src="/assets/ui/file-muted.png" /></view><text>文件</text>
         </button>
       </view>

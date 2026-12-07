@@ -1,0 +1,20 @@
+/* Independent scale leaves positioning transforms and enter animations intact. */
+.imc-touch, .imc-picker, .imc-inline-touch {
+  transition: opacity 110ms ease-out, scale 180ms cubic-bezier(.2,.85,.3,1.2);
+}
+.imc-touch.button-hover, .imc-touch.imc-row-down,
+.imc-picker:active, .imc-inline-touch:active {
+  opacity: .78;
+  scale: .98;
+}
+.imc-touch[disabled], .imc-picker[disabled] { scale: 1; }
+.imc-field {
+  transition: box-shadow 180ms ease-out, border-color 180ms ease-out;
+}
+.imc-field:focus, .imc-field:focus-within {
+  box-shadow: inset 0 -2px 0 #7599e3;
+}
+@media (prefers-reduced-motion:reduce) {
+  .imc-touch, .imc-picker, .imc-inline-touch, .imc-field { transition: none; }
+  .imc-touch.button-hover, .imc-touch.imc-row-down, .imc-picker:active, .imc-inline-touch:active { scale: 1; }
+}

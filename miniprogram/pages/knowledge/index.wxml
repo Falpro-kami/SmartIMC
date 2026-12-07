@@ -4,7 +4,7 @@
     <text class="upload-filename">{{progress.name}} · {{progress.size}}</text>
     <progress percent="{{progress.percent}}" stroke-width="4" activeColor="#3976d6" backgroundColor="#e6ecf4" border-radius="3" />
     <view class="upload-details"><text>{{progress.sent}} / {{progress.total}}</text><text wx:if="{{!failed}}">{{progress.speed}}</text></view>
-    <view wx:if="{{failed}}" class="upload-failure">{{failed}}<button class="text-action" bindtap="retryUpload">重试</button></view>
+    <view wx:if="{{failed}}" class="upload-failure">{{failed}}<button class="text-action imc-touch" bindtap="retryUpload">重试</button></view>
   </view>
 </template>
 <flow-practice id="flow-practice" wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" highlight-next="{{practiceHighlightNext}}" nested="{{practiceNested}}" />
@@ -12,32 +12,32 @@
   <block wx:if="{{mode === 'list'}}">
     <view class="library-layout">
       <view class="library-rail" aria-label="资料分类">
-        <button wx:for="{{filters}}" wx:key="value" class="{{practiceFocus === 'chooseFilter' && item.value === '团队云盘' ? 'guide-target' : ''}} category-tab {{scope === 'all' && category === item.value ? 'current' : ''}}"
+        <button wx:for="{{filters}}" wx:key="value" class="{{practiceFocus === 'chooseFilter' && item.value === '团队云盘' ? 'guide-target' : ''}} category-tab {{scope === 'all' && category === item.value ? 'current' : ''}} imc-touch"
           data-category="{{item.value}}" aria-pressed="{{scope === 'all' && category === item.value}}" bindtap="chooseFilter">{{item.name}}</button>
       </view>
       <view class="library-results">
         <view class="knowledge-search">
-          <button class="search-trigger" aria-label="搜索" bindtap="search"><view class="search-symbol" /></button>
-          <input value="{{query}}" bindinput="queryInput" bindconfirm="search" confirm-type="search" placeholder="搜索资料" aria-label="搜索资料" />
+          <button class="search-trigger imc-touch" aria-label="搜索" bindtap="search"><view class="search-symbol" /></button>
+          <input class="imc-field" value="{{query}}" bindinput="queryInput" bindconfirm="search" confirm-type="search" placeholder="搜索资料" aria-label="搜索资料" />
         </view>
         <view class="library-heading">
           <text class="section-title">{{scope === 'mine' ? '我的条目' : searched ? '搜索结果' : category || '最近更新'}}</text>
-          <button wx:if="{{category === '团队云盘'}}" class="{{practiceFocus === 'uploadDriveFiles' ? 'guide-target' : ''}} primary-action create-entry" loading="{{uploading}}" disabled="{{uploading}}" bindtap="uploadDriveFiles">上传</button>
-          <button wx:else class="primary-action create-entry" data-mode="create" bindtap="open">＋ 新建</button>
-          <button class="menu-trigger" aria-label="知识库更多操作" bindtap="libraryMenu">···</button>
+          <button wx:if="{{category === '团队云盘'}}" class="{{practiceFocus === 'uploadDriveFiles' ? 'guide-target' : ''}} primary-action create-entry imc-touch" loading="{{uploading}}" disabled="{{uploading}}" bindtap="uploadDriveFiles">上传</button>
+          <button wx:else class="primary-action create-entry imc-touch" data-mode="create" bindtap="open">＋ 新建</button>
+          <button class="menu-trigger imc-touch" aria-label="知识库更多操作" bindtap="libraryMenu">···</button>
         </view>
         <block wx:if="{{category === '团队云盘'}}">
           <template is="knowledgeUpload" data="{{progress: transferProgress, failed: uploadError}}" />
           <view class="article-file" wx:for="{{driveFiles}}" wx:key="key">
-            <button class="{{practiceFocus === 'open' ? 'guide-target' : ''}} file-preview" data-id="{{item.entryId}}" bindtap="open">
+            <button class="{{practiceFocus === 'open' ? 'guide-target' : ''}} file-preview imc-touch" data-id="{{item.entryId}}" bindtap="open">
               <image src="/assets/ui/file-muted.png" mode="aspectFit" />
               <view class="file-copy"><text class="file-name">{{item.name}}</text><text class="entry-meta">{{item.sizeLabel}}</text></view>
             </button>
-            <button class="file-download" disabled="{{!!downloading}}" data-key="{{item.key}}" bindtap="downloadDriveFile" aria-label="下载 {{item.name}}"><view class="download-symbol" /></button>
+            <button class="file-download imc-touch" disabled="{{!!downloading}}" data-key="{{item.key}}" bindtap="downloadDriveFile" aria-label="下载 {{item.name}}"><view class="download-symbol" /></button>
           </view>
         </block>
         <block wx:else>
-        <button class="{{practiceFocus === 'open' ? 'guide-target' : ''}} library-entry motion-enter" wx:for="{{entries}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
+        <button class="{{practiceFocus === 'open' ? 'guide-target' : ''}} library-entry motion-enter imc-touch" wx:for="{{entries}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
           <text class="entry-title">{{item.title}}</text>
           <text class="entry-summary">{{item.summary}}</text>
           <view class="entry-processing">
@@ -54,14 +54,14 @@
         </block>
         <text wx:if="{{!loading && !error && !(category === '团队云盘' ? driveFiles.length : entries.length)}}" class="empty-state">{{searched ? '未找到匹配资料' : category === '团队云盘' ? '云盘暂无文件' : '暂无知识条目'}}</text>
         <content-skeleton wx:if="{{loading}}" layout="{{entries.length ? 'progress' : 'cards'}}" label="正在读取资料" />
-        <view wx:if="{{error}}" class="error-row"><text>{{error}}</text><button class="text-action" bindtap="refresh">重试</button></view>
-        <button wx:if="{{more && !loading}}" class="text-action more" bindtap="loadMore">加载更多</button>
+        <view wx:if="{{error}}" class="error-row"><text>{{error}}</text><button class="text-action imc-touch" bindtap="refresh">重试</button></view>
+        <button wx:if="{{more && !loading}}" class="text-action more imc-touch" bindtap="loadMore">加载更多</button>
       </view>
     </view>
   </block>
   <block wx:elif="{{mode === 'trash'}}">
     <view class="knowledge-list" wx:if="{{entries.length}}">
-      <button class="{{practiceFocus === 'open' ? 'guide-target' : ''}} entry-row" wx:for="{{entries}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
+      <button class="{{practiceFocus === 'open' ? 'guide-target' : ''}} entry-row imc-touch" wx:for="{{entries}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
         <text class="entry-title">{{item.title}}</text><text class="entry-summary">{{item.summary}}</text>
         <text class="entry-meta">{{item.category}} · {{item.author}} · {{item.updated}}</text>
       </button>
@@ -71,7 +71,7 @@
 
   <block wx:elif="{{mode === 'detail' && entry}}">
     <view wx:if="{{fileTitle}}" class="content-card">
-      <view class="title-row"><text class="section-title">{{fileTitle}}</text><button class="text-action" bindtap="closeFile">关闭</button></view>
+      <view class="title-row"><text class="section-title">{{fileTitle}}</text><button class="text-action imc-touch" bindtap="closeFile">关闭</button></view>
       <text class="file-text" user-select>{{fileText}}</text>
     </view>
     <block wx:else>
@@ -85,43 +85,43 @@
         <text class="section-title">附件</text>
         <text wx:if="{{!entry.files.length}}" class="entry-meta">暂无附件</text>
         <view wx:for="{{entry.files}}" wx:key="id" class="article-file">
-          <button class="{{practiceFocus === 'previewFile' ? 'guide-target' : ''}} file-preview" data-id="{{item.id}}" bindtap="previewFile" disabled="{{!!downloading}}" aria-label="预览 {{item.name}}">
+          <button class="{{practiceFocus === 'previewFile' ? 'guide-target' : ''}} file-preview imc-touch" data-id="{{item.id}}" bindtap="previewFile" disabled="{{!!downloading}}" aria-label="预览 {{item.name}}">
             <image src="/assets/ui/file-muted.png" mode="aspectFit" />
             <view class="file-copy"><text class="file-name">{{item.name}}</text><text wx:if="{{item.indexLabel}}" class="entry-meta">{{item.indexLabel}}</text></view>
           </button>
-          <button class="file-download" data-id="{{item.id}}" bindtap="downloadFile" disabled="{{!!downloading}}" aria-label="下载 {{item.name}}">
+          <button class="file-download imc-touch" data-id="{{item.id}}" bindtap="downloadFile" disabled="{{!!downloading}}" aria-label="下载 {{item.name}}">
             <view wx:if="{{downloading !== item.id}}" class="download-symbol" /><text wx:else>…</text>
           </button>
         </view>
       </view>
       <view class="article-actions article-section" wx:if="{{entry.status === 'published'}}">
-        <button class="primary-action" bindtap="askAssistant">问助手</button>
-        <button wx:if="{{entry.canEdit}}" class="{{practiceFocus === 'open' ? 'guide-target' : ''}} text-action" data-mode="edit" data-id="{{entry.id}}" bindtap="open">编辑</button>
-        <picker wx:if="{{entry.canEdit && entry.category !== '团队云盘'}}" range="{{categories}}" disabled="{{saving}}" bindchange="moveEntry"><view class="text-action">移动分区</view></picker>
-        <button class="menu-trigger" bindtap="detailMenu" aria-label="资料更多操作" disabled="{{saving}}">···</button>
+        <button class="primary-action imc-touch" bindtap="askAssistant">问助手</button>
+        <button wx:if="{{entry.canEdit}}" class="{{practiceFocus === 'open' ? 'guide-target' : ''}} text-action imc-touch" data-mode="edit" data-id="{{entry.id}}" bindtap="open">编辑</button>
+        <picker class="imc-picker" wx:if="{{entry.canEdit && entry.category !== '团队云盘'}}" range="{{categories}}" disabled="{{saving}}" bindchange="moveEntry"><view class="text-action">移动分区</view></picker>
+        <button class="menu-trigger imc-touch" bindtap="detailMenu" aria-label="资料更多操作" disabled="{{saving}}">···</button>
       </view>
-      <button wx:elif="{{entry.canManage}}" class="primary-action" data-action="restore" disabled="{{saving}}" bindtap="change">恢复条目</button>
+      <button wx:elif="{{entry.canManage}}" class="primary-action imc-touch" data-action="restore" disabled="{{saving}}" bindtap="change">恢复条目</button>
     </block>
   </block>
 
   <block wx:elif="{{mode === 'create' || (mode === 'edit' && entry)}}">
     <view class="edit-card">
-      <label class="field"><text>标题</text><input data-field="title" value="{{form.title}}" maxlength="80" bindinput="formInput" placeholder="填写条目标题" /></label>
-      <picker range="{{categories}}" bindchange="chooseCategory" class="settings-row"><text>分类</text><text class="file-action">{{form.category || '选择分类'}} ›</text></picker>
-      <label class="field"><text>简介</text><textarea data-field="summary" value="{{form.summary}}" maxlength="180" bindinput="formInput" placeholder="简要介绍这份资料" auto-height /></label>
+      <label class="field"><text>标题</text><input class="imc-field" data-field="title" value="{{form.title}}" maxlength="80" bindinput="formInput" placeholder="填写条目标题" /></label>
+      <picker range="{{categories}}" bindchange="chooseCategory" class="settings-row imc-picker"><text>分类</text><text class="file-action">{{form.category || '选择分类'}} ›</text></picker>
+      <label class="field"><text>简介</text><textarea class="imc-field" data-field="summary" value="{{form.summary}}" maxlength="180" bindinput="formInput" placeholder="简要介绍这份资料" auto-height /></label>
     </view>
     <view class="edit-card article-section">
       <text class="section-title">附件</text>
-      <view wx:for="{{form.files}}" wx:key="id" class="file-row"><view><text class="file-name">{{item.name}}</text><text class="entry-meta">{{item.sizeLabel}}</text></view><button class="text-action danger" data-id="{{item.id}}" disabled="{{uploading || saving}}" bindtap="removeFile">移除</button></view>
-      <view class="article-actions"><button class="text-action" disabled="{{uploading || saving}}" bindtap="addFiles">上传</button></view>
+      <view wx:for="{{form.files}}" wx:key="id" class="file-row"><view><text class="file-name">{{item.name}}</text><text class="entry-meta">{{item.sizeLabel}}</text></view><button class="text-action danger imc-touch" data-id="{{item.id}}" disabled="{{uploading || saving}}" bindtap="removeFile">移除</button></view>
+      <view class="article-actions"><button class="text-action imc-touch" disabled="{{uploading || saving}}" bindtap="addFiles">上传</button></view>
       <text class="entry-meta">支持的附件格式：{{form.category === '团队云盘' ? '所有格式' : attachmentFormats}}</text>
       <template is="knowledgeUpload" data="{{progress: transferProgress, failed: uploadError}}" />
     </view>
-    <button class="primary-action publish" loading="{{saving}}" disabled="{{saving || uploading}}" bindtap="save">{{mode === 'create' ? '发布条目' : '保存修改'}}</button>
+    <button class="primary-action publish imc-touch" loading="{{saving}}" disabled="{{saving || uploading}}" bindtap="save">{{mode === 'create' ? '发布条目' : '保存修改'}}</button>
   </block>
 
   <block wx:elif="{{mode === 'rank'}}">
-    <view class="content-card title-row"><picker range="{{months}}" bindchange="chooseMonth"><text class="file-action">{{month}} ▾</text></picker><text>我的积分 {{points}}</text></view>
+    <view class="content-card title-row"><picker class="imc-picker" range="{{months}}" bindchange="chooseMonth"><text class="file-action">{{month}} ▾</text></picker><text>我的积分 {{points}}</text></view>
     <view class="content-card"><text class="section-title">月度贡献排名</text>
       <view wx:for="{{ranking}}" wx:key="id" class="rank-row"><text class="rank-number">{{item.rank}}</text><text class="rank-name">{{item.name}}</text><text>{{item.points}} 分</text></view>
       <text wx:if="{{!loading && !ranking.length}}" class="empty-state">本月暂无有效贡献</text>
@@ -134,12 +134,12 @@
 
   <block wx:elif="{{mode === 'versions'}}">
     <view wx:if="{{selectedVersion}}" class="content-card article">
-      <view class="title-row"><text class="section-title">版本 {{selectedVersion.revision}}</text><button class="text-action" bindtap="closeVersion">返回</button></view>
+      <view class="title-row"><text class="section-title">版本 {{selectedVersion.revision}}</text><button class="text-action imc-touch" bindtap="closeVersion">返回</button></view>
       <text class="article-title">{{selectedVersion.title}}</text><text class="article-summary">{{selectedVersion.summary}}</text>
       <rich-text class="article-body" nodes="{{selectedVersion.html}}" />
-      <button wx:if="{{entry.status === 'published' && selectedVersion.status === 'published' && selectedVersion.revision < entry.revision}}" class="primary-action" data-action="rollback" disabled="{{saving}}" bindtap="change">恢复此版本</button>
+      <button wx:if="{{entry.status === 'published' && selectedVersion.status === 'published' && selectedVersion.revision < entry.revision}}" class="primary-action imc-touch" data-action="rollback" disabled="{{saving}}" bindtap="change">恢复此版本</button>
     </view>
-    <view wx:else class="knowledge-list"><button wx:for="{{versions}}" wx:key="revision" class="entry-row" data-revision="{{item.revision}}" bindtap="openVersion"><text class="entry-title">版本 {{item.revision}} · {{item.title}}</text><text class="entry-meta">{{item.editorName}} · {{item.date}}</text></button></view>
+    <view wx:else class="knowledge-list"><button wx:for="{{versions}}" wx:key="revision" class="entry-row imc-touch" data-revision="{{item.revision}}" bindtap="openVersion"><text class="entry-title">版本 {{item.revision}} · {{item.title}}</text><text class="entry-meta">{{item.editorName}} · {{item.date}}</text></button></view>
   </block>
 
   <view wx:elif="{{mode === 'finance' && sourceFields.length}}" class="content-card">
@@ -150,14 +150,14 @@
     <view wx:for="{{suggestions}}" wx:key="id" class="content-card">
       <text class="section-title">{{item.kind === 'correction' ? '纠错' : '下架建议'}} · {{item.author}}</text>
       <text class="article-summary" user-select>{{item.note}}</text>
-      <view class="article-actions"><button class="text-action" data-id="{{item.id}}" data-decision="reject" disabled="{{saving}}" bindtap="decide">驳回</button><button class="primary-action" data-id="{{item.id}}" data-decision="accept" disabled="{{saving}}" bindtap="decide">采纳</button></view>
+      <view class="article-actions"><button class="text-action imc-touch" data-id="{{item.id}}" data-decision="reject" disabled="{{saving}}" bindtap="decide">驳回</button><button class="primary-action imc-touch" data-id="{{item.id}}" data-decision="accept" disabled="{{saving}}" bindtap="decide">采纳</button></view>
     </view>
     <text wx:if="{{!loading && !suggestions.length && !error}}" class="empty-state">暂无待处理建议</text>
   </block>
 
   <content-skeleton wx:if="{{mode !== 'list' && loading}}" layout="{{entry || entries.length || ranking.length || suggestions.length || sourceFields.length ? 'progress' : 'rows'}}" label="正在读取资料" />
-  <view wx:if="{{mode !== 'list' && error}}" class="error-row"><text>{{error}}</text><button wx:if="{{mode !== 'create' && mode !== 'edit'}}" class="text-action" bindtap="refresh">重试</button></view>
-  <button wx:if="{{mode !== 'list' && more && !loading && !selectedVersion}}" class="text-action more" bindtap="loadMore">加载更多</button>
+  <view wx:if="{{mode !== 'list' && error}}" class="error-row"><text>{{error}}</text><button wx:if="{{mode !== 'create' && mode !== 'edit'}}" class="text-action imc-touch" bindtap="refresh">重试</button></view>
+  <button wx:if="{{mode !== 'list' && more && !loading && !selectedVersion}}" class="text-action more imc-touch" bindtap="loadMore">加载更多</button>
 </view>
 <membership-gate wx:elif="{{!membershipAllowed}}" />
 <guide-callout id="guide-callout" wx:if="{{practiceFocus && practiceReady && membershipAllowed}}" focus="{{practiceFocus}}" flow="{{practiceFlow}}" />

@@ -20,16 +20,16 @@
     <view wx:if="{{phone}}" class="contact-line" aria-label="电话 {{phone}}"><image src="/assets/ui/phone-neutral.png" aria-hidden="true" /><text>{{phone}}</text></view>
     <view wx:if="{{email}}" class="contact-line" aria-label="邮箱 {{email}}"><image src="/assets/ui/mail-neutral.png" aria-hidden="true" /><text>{{email}}</text></view>
   </view>
-  <button wx:if="{{!loading && !error && missingFields}}" class="contact-prompt" bindtap="editProfile"><text>{{email ? '可设置' + missingFields : '建议填写 QQ 邮箱，方便接收消息提醒'}}</text><text>完善资料 ›</text></button>
-  <text wx:if="{{error}}" class="profile-error" bindtap="retryProfile">{{error}}</text>
+  <button wx:if="{{!loading && !error && missingFields}}" class="contact-prompt imc-touch" bindtap="editProfile"><text>{{email ? '可设置' + missingFields : '建议填写 QQ 邮箱，方便接收消息提醒'}}</text><text>完善资料 ›</text></button>
+  <text wx:if="{{error}}" class="profile-error imc-inline-touch" bindtap="retryProfile">{{error}}</text>
 </view>
 
 <view wx:if="{{drawerOpen}}" class="drawer-overlay imc-theme {{drawerClosing ? 'leaving' : ''}}" bindtap="closeDrawer" catchtouchmove="stopTap">
   <view class="team-drawer" style="padding-top: {{top}}px;" catchtap="stopTap">
     <view class="drawer-heading">
       <view class="drawer-identity"><view class="avatar"><image wx:if="{{avatar}}" src="{{avatar}}" data-src="{{avatar}}" mode="aspectFill" binderror="avatarFailed" /><text wx:else>{{initials}}</text></view><view class="identity-text"><text class="user-name">{{name}}</text><text class="team-name">{{teamName}}</text><view wx:if="{{roleTags.length}}" class="role-tags"><text wx:for="{{roleTags}}" wx:key="value" class="role-tag role-{{item.value}}">{{item.label}}</text></view></view></view>
-      <button class="drawer-close" bindtap="closeDrawer" aria-label="关闭侧边栏">×</button>
+      <button class="drawer-close imc-touch" bindtap="closeDrawer" aria-label="关闭侧边栏">×</button>
     </view>
-    <button class="drawer-entry" bindtap="openTeamMembers"><text>查看团队成员</text><text class="drawer-arrow">›</text></button>
+    <button class="drawer-entry imc-touch" bindtap="openTeamMembers"><text>查看团队成员</text><text class="drawer-arrow">›</text></button>
   </view>
 </view>

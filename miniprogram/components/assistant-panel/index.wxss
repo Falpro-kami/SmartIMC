@@ -1,3 +1,4 @@
+@import "../../styles/control-feedback.wxss";
 @import "../../styles/interactions.wxss";
 @import "../../practice/focus.wxss";
 .assistant-panel { position: fixed; display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; color: #101b2b; background: #fff; }

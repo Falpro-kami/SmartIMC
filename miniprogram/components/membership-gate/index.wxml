@@ -3,17 +3,17 @@
   <view class="membership-card">
     <block wx:if="{{phase === 'apply' || phase === 'removed'}}">
       <text class="gate-title">{{phase === 'removed' ? '重新申请加入 IMC' : '申请加入 IMC'}}</text>
-      <button class="avatar-button" open-type="chooseAvatar" bindchooseavatar="chooseAvatar" disabled="{{saving}}">
+      <button class="avatar-button imc-touch" open-type="chooseAvatar" bindchooseavatar="chooseAvatar" disabled="{{saving}}">
         <view class="avatar-preview"><image wx:if="{{draftAvatar || avatar}}" src="{{draftAvatar || avatar}}" mode="aspectFill" binderror="avatarFailed" /><text wx:else>头像</text></view>
         <view class="avatar-caption"><text>{{draftAvatar || avatar ? '更换头像' : '选择头像'}}</text><text class="avatar-note">选填，也可入组后在个人资料中设置</text></view>
       </button>
-      <text class="field-label">姓名</text><input class="name-input" value="{{name}}" maxlength="32" bindinput="changeName" disabled="{{saving}}" placeholder="请输入真实姓名" />
+      <text class="field-label">姓名</text><input class="name-input imc-field" value="{{name}}" maxlength="32" bindinput="changeName" disabled="{{saving}}" placeholder="请输入真实姓名" />
       <text wx:if="{{error}}" class="gate-error">{{error}}</text>
-      <button class="gate-primary" bindtap="submitApplication" loading="{{saving}}" disabled="{{saving}}">提交加入申请</button>
+      <button class="gate-primary imc-touch" bindtap="submitApplication" loading="{{saving}}" disabled="{{saving}}">提交加入申请</button>
     </block>
-    <block wx:elif="{{phase === 'pending'}}"><text class="gate-title">申请已提交</text><text class="gate-state">等待管理员审核</text><button class="gate-secondary" bindtap="checkStatus">查询审核结果</button></block>
-    <block wx:elif="{{phase === 'disabled'}}"><text class="gate-title">账号未获准访问</text><text class="gate-state">请联系管理员</text><button class="gate-secondary" bindtap="checkStatus">查询成员状态</button></block>
-    <block wx:elif="{{phase === 'error'}}"><text class="gate-title">身份验证失败</text><text class="gate-error">{{error}}</text><button class="gate-secondary" bindtap="checkStatus">重试</button></block>
+    <block wx:elif="{{phase === 'pending'}}"><text class="gate-title">申请已提交</text><text class="gate-state">等待管理员审核</text><button class="gate-secondary imc-touch" bindtap="checkStatus">查询审核结果</button></block>
+    <block wx:elif="{{phase === 'disabled'}}"><text class="gate-title">账号未获准访问</text><text class="gate-state">请联系管理员</text><button class="gate-secondary imc-touch" bindtap="checkStatus">查询成员状态</button></block>
+    <block wx:elif="{{phase === 'error'}}"><text class="gate-title">身份验证失败</text><text class="gate-error">{{error}}</text><button class="gate-secondary imc-touch" bindtap="checkStatus">重试</button></block>
     <content-skeleton wx:else layout="people" label="正在验证成员身份" />
   </view>
 </view>
