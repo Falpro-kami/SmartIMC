@@ -6,7 +6,20 @@
 button { margin:0; font-size:14px; line-height:36px; padding:0 10px; border-radius:18px; }
 button::after { border:0; }
 .schedule { color:#315b97; background:transparent; }
-.upload { background:#2860cf; color:#fff; padding:0 16px; }
+.feed-actions .upload {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex:none;
+  box-sizing:border-box;
+  width:auto;
+  height:36px;
+  padding:0 16px;
+  line-height:1.25;
+  white-space:nowrap;
+  background:#2860cf;
+  color:#fff;
+}
 .feed-columns { display:flex; gap:10px; align-items:flex-start; }
 .feed-column { flex:1; min-width:0; }
 .feed-post { display:block; }
