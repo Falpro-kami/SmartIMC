@@ -100,7 +100,9 @@ async function setPresence(presence) {
   saving = true;
   try {
     if (pending) await pending;
-    return publish(await call({ action: 'setPresence', presence }));
+    const next = await call({ action: 'setPresence', presence });
+    require('./session-cache').invalidate('access:directory:');
+    return publish(next);
   } finally { saving = false; }
 }
 module.exports = { load, save, setPresence, subscribe, cachedAvatar, loadAvatar, discardAvatar };

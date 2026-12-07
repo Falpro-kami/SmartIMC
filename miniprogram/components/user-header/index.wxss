@@ -92,6 +92,10 @@
 .drawer-close { flex-shrink: 0; width: 44px; height: 44px; padding: 0; margin: 0 -10px 0 0; font-size: 28px; color: #526173; background: transparent; line-height: 44px; }
 .drawer-entry { display: flex; box-sizing: border-box; width: 100%; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 16px; border: 1px solid #e5eaf2; background: white; color: #101b2b; border-radius: 10px; font-size: 16px; line-height: 1.5; text-align: left; font-family: inherit; }
 .drawer-arrow { color: #6b788a; font-size: 24px; }
+.drawer-backdrop { position:absolute; inset:0; }
+.team-drawer { position:relative; display:flex; flex-direction:column; }
+.team-drawer > view, .team-drawer > button { flex-shrink:0; }
+.drawer-lab { margin:auto 0; padding:28px 0 48px; }
 @keyframes drawer-enter { from { transform: translateX(-100%); } to { transform: translateX(0); } }
 .drawer-overlay.leaving{pointer-events:none}
 @media (prefers-reduced-motion:no-preference){

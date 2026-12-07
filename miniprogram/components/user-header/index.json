@@ -1,1 +1,1 @@
-{ "component": true, "usingComponents": { "presence-person": "/components/presence-person/index" } }
+{ "component": true, "usingComponents": { "presence-person": "/components/presence-person/index", "drawer-lab": "/components/drawer-lab/index" } }

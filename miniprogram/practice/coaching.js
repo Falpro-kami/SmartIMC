@@ -103,7 +103,7 @@ function cue(flow, d, kind) {
     case 'contact':
       return ['contactFields', '以后在「我的」打开个人资料，即可在这里填写电话和通知邮箱。'];
     case 'directory':
-      return ['', '在成员姓名下查看联系方式，右侧是成员当前状态。'];
+      return ['', '在姓名下查看联系方式，右侧是成员设置的状态。平时点击首页姓名，还能在侧栏的「实验室一角」看到在位人数。'];
     case 'settings':
       return d.bubbleTried
         ? ['changeMotion', '试着切换「界面动效」。平时可以在这里关闭页面切换和图标弹入效果。']

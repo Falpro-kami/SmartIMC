@@ -1,0 +1,17 @@
+<view class="lab">
+  <view class="caption"><text class="title">实验室一角</text><text class="date">{{date}}</text></view>
+  <view class="room">
+    <image class="room-image" mode="scaleToFill" src="/assets/ui/drawer-lab-{{scene}}.jpg" aria-hidden="true" />
+    <view class="floor">
+      <button wx:for="{{figures}}" wx:key="id" class="figure" data-id="{{item.id}}" bindtap="pickPerson" hover-class="pressed" aria-label="{{item.name}}，在位">
+        <text wx:if="{{selectedId === item.id}}" class="nametag">{{item.name}}</text>
+        <presence-person status="在位" compact />
+      </button>
+    </view>
+  </view>
+  <view wx:if="{{counts}}" class="summary">
+    <view wx:for="{{counts}}" wx:key="label" class="stat stat-{{index}}"><text class="number">{{item.count}}</text><text class="label">{{item.label}}</text></view>
+  </view>
+  <text wx:if="{{counts && unset}}" class="note">{{unset}} 人尚未设置状态</text>
+  <text wx:if="{{error}}" class="note">暂时无法读取成员状态</text>
+</view>
