@@ -2,9 +2,10 @@
   <view class="header-nav" style="height: {{navHeight}}px;"><text wx:if="{{title}}" class="page-title" style="max-width: {{titleWidth}}px;">{{title}}</text></view>
   <view class="header-main">
   <button class="presence-toggle" bindtap="choosePresence" hover-class="portrait-pressed" aria-label="我的工作状态：{{practicePresence || presence || '未设置'}}，点击切换">
-    <view class="portrait-stack">
-      <view class="avatar portrait {{(practicePresence || presence) === '在位' ? 'at-desk' : (practicePresence || presence) === '出差' ? 'on-trip' : (practicePresence || presence) === '下班' ? 'off-duty' : ''}}"><image wx:if="{{avatar}}" src="{{avatar}}" data-src="{{avatar}}" mode="aspectFill" binderror="avatarFailed" /><text wx:else>{{initials}}</text></view>
+    <view class="portrait-stack {{(practicePresence || presence) === '在位' ? 'at-desk' : (practicePresence || presence) === '出差' ? 'on-trip' : (practicePresence || presence) === '下班' ? 'off-duty' : ''}}">
+      <view class="avatar portrait"><image wx:if="{{avatar}}" src="{{avatar}}" data-src="{{avatar}}" mode="aspectFill" binderror="avatarFailed" /><text wx:else>{{initials}}</text></view>
       <view class="portrait-person"><presence-person status="{{practicePresence || presence}}" compact /></view>
+      <view wx:if="{{practicePresence || presence || (!loading && !error)}}" class="status-signature" aria-hidden="true"><image class="status-lettering" src="/assets/ui/presence-lettering.png" mode="scaleToFill" /></view>
     </view>
   </button>
   <button class="identity flat-identity" bindtap="openDrawer" hover-class="identity-pressed" aria-label="打开团队侧边栏">

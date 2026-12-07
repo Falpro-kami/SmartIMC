@@ -12,12 +12,17 @@
 .presence-toggle { flex:none; margin:0; padding:0; background:transparent; }
 .portrait-pressed .portrait-stack { transform:scale(.96); }
 .presence-toggle::after,.contact-prompt::after { border:0; }
-.portrait-stack { position:relative; width:64px; height:54px; }
+.portrait-stack { position:relative; width:64px; height:69px; }
 .portrait-stack .portrait { position:absolute; left:1px; top:1px; box-sizing:border-box; width:48px; height:48px; border:2px solid #dce3ea; }
-.portrait-stack .at-desk { border-color:#8fbca9; }
-.portrait-stack .on-trip { border-color:#ceb28f; }
-.portrait-stack .off-duty { border-color:#b2a8c9; }
-.portrait-person { position:absolute; right:0; bottom:0; z-index:1; pointer-events:none; }
+.at-desk .portrait { border-color:#8fbca9; }
+.on-trip .portrait { border-color:#ceb28f; }
+.off-duty .portrait { border-color:#b2a8c9; }
+.portrait-person { position:absolute; right:0; top:22px; z-index:1; pointer-events:none; }
+.status-signature { position:absolute; left:0; bottom:0; width:52px; height:20px; overflow:hidden; pointer-events:none; }
+.status-lettering { display:block; width:208px; height:20px; max-width:none; image-rendering:pixelated; transform:translateX(-156px); }
+.at-desk .status-lettering { transform:translateX(0); }
+.on-trip .status-lettering { transform:translateX(-52px); }
+.off-duty .status-lettering { transform:translateX(-104px); }
 .identity-line { display:flex; align-items:center; gap:8px; }
 .flat-identity .user-name { min-width:0; font-size:23px; line-height:31px; color:#222321; }
 .flat-identity .team-name { flex:none; border-left:1px solid #d7dce3; padding-left:8px; font-size:15px; line-height:18px; color:#535b64; }
