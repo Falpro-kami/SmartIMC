@@ -16,15 +16,15 @@
 .track { position: absolute; top: 0; left: 10%; width: 80%; height: 2px; overflow: hidden; }
 .runner { width: 35%; height: 100%; background: #cad6e9; border-radius: 2px; }
 @media (prefers-reduced-motion: no-preference) {
-  .placeholder {animation:skeleton-in 150ms ease-out 70ms backwards}
-  .lines, .avatar { animation: skeleton-breathe 1.6s ease-in-out .45s infinite alternate; }
-  .runner { animation: skeleton-progress 1.3s ease-in-out infinite alternate; }
+  .placeholder {animation:skeleton-in 240ms ease-out 70ms backwards}
+  .lines, .avatar { animation: skeleton-breathe 2160ms ease-in-out .45s infinite alternate; }
+  .runner { animation: skeleton-progress 1760ms ease-in-out infinite alternate; }
 }
 @keyframes skeleton-in{from{opacity:0}to{opacity:1}}
 @keyframes skeleton-breathe { from { opacity: 1; } to { opacity: .48; } }
 @keyframes skeleton-progress { from { transform: translateX(0); } to { transform: translateX(185%); } }
 
 .line { position:relative; overflow:hidden; }
-.line::after { content:""; position:absolute; inset:0; background:linear-gradient(100deg,transparent 15%,rgba(255,255,255,.85) 50%,transparent 85%); animation:skeleton-sweep 1550ms ease-in-out infinite; }
+.line::after { content:""; position:absolute; inset:0; background:linear-gradient(100deg,transparent 15%,rgba(255,255,255,.85) 50%,transparent 85%); animation:skeleton-sweep 2090ms ease-in-out infinite; }
 @keyframes skeleton-sweep { from{transform:translateX(-110%)} 85%,to{transform:translateX(110%)} }
 @media (prefers-reduced-motion:reduce){.line::after{display:none}}

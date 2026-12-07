@@ -95,7 +95,7 @@ Page(require('../../utils/member-page')({
     this.updateView({collapsingId:closing?id:''});
     if (closing) this._collapseTimer=setTimeout(()=>{
       if (!this._unloaded && this.data.collapsingId===id) this.setData({collapsingId:''});
-    },150);
+    },250);
     if (this._expandedId === id) return this.resolveTarget(id);
   },
   toggleSelection() {

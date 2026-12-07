@@ -18,13 +18,13 @@
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
-  transition: left .16s ease-out, top .16s ease-out;
+  transition: left 260ms ease-out, top 260ms ease-out;
 }
 .assistant-bubble::after { border: 0; }
 .assistant-bubble.dragging { transition: none; }
 .assistant-bubble-pressed { opacity: .75; }
 @media (prefers-reduced-motion:no-preference){
-  .assistant-bubble:not(.dragging){transition:left 210ms cubic-bezier(.15,.85,.25,1),top 180ms ease-out,transform 110ms ease-out}
+  .assistant-bubble:not(.dragging){transition:left 340ms cubic-bezier(.15,.85,.25,1),top 290ms ease-out,transform 140ms ease-out}
   .assistant-bubble-pressed:not(.dragging){transform:scale(.96)}
 }
 @media (prefers-reduced-motion:reduce){.assistant-bubble{transition:none}}

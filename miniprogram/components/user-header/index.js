@@ -146,7 +146,7 @@ Component({
     closeDrawer() {
       if (!this.data.drawerOpen || this.data.drawerClosing) return;
       this.setData({drawerClosing:true});
-      this._drawerTimer=setTimeout(()=>this.setData({drawerOpen:false,drawerClosing:false}),150);
+      this._drawerTimer=setTimeout(()=>this.setData({drawerOpen:false,drawerClosing:false}),250);
     },
     retryProfile() { this.loadProfile(true); },
     openTeamMembers() {

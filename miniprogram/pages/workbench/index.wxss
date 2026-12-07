@@ -7,7 +7,7 @@
 .tool-entry::after { border: 0; }
 .tool-entry--pressed { background: #f4f6fb; }
 @media (prefers-reduced-motion:no-preference){
-  .app-section {animation:workbench-arrive 230ms cubic-bezier(.16,.8,.24,1) backwards}
+  .app-section {animation:workbench-arrive 370ms cubic-bezier(.16,.8,.24,1) backwards}
   .app-section:nth-child(2){animation-delay:32ms}.app-section:nth-child(3){animation-delay:64ms}
 }
 @keyframes workbench-arrive{from{opacity:.55;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -16,8 +16,8 @@
 @media (max-width: 350px) { .workbench-page { padding-left: 12px; padding-right: 12px; } .app-section { padding-left: 8px; padding-right: 8px; } .tool-label { font-size: 13px; } }
 
 .tool-entry { position:relative; }
-.tool-entry::before { content:""; position:absolute; inset:4px; pointer-events:none; border-radius:14px; background:rgba(59,116,221,.1); opacity:0; transform:scale(.64); transition:transform 250ms ease-out,opacity 230ms ease-out; }
-.tool-entry--pressed::before { opacity:1; transform:scale(1); transition-duration:80ms; }
-.tool-icon { transition:transform 260ms cubic-bezier(.17,.88,.22,1.35); }
+.tool-entry::before { content:""; position:absolute; inset:4px; pointer-events:none; border-radius:14px; background:rgba(59,116,221,.1); opacity:0; transform:scale(.64); transition:transform 400ms ease-out,opacity 370ms ease-out; }
+.tool-entry--pressed::before { opacity:1; transform:scale(1); transition-duration:100ms; }
+.tool-icon { transition:transform 420ms cubic-bezier(.17,.88,.22,1.35); }
 .tool-entry--pressed .tool-icon { transform:translateY(-3px) scale(.88) rotate(-4deg); }
 @media (prefers-reduced-motion:reduce){.tool-entry::before,.tool-icon{transition:none}.tool-entry--pressed .tool-icon{transform:none}}

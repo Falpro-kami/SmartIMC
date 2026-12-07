@@ -51,7 +51,7 @@
 .notification-badge { position: absolute; box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 4px; top: -7px; right: -14px; border-radius: 10px; background: #cb4242; border: 2px solid #fff; color: #fff; font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .profile-error { display: block; margin-top: 12px; color: #ad4037; font-size: 14px; line-height: 1.6; }
 .drawer-overlay { position: fixed; inset: 0; z-index: 100; background: rgba(24,33,47,.3); }
-.team-drawer { box-sizing: border-box; width: 310px; max-width: 86vw; height: 100%; padding: 0 20px calc(20px + env(safe-area-inset-bottom)); overflow-y: auto; background: #fff; color: #101b2b; animation: drawer-enter .18s ease-out; }
+.team-drawer { box-sizing: border-box; width: 310px; max-width: 86vw; height: 100%; padding: 0 20px calc(20px + env(safe-area-inset-bottom)); overflow-y: auto; background: #fff; color: #101b2b; animation: drawer-enter 290ms ease-out; }
 .drawer-heading { display: flex; align-items: flex-start; gap: 8px; padding-bottom: 24px; }
 .drawer-identity { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
 .drawer-close { flex-shrink: 0; width: 44px; height: 44px; padding: 0; margin: 0 -10px 0 0; font-size: 28px; color: #526173; background: transparent; line-height: 44px; }
@@ -60,9 +60,9 @@
 @keyframes drawer-enter { from { transform: translateX(-100%); } to { transform: translateX(0); } }
 .drawer-overlay.leaving{pointer-events:none}
 @media (prefers-reduced-motion:no-preference){
-  .drawer-overlay{animation:drawer-shade 180ms ease-out}
-  .drawer-overlay.leaving{animation:drawer-shade 145ms ease-in reverse both}
-  .drawer-overlay.leaving .team-drawer{animation:drawer-enter 145ms ease-in reverse both}
+  .drawer-overlay{animation:drawer-shade 290ms ease-out}
+  .drawer-overlay.leaving{animation:drawer-shade 230ms ease-in reverse both}
+  .drawer-overlay.leaving .team-drawer{animation:drawer-enter 230ms ease-in reverse both}
 }
 @media (prefers-reduced-motion:reduce){.team-drawer{animation:none}.drawer-overlay.leaving{visibility:hidden}}
 @keyframes drawer-shade{from{background-color:rgba(24,33,47,0)}to{background-color:rgba(24,33,47,.3)}}
@@ -84,9 +84,9 @@
 .drawer-entry { border-radius: 12px; border-color: #e9edf5; font-size: 16px; }
 @media (max-width: 350px) { .user-header .avatar { width: 46px; height: 46px; } .user-header .role-tag { font-size: 10px; } }
 
-.drawer-overlay:not(.leaving) .team-drawer { animation: drawer-enter 310ms cubic-bezier(.16,.84,.21,1); }
-.drawer-overlay:not(.leaving) .drawer-entry { animation: drawer-entry-in 300ms 65ms backwards; }
+.drawer-overlay:not(.leaving) .team-drawer { animation: drawer-enter 500ms cubic-bezier(.16,.84,.21,1); }
+.drawer-overlay:not(.leaving) .drawer-entry { animation: drawer-entry-in 480ms 65ms backwards; }
 @keyframes drawer-entry-in { from{opacity:.2;transform:translateX(-18px)} to{opacity:1;transform:none} }
-.portrait-stack { transition:transform 250ms cubic-bezier(.2,.85,.25,1.3); }
+.portrait-stack { transition:transform 400ms cubic-bezier(.2,.85,.25,1.3); }
 .portrait-pressed .portrait-stack { transform:scale(.91) rotate(-4deg); }
 @media (prefers-reduced-motion:reduce){.drawer-overlay:not(.leaving) .team-drawer,.drawer-overlay:not(.leaving) .drawer-entry{animation:none}.portrait-stack{transition:none}.portrait-pressed .portrait-stack{transform:none}}

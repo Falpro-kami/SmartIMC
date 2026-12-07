@@ -89,10 +89,10 @@
 .assistant-panel.floating.dock-left { transform-origin: left var(--bubble-anchor, 100%); }
 .assistant-panel.leaving { pointer-events: none; opacity: 0; }
 
-.assistant-panel.floating { animation: panel-arrive 350ms cubic-bezier(.18,.86,.24,1); }
-  .assistant-panel.floating.leaving { animation: panel-depart 140ms ease-in forwards; }
-  .attachment-menu { animation: attachment-arrive 220ms ease-out; }
-.floating:not(.leaving) .panel-composer { animation: attachment-arrive 260ms 60ms backwards; }
+.assistant-panel.floating { animation: panel-arrive 560ms cubic-bezier(.18,.86,.24,1); }
+  .assistant-panel.floating.leaving { animation: panel-depart 220ms ease-in forwards; }
+  .attachment-menu { animation: attachment-arrive 350ms ease-out; }
+.floating:not(.leaving) .panel-composer { animation: attachment-arrive 420ms 60ms backwards; }
 @media (prefers-reduced-motion:reduce) {
   .assistant-panel.floating,.assistant-panel.floating.leaving,.floating:not(.leaving) .panel-composer,.attachment-menu {animation:none}
 }
@@ -110,9 +110,9 @@
   to { opacity: 1; transform: translateY(0); }
 }
 @media (prefers-reduced-motion:no-preference){
-  .thread-history{animation:history-arrive 180ms cubic-bezier(.2,.8,.2,1)}
+  .thread-history{animation:history-arrive 290ms cubic-bezier(.2,.8,.2,1)}
   .panel-action:active{transform:scale(.92)}
-  .panel-action,.panel-send{transition:transform 120ms ease-out,background-color 150ms ease-out}
+  .panel-action,.panel-send{transition:transform 190ms ease-out,background-color 240ms ease-out}
 }
 @keyframes history-arrive{from{opacity:.55;transform:translateX(-8px)}to{opacity:1;transform:none}}
 

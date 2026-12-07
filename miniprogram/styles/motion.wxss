@@ -1,8 +1,8 @@
 /* Animate content surfaces only. Navigation, floating controls and hit areas stay anchored. */
-.motion-enter, .edit-card, .preview-document { animation: imc-content-in 300ms cubic-bezier(.16,.8,.22,1) backwards; }
-.tab-arrive { animation: imc-tab-arrive 350ms cubic-bezier(.16,.82,.23,1) backwards; }
+.motion-enter, .edit-card, .preview-document { animation: imc-content-in 480ms cubic-bezier(.16,.8,.22,1) backwards; }
+.tab-arrive { animation: imc-tab-arrive 560ms cubic-bezier(.16,.82,.23,1) backwards; }
 .tab-arrive .app-section, .tab-arrive .home-section, .tab-arrive .profile-section {
-  animation: imc-content-in 380ms cubic-bezier(.16,.82,.23,1) backwards;
+  animation: imc-content-in 610ms cubic-bezier(.16,.82,.23,1) backwards;
 }
 .tab-arrive .app-section:nth-child(2), .tab-arrive .home-section:nth-of-type(2) { animation-delay:45ms; }
 .tab-arrive .app-section:nth-child(3), .tab-arrive .profile-section { animation-delay:80ms; }
