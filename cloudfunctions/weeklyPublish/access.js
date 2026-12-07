@@ -5,6 +5,7 @@ const ROLES = [
   { value: 'leader', label: '领导' },
   { value: 'academic_admin', label: '学术管理员' },
   { value: 'five_s_admin', label: '5S管理员' },
+  { value: 'culture_sports_commissioner', label: '文体委员' },
   { value: 'finance_admin', label: '财务管理员' },
   { value: 'weekly_admin', label: '周报管理员' },
   { value: 'super_admin', label: '系统管理员' }

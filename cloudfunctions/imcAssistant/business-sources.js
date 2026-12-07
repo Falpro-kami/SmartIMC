@@ -275,7 +275,7 @@ module.exports = function business(db) {
 
   async function profile(actor) {
     const row = await get('userProfiles', actor._id);
-    const names = { leader: '领导', academic_admin: '学术管理员', finance_admin: '财务管理员', five_s_admin: '5S管理员', weekly_admin: '周报管理员', super_admin: '系统管理员' };
+    const names = { leader: '领导', academic_admin: '学术管理员', finance_admin: '财务管理员', five_s_admin: '5S管理员', culture_sports_commissioner: '文体委员', weekly_admin: '周报管理员', super_admin: '系统管理员' };
     return [ref('profile', 'mine', '个人资料', '/pages/profile/edit', { 姓名: row?.name || '', 角色: roles(actor).map(role => names[role]).filter(Boolean) })];
   }
 

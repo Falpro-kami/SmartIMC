@@ -291,16 +291,22 @@ module.exports = {
   'pages/members/index': {
     start: () => ({ members: [person] }),
     openEditor: ({ set, data }) =>
-      set({ editor: { ...data.members[0], options: [{ value: 'weekly_admin', label: '周报管理员' }] } }),
+      set({ editor: { ...data.members[0], options: [
+        { value: 'weekly_admin', label: '周报管理员' },
+        { value: 'culture_sports_commissioner', label: '文体委员' }
+      ].map(option => ({ ...option, selected: (data.members[0].roles || []).includes(option.value) })) } }),
     closeEditor: ({ set }) => set({ editor: null }),
     changeStatus: setField('editor.status'),
-    changeRoles: setField('editor.roles'),
+    changeRoles: ({ data, set, value }) => set({
+      'editor.roles': value,
+      'editor.options': data.editor.options.map(option => ({ ...option, selected: value.includes(option.value) }))
+    }),
     saveMember: ({ data, finish }) =>
       finish({
         members: [
           {
             ...data.editor,
-            roleText: data.editor.roles?.length ? '周报管理员' : '成员',
+            roleText: data.editor.options.filter(option => option.selected).map(option => option.label).join('、') || '成员',
             statusLabel: { active: '已加入', pending: '待审核', disabled: '已停用' }[data.editor.status]
           }
         ],

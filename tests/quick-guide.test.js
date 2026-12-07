@@ -13,6 +13,8 @@ test('导览使用业务实际权限，多角色合并，未入组或停用无�
   const steps = (...roles) => stepsFor(access.present(member(roles)));
   const base = steps();
   const ids = list => list.map(s => s.id);
+  assert.deepEqual(ids(steps('culture_sports_commissioner')), ids(base));
+  assert.deepEqual(access.permissions(member(['weekly_admin', 'culture_sports_commissioner'])), access.permissions(member(['weekly_admin'])));
   for (const id of ['report','expense','leave','library','drive','chat','device']) assert.ok(ids(base).includes(id));
   assert.ok(ids(steps('leader')).includes('approve'));
   assert.ok(ids(steps('weekly_admin')).includes('report-publish'));
@@ -39,16 +41,20 @@ test('真实成员接口在入组审批后开启导览，仅本人能标记完�
   ctx.OPENID = 'guide-new';
   assert.equal((await entry.main({action:'finishGuide'})).code, 'MEMBERSHIP_REQUIRED');
   ctx.OPENID = 'guide-admin';
-  const change = revision => entry.main({action:'set',id:target,status:'active',roles:[],revision});
+  const change = (revision, roles = []) => entry.main({action:'set',id:target,status:'active',roles,revision});
   assert.equal((await change(0)).ok, true);
   await entry.main({action:'finishGuide',id:target});
   ctx.OPENID = 'guide-new';
   assert.equal((await get()).guidePending, true);
   assert.equal((await entry.main({action:'finishGuide'})).ok, true);
   ctx.OPENID = 'guide-admin';
-  assert.equal((await change(1)).ok, true);
+  assert.equal((await change(1, ['culture_sports_commissioner'])).ok, true);
   ctx.OPENID = 'guide-new';
-  assert.equal((await get()).guidePending, false);
+  const updated = await get();
+  assert.equal(updated.guidePending, false);
+  assert.deepEqual(updated.member.roleLabels, ['文体委员']);
+  assert.deepEqual(updated.member.permissions, access.permissions(member()));
+  assert.equal((await change(2, ['super_admin'])).code, 'FORBIDDEN');
 });
 
 test('跨页聚焦、返回、完成、重看及跳过复用同一导览', async () => {
