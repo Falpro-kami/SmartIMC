@@ -23,6 +23,36 @@
 .at-desk .status-lettering { transform:translateX(0); }
 .on-trip .status-lettering { transform:translateX(-52px); }
 .off-duty .status-lettering { transform:translateX(-104px); }
+.status-signature {
+  transform-origin:50% 70%;
+  animation:var(--imc-animation, var(--signature-motion, signature-idle 3800ms ease-in-out infinite));
+  animation-play-state:var(--imc-loop-state,running);
+}
+.at-desk { --signature-motion:signature-hop 2400ms ease-in-out infinite; }
+.on-trip { --signature-motion:signature-stride 2800ms ease-in-out infinite; }
+.off-duty { --signature-motion:signature-sway 3400ms ease-in-out infinite; }
+@keyframes signature-hop {
+  0%, 22%, 43%, 100% { transform:translateY(0); }
+  12% { transform:translateY(-3px); }
+  33% { transform:translateY(-2px); }
+}
+@keyframes signature-stride {
+  0%, 74%, 100% { transform:translate(0,0); }
+  16% { transform:translate(2px,-2px); }
+  30% { transform:translate(3px,0); }
+  46% { transform:translate(5px,-2px); }
+  58% { transform:translate(5px,0); }
+}
+@keyframes signature-sway {
+  0%, 76%, 100% { transform:rotate(0); }
+  24% { transform:rotate(-5deg) translateY(-1px); }
+  52% { transform:rotate(4deg); }
+}
+@keyframes signature-idle {
+  0%, 80%, 100% { opacity:1; }
+  42% { opacity:.74; }
+}
+@media (prefers-reduced-motion:reduce) { .status-signature { animation:none; } }
 .identity-line { display:flex; align-items:center; gap:8px; }
 .flat-identity .user-name { min-width:0; font-size:23px; line-height:31px; color:#222321; }
 .flat-identity .team-name { flex:none; border-left:1px solid #d7dce3; padding-left:8px; font-size:15px; line-height:18px; color:#535b64; }
