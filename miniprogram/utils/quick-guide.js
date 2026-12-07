@@ -7,7 +7,7 @@ const permission = key => member => access.can(member, key);
 const role = key => member => (member.roles || []).includes(key);
 const flow = (id, tab, target, url, title, text, allowed) => ({id, tab, target, url, title, text, allowed});
 const flows = [
-  flow('inbox','index','messages',direct('messages/index'),'从消息找到事项','点亮的铃铛可以打开收件箱，试着从一条提醒找到对应周报。'),
+  flow('inbox','index','messages',direct('messages/index'),'从消息找到事项','打开收件箱，从一条提醒进入对应的业务。'),
   flow('notice','index','announcement',moduleUrl('announcements'),'阅读团队公告','进入公告列表，查看置顶安排和影响范围。'),
   flow('notice-publish','index','announcement',moduleUrl('announcements'),'发布团队公告','填写公告，核对可见范围并预演发布。',permission('announcements.manage')),
   flow('presence','index','presence',direct('index/index'),'点击头像切换工作状态','点首页左上角自己的头像，试选「在位」「出差」或「下班」。这次选择仅供演练。'),
@@ -40,7 +40,9 @@ const flows = [
 ];
 const ending = { id:'finish', tab:'profile', target:'replay', title:'以后从这里重新查看', text:'点击底部「我的」，再点「使用导览」，就能按当前权限重新练习。' };
 function available(member) {
-  return access.can(member,'equipment.read') ? flows.filter(f => !f.allowed || f.allowed(member)) : [];
+  const memberTasks = ['report', 'expense', 'share', 'contest', 'drive'];
+  return access.can(member,'equipment.read') ? flows.filter(f => (!f.allowed || f.allowed(member)) &&
+    !(role('leader')(member) && memberTasks.includes(f.id))) : [];
 }
 function stepsFor(member) {
   const list = available(member);

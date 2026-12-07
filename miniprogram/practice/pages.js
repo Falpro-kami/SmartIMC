@@ -127,7 +127,7 @@ module.exports = {
       return {
         mode: nested ? 'detail' : 'list',
         rows: [leave], canSeeSchedule:flow === 'leave-schedule', scope:'mine',
-        detail: detail(record || leave, flow === 'approve' && previous?.data.activeTab === 'pending'),
+          detail: detail(record || leave, flow === 'approve' && (previous?.data.activeTab === 'pending' || previous?.data.practiceFlow === 'inbox')),
         types: ['事假', '病假', '其他'],
         reviewers: [{ name: '示例领导' }],
         reviewerIndex: 0,

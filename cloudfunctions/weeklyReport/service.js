@@ -191,7 +191,7 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
   }
   async function roster(id) {
     await authorize(id, 'weekly.manage');
-    const members = await all('teamMembers', { teamId: TEAM, status: 'active' });
+    const members = (await all('teamMembers', { teamId: TEAM, status: 'active' })).filter(m => !m.roles?.includes('leader'));
     const profiles = new Map();
     for (let offset = 0; offset < members.length; offset += 100) {
       const rows = (await db.collection('userProfiles').where({ _id: db.command.in(members.slice(offset, offset + 100).map(m => m._id)) }).limit(100).get()).data;
@@ -249,6 +249,10 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
         if (!names.has(r.id) && !oldNames.has(r.id)) reject('INVALID_INPUT', '应交成员已变更，请重新选择。');
         return { id: r.id, name: names.get(r.id) || oldNames.get(r.id), exempt: r.exempt.trim() };
       });
+      for (const person of selected.filter(r => !names.has(r.id) && !r.exempt)) {
+        const member = await read(tx, 'teamMembers', person.id);
+        if (member?.roles?.includes('leader')) person.exempt = '领导免交';
+      }
       const schema = e.schema ? form.schema(e.schema) : previous && previous.schema ? form.schema(previous.schema) : null;
       const published = previous && !['scheduled', 'cancelled'].includes(previous.status);
       const schemaChanged = !!previous && JSON.stringify(schema) !== JSON.stringify(previous.schema ? form.schema(previous.schema) : null);
@@ -430,7 +434,7 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
   async function remind(id, e) {
     const stats = await team(id, e, 'weekly.remind');
     const ids = stats.rows.filter(r => r.status === 'draft' || r.status === 'unsubmitted').map(r => r.id);
-    const activeMembers = new Set((await all('teamMembers', { teamId: TEAM, status: 'active' })).map(m => m._id));
+    const activeMembers = new Set((await all('teamMembers', { teamId: TEAM, status: 'active' })).filter(m => !m.roles?.includes('leader')).map(m => m._id));
     const recipients = ids.filter(targetId => activeMembers.has(targetId));
     await db.runTransaction(async tx => {
       await authorize(id, 'weekly.remind', tx);

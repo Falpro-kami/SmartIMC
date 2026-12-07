@@ -125,7 +125,7 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
     const profiles = rows.length ? (await db.collection('userProfiles').where({ _id: db.command.in(rows.map(row => row._id)) }).limit(50).get()).data : [];
     const names = new Map(profiles.map(row => [row._id, row.name || '-']));
     if (!policy.manager(await authorize(id))) reject('FORBIDDEN', '值班表管理权限已变化。');
-    return { ok: true, members: rows.map(row => ({ id: row._id, name: names.get(row._id) || '-' })), nextOffset: offset + rows.length, hasMore: result.data.length > 50 };
+    return { ok: true, members: rows.filter(row => !policy.leader(row)).map(row => ({ id: row._id, name: names.get(row._id) || '-' })), nextOffset: offset + rows.length, hasMore: result.data.length > 50 };
   }
   async function feed(id, event) {
     await authorize(id);
@@ -167,6 +167,7 @@ module.exports = function sharing(db, cloud, access, clock = Date.now, storage =
       for (const assigneeId of ids) {
         const assignee = await read(tx, 'teamMembers', assigneeId), profile = await read(tx, 'userProfiles', assigneeId);
         if (!policy.active(assignee)) reject('INVALID_INPUT', '负责人必须是已审核通过的团队成员。');
+        if (policy.leader(assignee)) reject('INVALID_INPUT', '领导不参与分享值班，请选择其他成员。');
         names.push(profile && profile.name || '-');
       }
       const previous = await read(tx, 'sharingTasks', tid);

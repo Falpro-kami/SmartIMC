@@ -258,6 +258,7 @@ module.exports = function business(db) {
   }
 
   async function todos(actor) {
+    if (is(actor, 'leader')) return leave(actor, {scope:'team', pendingOnly:true, query:''});
     const now = Date.now(), today = k.beijing(now).slice(0, 10);
     const periods = (await read('weeklyPeriods', { ...team, status: 'open' }, 'deadlineMs')).filter(row =>
       row.startDate <= today && (row.allowLateSubmit || row.deadlineMs >= now) && row.roster.some(person => person.id === actor._id && !person.exempt));
@@ -274,7 +275,8 @@ module.exports = function business(db) {
 
   async function messages(actor, q) {
     const keys = messageKeys(actor);
-    const rows = (await read('teamMessages', { ...team, recipientKey: db.command.in(keys), deletedBy: db.command.nin([actor._id]) }, 'createdMs', 80)).filter(row =>
+    const audience = is(actor, 'leader') ? {recipientKey:actor._id, kind:db.command.in(['leave','member_change'])} : {recipientKey:db.command.in(keys)};
+    const rows = (await read('teamMessages', { ...team, ...audience, deletedBy: db.command.nin([actor._id]) }, 'createdMs', 80)).filter(row =>
       within(k.beijing(row.createdMs).slice(0, 10), q) && (!q.pendingOnly || !row.readBy?.includes(actor._id)));
     return select(rows, q.query, row => row.title || '', 10).map(row => ref('message', row._id, row.title, '/pages/messages/index',
       { 标题: row.title, 时间: dateLabel(row.createdMs), 已读: !!row.readBy?.includes(actor._id) }));
@@ -359,6 +361,7 @@ module.exports = function business(db) {
     }
     if (source.kind === 'message') {
       const row = await get('teamMessages', source.id);
+      if (is(actor, 'leader') && (row?.recipientKey !== actor._id || !['leave','member_change'].includes(row.kind))) return false;
       const keys = Array.isArray(row?.recipientKey) ? row.recipientKey : [row?.recipientKey];
       return row?.teamId === k.TEAM && !row.deletedBy?.includes(actor._id) && messageKeys(actor).some(key => keys.includes(key));
     }

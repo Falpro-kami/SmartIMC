@@ -6,6 +6,27 @@ const access = require('../cloudfunctions/memberAccess/access');
 const policy = require('../cloudfunctions/memberAccess/sharing-policy');
 const inbox = require('../cloudfunctions/memberAccess/messages');
 
+test('领导的消息列表、红点、深链与邮件仅限本人请假及身份变更，即使旧消息已排队', async () => {
+  const db = database(), sent = [], member = {_id:'chief',teamId:'IMC',status:'active',roles:['leader','finance_admin']};
+  db.put('teamMembers','chief',member);
+  db.put('userProfiles','chief',{email:'chief@example.org'});
+  const kinds = [['weekly',['chief']],['announcement',['chief']],['finance','role:finance_admin'],
+    ['sharing','chief'],['challenge','chief'],['leave','chief'],['member_change','chief'],['leave','other']];
+  const ids = kinds.map(([kind,recipientKey],i) => {
+    const key = 'msg_' + i.toString(16).padStart(32,'0');
+    db.put('teamMessages',key,{kind,recipientKey,teamId:'IMC',title:kind,createdMs:100+i,readBy:[],mailDue:0});
+    return key;
+  });
+  const svc = inbox(db,access), result = await svc.list('chief',{});
+  assert.deepEqual(result.messages.map(row=>row.title),['member_change','leave']);
+  assert.equal(result.unreadCount,2);
+  assert.equal((await svc.read('chief',{id:ids[2]})).code,'FORBIDDEN');
+  const run = delivery(db,async (email,title)=>sent.push(title),()=>1000);
+  for (const id of ids) await run(1,null,[id]);
+  await run(1,null,ids);
+  assert.deepEqual(sent,['leave','member_change']);
+});
+
 test('新消息提交后按 ID 唤醒，成功不再安排任务；失败只重试待投递记录', async () => {
   const db = database(), events = require('../cloudfunctions/memberAccess/message-event');
   const {nextTime} = require('../cloudfunctions/weeklySharing/schedule');

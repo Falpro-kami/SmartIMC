@@ -185,7 +185,10 @@ module.exports = function leave(db, access, messages, now = Date.now) {
         if (leader(await member(tx, row.reviewerId))) reject('INVALID_STATE', '原审批人仍可处理此申请。');
         next.reviewerName = await choose(tx, id, event.reviewerId); next.reviewerId = event.reviewerId;
       } else reject('INVALID_STATE', '当前状态不能执行此操作。');
-      if (row.pendingMessageId) await tx.collection('teamMessages').doc(row.pendingMessageId).update({ data: { state: 'resolved' } });
+      if (row.pendingMessageId) await tx.collection('teamMessages').doc(row.pendingMessageId).update({ data: {
+        state:'resolved', readBy:db.command.addToSet(row.reviewerId), mailDone:true,
+        mailDue:Number.MAX_SAFE_INTEGER, mailPending:[], mailToken:''
+      } });
       if (PENDING.includes(next.status)) next.pendingMessageId = await notice(tx, next, next.reviewerId, next.status === 'pending' ? '请假待审批' : '取消请假待审批', at, true);
       if (notify) await notice(tx, next, row.ownerId, notify, at);
       const { _id, ...data } = next;

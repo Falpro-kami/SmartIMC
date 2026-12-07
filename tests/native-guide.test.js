@@ -26,8 +26,19 @@ const manager = memberAccess.present({
   status: 'active',
   roles: ['super_admin', 'weekly_admin', 'leader', 'academic_admin', 'finance_admin']
 });
+test('领导导览演练请假提醒和监督流程，省去普通成员的提交任务', async () => {
+  const chief = memberAccess.present({_id:'chief',teamId:'IMC',status:'active',roles:['leader']});
+  const flows = available(chief).map(row => row.id);
+  for (const id of ['report-review','approve','share-schedule','contest-progress','expense-overview']) assert.ok(flows.includes(id));
+  for (const id of ['report','share','contest','expense','drive']) assert.ok(!flows.includes(id));
+  const demo = createInbox(true);
+  const {messages} = await demo.messages(0);
+  assert.deepEqual(messages.map(row => row.title),['请假待审批']);
+  assert.match((await demo.openMessage(messages[0].id)).url,/leave\/index\?practice=approve/);
+});
 test('所有导览进入实际业务页，与真实模块使用同一个页面或组件模板', () => {
-  const flows = available(manager);
+  const personal = available(memberAccess.present({_id:'member', teamId:'IMC', status:'active', roles:[]}));
+  const flows = [...new Map([...personal, ...available(manager)].map(f => [f.id, f])).values()];
   assert.equal(flows.length, 30);
   for (const flow of flows) {
     const [route, query] = flow.url.slice(1).split('?');

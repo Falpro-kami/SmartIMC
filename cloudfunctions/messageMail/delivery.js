@@ -9,6 +9,7 @@ function addressed(row, member) {
   if (!member || member.teamId !== 'IMC' || member.status !== 'active' || row.teamId !== 'IMC' ||
       row.deletedBy?.includes(member._id)) return false;
   const key = row.recipientKey;
+  if (member.roles?.includes('leader')) return key === member._id && ['leave', 'member_change'].includes(row.kind);
   if (Array.isArray(key)) return key.includes(member._id);
   if (key === member._id) return true;
   const roles = member.roles || [];
@@ -82,7 +83,10 @@ module.exports = function delivery(db, send, clock = Date.now) {
       const member = await get(db.collection('teamMembers').doc(onlyMember));
       if (!member || member.status !== 'active' || member.teamId !== 'IMC') return {ok:true, handled:0};
       const keys = [onlyMember, 'role:academic_admin','role:finance_admin','role:super_admin','role:sharing_reviewer'];
-      filter.recipientKey = cmd.in(keys.filter(recipientKey => addressed({teamId:'IMC',recipientKey},member)));
+      if (member.roles?.includes('leader')) {
+        filter.recipientKey = onlyMember;
+        filter.kind = cmd.in(['leave', 'member_change']);
+      } else filter.recipientKey = cmd.in(keys.filter(recipientKey => addressed({teamId:'IMC',recipientKey},member)));
     }
     let handled = 0;
     do {

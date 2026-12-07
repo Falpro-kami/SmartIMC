@@ -43,7 +43,7 @@ module.exports = function reminders(db, access, clock = Date.now) {
       const checked = await Promise.all(batch.map(async memberId => {
         const [member, report] = await Promise.all([tx.collection('teamMembers').doc(memberId).get(),
           tx.collection('weeklyReports').doc('wr_' + hash(id + ':' + memberId)).get()]);
-        return access.allowed(doc(member), 'weekly.submit.own') && doc(report)?.status !== 'submitted' ? memberId : null;
+        return access.allowed(doc(member), 'weekly.submit.own') && !doc(member)?.roles?.includes('leader') && doc(report)?.status !== 'submitted' ? memberId : null;
       }));
       const recipients = checked.filter(Boolean);
       if (recipients.length) {

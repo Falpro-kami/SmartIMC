@@ -44,7 +44,8 @@ module.exports = function publisher(db, access, clock = Date.now) {
         const recipients = [];
         for (const person of p.roster.filter(r => !r.exempt)) {
           const member = doc(await tx.collection('teamMembers').doc(person.id).get());
-          if (access.allowed(member, 'weekly.read.own')) recipients.push(person.id);
+          if (member?.roles?.includes('leader')) person.exempt = '领导免交';
+          else if (access.allowed(member, 'weekly.read.own')) recipients.push(person.id);
         }
         if (!existingMessage && recipients.length) await require('./message-event').write(tx, messageId, {
           teamId: 'IMC', kind: 'weekly', recipientKey: recipients, subjectId: p._id, title: '周报待提交', body: weeklyTitle(p.startDate, p.title),
@@ -54,7 +55,7 @@ module.exports = function publisher(db, access, clock = Date.now) {
           const next = nextWeeklyPeriod(p, now);
           await tx.collection('weeklyPeriods').doc(next.id).set({ data: next.data });
         }
-        await ref.update({ data: { status: 'open', title: weeklyTitle(p.startDate, p.title), repeatWeekly: false, publishedMs: now, publishError: '', updatedMs: now, revision: p.revision + 1 } });
+        await ref.update({ data: { status: 'open', roster:p.roster, title: weeklyTitle(p.startDate, p.title), repeatWeekly: false, publishedMs: now, publishError: '', updatedMs: now, revision: p.revision + 1 } });
         await tx.collection('weeklyAudit').doc(key('wa_', 'scheduled-publish:' + p._id)).set({ data: {
           teamId: 'IMC', actorId: p.updatedBy, action: 'period.scheduledPublish', subjectId: p._id, createdMs: now, scheduledMs: p.publishAtMs
         } });

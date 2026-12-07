@@ -18,7 +18,7 @@ async function activate(page, definition) {
     const nested = page._memberOptions.nested === '1';
     if (!page._practiceMounted) {
       page.setData({ practiceHint: flow.text, practiceNested: nested });
-      if (flow.id === 'inbox') page._practiceInbox = inbox();
+      if (flow.id === 'inbox') page._practiceInbox = inbox(member.roles?.includes('leader'));
       else scenes.mount(page, page.route, flow.id, nested);
       if (definition.practiceTitle)
         wx.setNavigationBarTitle({ title: definition.practiceTitle(page._memberOptions) });

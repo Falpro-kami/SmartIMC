@@ -44,6 +44,10 @@ module.exports = function home(db, access, approvals, leave, messages) {
   }
   async function dashboard(id, event = {}) {
     const actor = await authorize(id);
+    if (actor.roles?.includes('leader')) {
+      const [result, todos] = await Promise.all([list(id, {offset:0}), leave ? leave.todos(id) : []]);
+      return {ok:true, todos, announcements:result.announcements.slice(0, 3), canManage:result.canManage};
+    }
     let todos = [];
     if (access.allowed(actor, 'members.manage')) {
       let offset = 0;
@@ -63,7 +67,7 @@ module.exports = function home(db, access, approvals, leave, messages) {
     const leaveTodos = leave ? await leave.todos(id) : [];
     const finance = (actor.roles || []).includes('finance_admin') ? await financeTodos() : [];
     const current = await authorize(id);
-    return { ok: true, todos: todos.concat(leaveTodos, weekly, sharing, (current.roles || []).includes('finance_admin') ? finance : []),
+    return { ok: true, todos: current.roles?.includes('leader') ? leaveTodos : todos.concat(leaveTodos, weekly, sharing, (current.roles || []).includes('finance_admin') ? finance : []),
       announcements: result.announcements.slice(0, 3), canManage: result.canManage };
   }
   async function get(id, event) {
@@ -79,8 +83,8 @@ module.exports = function home(db, access, approvals, leave, messages) {
     let after;
     for (;;) {
       const { data } = await db.collection('teamMembers').where({ teamId: access.TEAM_ID, status: 'active',
-        ...(after ? { _id: db.command.gt(after) } : {}) }).orderBy('_id', 'asc').field({ _id: true }).limit(100).get();
-      ids.push(...data.map(row => row._id));
+        ...(after ? { _id: db.command.gt(after) } : {}) }).orderBy('_id', 'asc').field({ _id: true, roles:true }).limit(100).get();
+      ids.push(...data.filter(row => !row.roles?.includes('leader')).map(row => row._id));
       if (data.length < 100) return ids;
       after = data[data.length - 1]._id;
     }

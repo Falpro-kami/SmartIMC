@@ -10,7 +10,8 @@ module.exports = (db, authorize, clock = Date.now) => {
     const names = new Map();
     for (let offset = 0; ; offset += 100) {
       const members = (await db.collection('teamMembers').where({ teamId: 'IMC', status: 'active' }).orderBy('_id', 'asc').skip(offset).limit(100).get()).data;
-      const profiles = members.length ? (await db.collection('userProfiles').where({ _id: db.command.in(members.map(member => member._id)) }).limit(100).get()).data : [];
+      const eligible = members.filter(member => !policy.leader(member));
+      const profiles = eligible.length ? (await db.collection('userProfiles').where({ _id: db.command.in(eligible.map(member => member._id)) }).limit(100).get()).data : [];
       for (const profile of profiles) { const key = clean(profile.name); if (!names.has(key)) names.set(key, []); names.get(key).push(profile._id); }
       if (members.length < 100) break;
     }
@@ -32,7 +33,7 @@ module.exports = (db, authorize, clock = Date.now) => {
         for (const person of entry.assignees) {
           const member = person.memberId && document(await tx.collection('teamMembers').doc(person.memberId).get());
           const profile = person.memberId && document(await tx.collection('userProfiles').doc(person.memberId).get());
-          if (policy.active(member) && clean(profile && profile.name) === clean(person.name)) ids.push(person.memberId);
+          if (policy.active(member) && !policy.leader(member) && clean(profile && profile.name) === clean(person.name)) ids.push(person.memberId);
           else unbound.push(person.name);
         }
         const dates = policy.week(entry.weekStart), now = clock(), historical = now >= dates.endMs;

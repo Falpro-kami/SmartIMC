@@ -9,7 +9,10 @@ module.exports = function reminders(db, clock = Date.now) {
       if (!row || row.teamId !== 'IMC' || row.nextReminderMs > now) return;
       const next = { ...row };
       const ids = policy.assignedIds(row), recipients = [];
-      for (const id of ids) if (policy.active(document(await tx.collection('teamMembers').doc(id).get()))) recipients.push(id);
+      for (const id of ids) {
+        const member = document(await tx.collection('teamMembers').doc(id).get());
+        if (policy.active(member) && !policy.leader(member)) recipients.push(id);
+      }
       const recipientKey = recipients.length === 1 ? recipients[0] : recipients;
       const missingMember = recipients.length !== ids.length || !!(row.unboundNames || []).length;
       const cycle = row.assignmentVersion;

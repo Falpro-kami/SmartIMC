@@ -3,11 +3,14 @@ const sync = require('./sync');
 const sharingPolicy = require('./sharing-policy');
 const collection = 'teamMessages';
 const readBatchSize = 8;
+const leaderKinds = ['leave', 'member_change'];
 function key(value) { return 'msg_' + createHash('sha256').update(value).digest('hex').slice(0, 32); }
 function document(result) { return Array.isArray(result.data) ? result.data[0] : result.data; }
 
 module.exports = function messages(db, access) {
   function filter(id, member, unreadOnly = false) {
+    if (member.roles?.includes('leader')) return { teamId: access.TEAM_ID, recipientKey: id, kind: db.command.in(leaderKinds),
+      ...(unreadOnly ? { readBy: db.command.nin([id]) } : {}) };
     const recipients = [id];
     if (sharingPolicy.reviewer(member)) recipients.push('role:academic_admin');
     if (access.allowed(member, 'members.manage')) recipients.push('role:super_admin');
@@ -53,6 +56,7 @@ module.exports = function messages(db, access) {
     }
   }
   function addressedTo(message, id, member) {
+    if (member?.roles?.includes('leader')) return message?.teamId === access.TEAM_ID && message.recipientKey === id && leaderKinds.includes(message.kind);
     return message && message.teamId === access.TEAM_ID && (message.recipientKey === id ||
       Array.isArray(message.recipientKey) && message.recipientKey.includes(id) ||
       message.recipientKey === 'role:academic_admin' && sharingPolicy.reviewer(member) ||

@@ -22,6 +22,14 @@ function fixture(overrides = {}) {
   return { db, report, run, recipients };
 }
 
+test('成为领导后，即使仍在旧应交名单中也不再收到任何阶段的催交通知', async () => {
+  const {db,run} = fixture();
+  db.put('teamMembers',memberIds[4],{teamId:'IMC',status:'active',roles:['leader']});
+  for (const now of [late-2*HOUR,missing-HOUR,missing]) await run(now);
+  assert.ok(db.rows('teamMessages').length > 0);
+  assert.ok(db.rows('teamMessages').every(row => !row.recipientKey.includes(memberIds[4])));
+});
+
 test('三个催交节点只提醒仍未提交的有效成员，同一分钟并发执行或重试不重复发送', async () => {
   const { db, report, run, recipients } = fixture();
   report(2, 'submitted'); report(3, 'draft');

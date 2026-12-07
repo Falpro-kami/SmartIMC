@@ -1,4 +1,4 @@
-module.exports = function inbox() {
+module.exports = function inbox(leader = false) {
   const now = Date.now();
   let rows = [
     {
@@ -23,6 +23,7 @@ module.exports = function inbox() {
       read: true
     }
   ];
+  if (leader) rows = [{id:'leave', title:'请假待审批', body:'一位成员向你提交了请假申请。', createdMs:now, read:false}];
   const counts = () => ({
     hasUnread: rows.some((row) => !row.read),
     unreadCount: rows.filter((row) => !row.read).length
@@ -52,7 +53,7 @@ module.exports = function inbox() {
       return counts();
     },
     openMessage: async (id) => ({
-      url:
+      url: leader ? '/pages/leave/index?practice=approve&nested=1' :
         '/pages/module/index?' +
         (id === 'report' ? 'id=weekly&practice=report' : 'id=announcements&practice=notice') +
         '&nested=1'
