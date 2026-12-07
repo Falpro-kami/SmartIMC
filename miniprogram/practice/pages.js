@@ -1,0 +1,314 @@
+const person = {
+  id: 'demo-member',
+  name: '示例成员小林',
+  initials: '小林',
+  roleText: '成员',
+  status: 'pending',
+  statusLabel: '待审核',
+  presence: '在位',
+  email: 'lin@example.com'
+};
+const device = {
+  _id: 'demo-device',
+  nameLabel: '电子天平',
+  equipmentNumberLabel: 'DEMO-008',
+  modelLabel: 'AB204',
+  locationLabel: 'E308',
+  userLabel: '小林',
+  statusClass: 'using',
+  statusLabel: '使用中',
+  notes: '每次使用前请校准。'
+};
+const date = '2026-12-09';
+const leave = {
+  id: 'demo-leave',
+  key: 'demo-leave',
+  leaveId: 'demo-leave',
+  title: '小林的事假申请',
+  type: '请假',
+  leaveType: '事假',
+  timeRange: date + ' 全天',
+  statusLabel: '待审批',
+  statusTone: 'pending',
+  ownerName: '小林',
+  reviewerName: '示例领导',
+  reason: '校外学术交流',
+  approveLabel: '同意'
+};
+const file = { id: 'demo-file', name: '电子天平校准记录.pdf', sizeLabel: '248 KB', indexLabel: '可检索' };
+const entry = {
+  id: 'demo-entry',
+  title: '电子天平校准手册',
+  summary: '使用前调平、归零，再进行校准。',
+  category: '设备与实验',
+  status: 'published',
+  updated: '12-07',
+  retrievalLabel: '可检索',
+  graphLabel: '已入图',
+  files: [file],
+  fileTypes: [{ position: 0, label: 'PDF' }]
+};
+const driveFile = {
+  key: 'demo-drive-file',
+  entryId: 'demo-drive',
+  name: '设备校准记录.pdf',
+  sizeLabel: '248 KB'
+};
+const setField =
+  (field) =>
+  ({ set, value }) =>
+    set({ [field]: value });
+function decideLeave({ data, set }, approved) {
+  const label = approved ? '已同意' : '已驳回';
+  set({
+    dialog: '',
+    'detail.canReview': false,
+    'detail.statusLabel': label,
+    'detail.decisionNote': data.note || ''
+  });
+  const stack = getCurrentPages(),
+    previous = stack[stack.length - 2];
+  if (previous?._rehearsal?.flow === 'approve')
+    previous.setData({
+      practiceDecision: label,
+      requests: approvalRows(previous.data.activeTab, 'approve', label)
+    });
+}
+const detail = (row, review) => ({ ...row, canReview: review, canApprove: review });
+const approvalRows = (tab, flow, resolved) => {
+  if (tab === 'mine') return [leave];
+  if (flow !== 'approve' || (resolved ? tab !== 'done' : tab !== 'pending')) return [];
+  return [
+    { ...leave, title: '示例成员小周的事假申请', ownerName: '小周', statusLabel: resolved || '待审批' }
+  ];
+};
+module.exports = {
+  'pages/module/index': {
+    start(flow) {
+      return {
+        announcementsMode: flow.startsWith('notice'),
+        weeklyMode: flow.startsWith('report'),
+        financeMode: ['expense', 'verify'].includes(flow),
+        sharingMode: flow.startsWith('share'),
+        sharingSchedule: flow === 'share-review',
+        challengeMode: flow.startsWith('contest'),
+        adminMode: ['backup', 'expiry'].includes(flow) ? flow : '',
+        adminLoading: false,
+        billing: { packageName: '团队示例套餐', expiresAt: '2026-12-31', status: 'NORMAL', autoRenew: false },
+        expiryLabel: '到期前提醒',
+        backups: [
+          {
+            id: 'demo-backup',
+            dateLabel: '12月7日 09:00',
+            sizeLabel: '248 KB',
+            collectionCount: 3,
+            documentCount: 8,
+            fileCount: 2,
+            canExport: true
+          }
+        ]
+      };
+    },
+    downloadBackup: ({ set, key }) => set({ exportedId: key.id }),
+    exportBackup: ({ toast }) => toast('示例备份已演练导出'),
+    onBackupPassword: setField('password'),
+    onBackupPasswordConfirm: setField('passwordConfirm')
+  },
+  'pages/leave/index': {
+    start(flow, nested) {
+      const stack = nested ? getCurrentPages() : [];
+      const previous = stack[stack.length - 2];
+      const record =
+        previous?.route === 'pages/approvals/index' && previous.data.practiceReady
+          ? previous.data.requests[0]
+          : leave;
+      return {
+        mode: nested ? 'detail' : 'list',
+        rows: [leave],
+        detail: detail(record || leave, flow === 'approve' && previous?.data.activeTab === 'pending'),
+        types: ['事假', '病假', '其他'],
+        reviewers: [{ name: '示例领导' }],
+        reviewerIndex: 0,
+        form: {
+          allDay: true,
+          leaveType: '事假',
+          startDate: date,
+          endDate: date,
+          startTime: '09:00',
+          endTime: '17:00',
+          reason: ''
+        }
+      };
+    },
+    newRequest: ({ set }) => set({ mode: 'new' }),
+    openRequest: ({ set, data, key }) =>
+      set({ mode: 'detail', detail: data.rows.find((r) => r.id === key.id) }),
+    changeType: ({ set, data, value }) => set({ 'form.leaveType': data.types[value] }),
+    changeDuration: ({ set, key }) => set({ 'form.allDay': key.mode === 'day' }),
+    changeReviewer: setField('reviewerIndex'),
+    changeField: ({ set, key, value }) => set({ ['form.' + key.field]: value }),
+    submit({ data, set, toast }) {
+      if (!data.form.reason.trim()) return toast('请填写请假事由');
+      const row = {
+        ...leave,
+        ...data.form,
+        id: 'demo-new',
+        title: '我的' + data.form.leaveType + '申请',
+        timeRange: data.form.startDate + ' 至 ' + data.form.endDate
+      };
+      set({ mode: 'detail', detail: row, rows: [row, ...data.rows] });
+    },
+    openAction(ctx) {
+      if (ctx.key.action === 'approve')
+        return wx.showModal({
+          title: '同意请假',
+          content: '确认执行此操作？',
+          success: (result) => {
+            if (result.confirm) decideLeave(ctx, true);
+          }
+        });
+      ctx.set({ dialog: ctx.key.action, note: '' });
+    },
+    updateNote: setField('note'),
+    closeAction: ({ set }) => set({ dialog: '' }),
+    confirmAction(ctx) {
+      if (!ctx.data.note?.trim()) return ctx.toast('请填写驳回原因');
+      decideLeave(ctx, false);
+    }
+  },
+  'pages/approvals/index': {
+    start(flow) {
+      const tab = flow === 'approve' ? 'pending' : 'mine';
+      return { activeTab: tab, requests: approvalRows(tab, flow), emptyText: '暂无申请' };
+    },
+    switchTab: ({ flow, key, set, data }) =>
+      set({ activeTab: key.id, requests: approvalRows(key.id, flow, data.practiceDecision) }),
+    openApproval: ({ open, flow, data }) =>
+      open('/pages/leave/index?practice=' + (data.activeTab === 'pending' ? flow : 'track'))
+  },
+  'pages/equipment/index': {
+    start: () => ({
+      loaded: true,
+      viewMode: 'card',
+      visibleRecords: [device],
+      total: 1,
+      statusOptions: [{ label: '使用中', value: '使用中' }],
+      locationOptions: [{ label: 'E308', value: 'E308' }]
+    }),
+    onSearch: ({ set, value }) =>
+      set({ keyword: value, visibleRecords: JSON.stringify(device).includes(value) ? [device] : [] }),
+    clearSearch: ({ set }) => set({ keyword: '', visibleRecords: [device] }),
+    chooseView: ({ set }) =>
+      wx.showActionSheet({
+        itemList: ['卡片显示', '表格显示'],
+        success: ({ tapIndex }) => set({ viewMode: ['card', 'table'][tapIndex] })
+      }),
+    openDetail: ({ open }) => open('/pages/equipment/detail?practice=device'),
+    openFilter: ({ set }) => set({ filterOpen: true }),
+    closeFilter: ({ set }) => set({ filterOpen: false }),
+    setDraftStatus: ({ set, key }) => set({ draftStatus: key.value }),
+    setDraftLocation: ({ set, key }) => set({ draftLocation: key.value }),
+    applyFilter: ({ set, data }) =>
+      set({ filterOpen: false, status: data.draftStatus || '', locationLabel: data.draftLocation || '' }),
+    resetFilters: ({ set }) => set({ status: '', locationLabel: '', visibleRecords: [device] })
+  },
+  'pages/equipment/detail': {
+    start: () => ({
+      record: device,
+      groups: [
+        {
+          title: '设备信息',
+          rows: [
+            { label: '设备编号', value: device.equipmentNumberLabel },
+            { label: '型号', value: device.modelLabel },
+            { label: '使用人', value: device.userLabel }
+          ]
+        }
+      ]
+    })
+  },
+  'pages/knowledge/index': {
+    start: () => ({
+      mode: 'list',
+      scope: 'all',
+      category: '',
+      entries: [entry],
+      driveFiles: [],
+      more: false
+    }),
+    chooseFilter: ({ set, key }) =>
+      set({
+        category: key.category,
+        entries: !key.category || key.category === entry.category ? [entry] : []
+      }),
+    queryInput: setField('query'),
+    search: ({ data, set }) => set({ entries: entry.title.includes(data.query.trim()) ? [entry] : [] }),
+    open: ({ set, key, toast }) => {
+      if (!key.id) return toast('本流程用于查阅示例资料');
+      return set({
+        mode: 'detail',
+        entry:
+          key.id === driveFile.entryId ? { ...entry, title: driveFile.name, category: '团队云盘' } : entry,
+        entryUpdated: '2026-12-07'
+      });
+    },
+    uploadDriveFiles: ({ set, toast }) => {
+      set({ driveFiles: [driveFile] });
+      toast('示例文件已上传');
+    },
+    previewFile: ({ set }) => set({ fileTitle: file.name, fileText: entry.summary }),
+    closeFile: ({ set }) => set({ fileTitle: '' }),
+    downloadFile: ({ toast }) => toast('已演练下载示例附件'),
+    downloadDriveFile: ({ toast }) => toast('已演练下载示例附件')
+  },
+  'pages/profile/edit': {
+    start: () => ({ name: person.name, initials: '小林', phone: '', email: '', showEmailGuide: true }),
+    onNameInput: setField('name'),
+    onContactInput: ({ key, value, set }) => set({ [key.key]: value }),
+    saveProfile: ({ set, toast, data }) => {
+      set({ showEmailGuide: !data.email });
+      toast('示例资料已保存');
+    }
+  },
+  'pages/team-members/index': {
+    start: () => ({
+      members: [
+        person,
+        {
+          ...person,
+          id: 'demo-leader',
+          name: '示例领导',
+          initials: '领导',
+          roleText: '领导',
+          presence: '出差',
+          email: 'leader@example.com'
+        }
+      ]
+    })
+  },
+  'pages/settings/index': {
+    start: () => ({ view: 'main', assistantBubbleVisible: true }),
+    changeAssistantBubble: setField('assistantBubbleVisible'),
+    openView: ({ set, key }) => set({ view: key.view })
+  },
+  'pages/members/index': {
+    start: () => ({ members: [person] }),
+    openEditor: ({ set, data }) =>
+      set({ editor: { ...data.members[0], options: [{ value: 'weekly_admin', label: '周报管理员' }] } }),
+    closeEditor: ({ set }) => set({ editor: null }),
+    changeStatus: setField('editor.status'),
+    changeRoles: setField('editor.roles'),
+    saveMember: ({ data, set }) =>
+      set({
+        members: [
+          {
+            ...data.editor,
+            roleText: data.editor.roles?.length ? '周报管理员' : '成员',
+            statusLabel: { active: '已加入', pending: '待审核', disabled: '已停用' }[data.editor.status]
+          }
+        ],
+        editor: null
+      })
+  },
+  'pages/assistant/index': { start: () => ({}) }
+};

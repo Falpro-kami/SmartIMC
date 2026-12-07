@@ -17,6 +17,7 @@ const MODULES = {
 Page(require('../../utils/member-page')({
   data: { title: '', icon: '', uiIcon: 'folder', description: '', settingsTarget: '', settingsRedirectError: false, weeklyMode: false, weeklyPeriod: '', weeklyView: 'detail', weeklyOwner: '', weeklyTemplate: '', weeklyChooseTemplate: false, announcementsMode: false, announcementId: '', composeAnnouncement: false, adminMode: '', adminLoading: false, adminError: '',
     billing: null, expiryLabel: '-', expiryWarning: false, backups: [], password: '', passwordConfirm: '', creating: false, downloading: '', progress: 0, exportedId: '' },
+  practiceTitle(options) { return MODULES[options.id]?.title; },
   onLoad(options = {}) {
     if (options.id === 'knowledge') {
       this.setData({ settingsTarget: '/pages/knowledge/index' });

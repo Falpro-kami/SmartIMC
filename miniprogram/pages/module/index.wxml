@@ -1,13 +1,13 @@
-<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" />
-<block wx:elif="{{membershipAllowed}}">
+<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" nested="{{practiceNested}}" />
+<block wx:if="{{membershipAllowed && (!practiceFlow || practiceReady)}}">
 <view class="module-page imc-theme {{weeklyView === 'template-preview' || weeklyView === 'submission-preview' ? 'document-page' : ''}}">
   <view wx:if="{{settingsTarget}}"><view wx:if="{{settingsRedirectError}}" class="admin-error"><text>页面打开失败，请重试。</text><button bindtap="openSettingsRedirect">重试</button></view><view wx:else class="admin-state">正在打开页面…</view></view>
-  <team-announcements wx:elif="{{announcementsMode}}" initial-id="{{announcementId}}" compose="{{composeAnnouncement}}" />
-  <weekly-reports id="weekly-panel" wx:elif="{{weeklyMode}}" initial-period="{{weeklyPeriod}}" initial-view="{{weeklyView}}" initial-owner="{{weeklyOwner}}" initial-template="{{weeklyTemplate}}" choose-template="{{weeklyChooseTemplate}}" />
-  <sharing-feed wx:elif="{{sharingMode && !sharingSchedule && !sharingTask}}" id="sharing-feed" />
-  <weekly-sharing schedule-context="{{sharingSchedule}}" id="sharing-panel" wx:elif="{{sharingMode}}" initial-task="{{sharingTask}}" />
-  <ai-challenge id="challenge-panel" wx:elif="{{challengeMode}}" initial-event="{{challengeEvent}}" initial-tab="{{challengeTab}}" />
-  <finance-claims id="finance-panel" wx:elif="{{financeMode}}" initial-claim="{{financeClaim}}" />
+  <team-announcements practice-flow="{{practiceFlow}}" practice-detail="{{practiceNested}}" bind:practiceguide="onPracticeGuide" wx:elif="{{announcementsMode}}" initial-id="{{announcementId}}" compose="{{composeAnnouncement}}" />
+  <weekly-reports practice-flow="{{practiceFlow}}" practice-detail="{{practiceNested}}" bind:practiceguide="onPracticeGuide" id="weekly-panel" wx:elif="{{weeklyMode}}" initial-period="{{weeklyPeriod}}" initial-view="{{weeklyView}}" initial-owner="{{weeklyOwner}}" initial-template="{{weeklyTemplate}}" choose-template="{{weeklyChooseTemplate}}" />
+  <sharing-feed practice-flow="{{practiceFlow}}" practice-detail="{{practiceNested}}" bind:practiceguide="onPracticeGuide" wx:elif="{{sharingMode && !sharingSchedule && !sharingTask}}" id="sharing-feed" />
+  <weekly-sharing practice-flow="{{practiceFlow}}" practice-detail="{{practiceNested}}" bind:practiceguide="onPracticeGuide" schedule-context="{{sharingSchedule}}" id="sharing-panel" wx:elif="{{sharingMode}}" initial-task="{{sharingTask}}" />
+  <ai-challenge practice-flow="{{practiceFlow}}" practice-detail="{{practiceNested}}" bind:practiceguide="onPracticeGuide" id="challenge-panel" wx:elif="{{challengeMode}}" initial-event="{{challengeEvent}}" initial-tab="{{challengeTab}}" />
+  <finance-claims practice-flow="{{practiceFlow}}" practice-detail="{{practiceNested}}" bind:practiceguide="onPracticeGuide" id="finance-panel" wx:elif="{{financeMode}}" initial-claim="{{financeClaim}}" />
   <block wx:elif="{{adminMode}}">
     <content-skeleton wx:if="{{adminLoading}}" layout="detail" label="正在读取内容" />
     <view wx:elif="{{adminError}}" class="admin-error"><text>{{adminError}}</text><button bindtap="loadAdminData">重试</button></view>
@@ -44,8 +44,8 @@
             <view class="backup-record-head"><text>{{item.dateLabel}}</text><text class="backup-size">{{item.sizeLabel}}</text></view>
             <text class="backup-count">{{item.collectionCount}} 个集合 · {{item.documentCount}} 条记录 · {{item.fileCount}} 个文件</text>
             <text wx:if="{{!item.canExport}}" class="backup-count">旧备份需重新创建后导出。</text>
-            <button wx:elif="{{exportedId === item.id}}" class="admin-secondary" data-id="{{item.id}}" bindtap="exportBackup" disabled="{{creating || downloading || importing}}">导出备份</button>
-            <button wx:else class="admin-secondary" data-id="{{item.id}}" bindtap="downloadBackup" disabled="{{creating || downloading || importing}}" loading="{{downloading === item.id}}">{{downloading === item.id ? '下载中 ' + progress + '%' : '下载备份'}}</button>
+            <button wx:elif="{{exportedId === item.id}}" class="{{practiceFocus === 'exportBackup' ? 'guide-target' : ''}} admin-secondary" data-id="{{item.id}}" bindtap="exportBackup" disabled="{{creating || downloading || importing}}">导出备份</button>
+            <button wx:else class="{{practiceFocus === 'downloadBackup' ? 'guide-target' : ''}} admin-secondary" data-id="{{item.id}}" bindtap="downloadBackup" disabled="{{creating || downloading || importing}}" loading="{{downloading === item.id}}">{{downloading === item.id ? '下载中 ' + progress + '%' : '下载备份'}}</button>
           </view>
         </view>
       </block>
@@ -54,4 +54,4 @@
   <view wx:else class="module-card"><image wx:if="{{icon}}" src="/assets/workbench/{{icon}}.png" mode="aspectFit" /><imc-icon wx:if="{{!icon}}" name="{{uiIcon}}" size="{{28}}" background /><text class="module-title">{{title}}</text><text class="module-status">功能筹备中</text></view>
 </view>
 </block>
-<membership-gate wx:else />
+<membership-gate wx:elif="{{!membershipAllowed}}" />

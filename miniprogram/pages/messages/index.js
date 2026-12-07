@@ -23,14 +23,14 @@ Page(require('../../utils/member-page')({
   },
   onShow() {
     this._visible = true;
-    if (!this._unsubscribeUnread && access.subscribeUnread) {
-      this._unsubscribeUnread = access.subscribeUnread((value, count) => {
+    if (!this._unsubscribeUnread && (this._practiceInbox || access).subscribeUnread) {
+      this._unsubscribeUnread = (this._practiceInbox || access).subscribeUnread((value, count) => {
         if (this._unloaded) return;
         this.receiveUnread({ hasUnread: value, unreadCount: count });
         this.updateView();
       });
     }
-    if (!this._unsubscribeLive && access.subscribeChanges) this._unsubscribeLive = access.subscribeChanges('messages', () => this.loadMessages(true));
+    if (!this._unsubscribeLive && (this._practiceInbox || access).subscribeChanges) this._unsubscribeLive = (this._practiceInbox || access).subscribeChanges('messages', () => this.loadMessages(true));
     return this.loadMessages(this._loaded === true);
   },
   onHide() {
@@ -75,6 +75,7 @@ Page(require('../../utils/member-page')({
     const filter = event.currentTarget.dataset.filter;
     if (!['all', 'unread'].includes(filter) || filter === this.data.filter) return;
     this.updateView({ filter });
+    if (this._practiceInbox) require('../../practice/coaching').update(this,this.route,'inbox');
     return this.ensureUnread();
   },
   toggleMessage(event) {
@@ -88,6 +89,7 @@ Page(require('../../utils/member-page')({
     }
     this._expandedId = this._expandedId === id ? '' : id;
     this.updateView();
+    if (this._practiceInbox) require('../../practice/coaching').update(this,this.route,'inbox');
     if (this._expandedId === id) return this.resolveTarget(id);
   },
   toggleSelection() {
@@ -117,7 +119,7 @@ Page(require('../../utils/member-page')({
       const batchSize = 8;
       for (let i = 0; i < ids.length; i += batchSize) {
         const batch = ids.slice(i, i + batchSize);
-        const result = await access.deleteMessages(batch);
+        const result = await (this._practiceInbox || access).deleteMessages(batch);
         if (this._unloaded) return;
         const removed = new Set(batch);
         for (const id of batch) {
@@ -150,7 +152,7 @@ Page(require('../../utils/member-page')({
     this._targets.set(id, target); this.updateView();
     try {
       // Resolve the permission-checked destination without marking the message read.
-      const result = await access.openMessage(id);
+      const result = await (this._practiceInbox || access).openMessage(id);
       if (this._targets.get(id) !== target || this._unloaded || !this._visible) return;
       this._targets.set(id, { url: result.url || '' });
     } catch (error) {
@@ -182,15 +184,15 @@ Page(require('../../utils/member-page')({
       const target = Math.max(50, this._offset || 0), rows = new Map();
       let result, offset = 0;
       do {
-        result = await access.messages(offset);
+        result = await (this._practiceInbox || access).messages(offset);
         if (!current()) return;
         checkPage(result, offset);
         result.messages.forEach(message => rows.set(message.id, message));
         offset = result.nextOffset;
       } while (result.hasMore && offset < target);
       this._offset = result.nextOffset; this._loaded = true;
-      this.receiveUnread({ hasUnread: access.notificationCurrent ? access.notificationCurrent() : result.hasUnread,
-        unreadCount: access.notificationCountCurrent ? access.notificationCountCurrent() : result.unreadCount });
+      this.receiveUnread({ hasUnread: (this._practiceInbox || access).notificationCurrent ? (this._practiceInbox || access).notificationCurrent() : result.hasUnread,
+        unreadCount: (this._practiceInbox || access).notificationCountCurrent ? (this._practiceInbox || access).notificationCountCurrent() : result.unreadCount });
       this.updateView({ error: '', moreError: '', messages: Array.from(rows.values()), hasMore: result.hasMore });
       this.data.visibleMessages.filter(message => message.expanded).forEach(message => this.resolveTarget(message.id));
     } catch (error) { if (current()) this.setData({ error: error.message }); }
@@ -214,14 +216,14 @@ Page(require('../../utils/member-page')({
     this.setData({ loadingMore: true, moreError: '' });
     try {
       do {
-        const offset = this._offset || 0, result = await access.messages(offset);
+        const offset = this._offset || 0, result = await (this._practiceInbox || access).messages(offset);
         if (!current()) return;
         checkPage(result, offset);
         this._offset = result.nextOffset;
         const rows = new Map(this.data.messages.map(message => [message.id, message]));
         result.messages.forEach(message => rows.set(message.id, message));
-        this.receiveUnread({ hasUnread: access.notificationCurrent ? access.notificationCurrent() : result.hasUnread,
-          unreadCount: access.notificationCountCurrent ? access.notificationCountCurrent() : result.unreadCount });
+        this.receiveUnread({ hasUnread: (this._practiceInbox || access).notificationCurrent ? (this._practiceInbox || access).notificationCurrent() : result.hasUnread,
+          unreadCount: (this._practiceInbox || access).notificationCountCurrent ? (this._practiceInbox || access).notificationCountCurrent() : result.unreadCount });
         this.updateView({ messages: Array.from(rows.values()), hasMore: result.hasMore });
         // Skip fully read pages so older unread messages remain discoverable.
       } while (current() && this.data.filter === 'unread' && this.data.hasUnread && this.data.visibleMessages.length <= visibleCount && this.data.hasMore);
@@ -233,7 +235,7 @@ Page(require('../../utils/member-page')({
     if (this._reading || !this.data.messages.some(message => message.id === id && !message.read)) return;
     this._reading = true; this.setData({ readingId: id });
     try {
-      const result = await access.readMessage(id);
+      const result = await (this._practiceInbox || access).readMessage(id);
       if (!this._locallyRead) this._locallyRead = new Set();
       this._locallyRead.add(id); this.receiveUnread(result); this.updateView();
     } catch (error) { if (!this._unloaded) wx.showToast({ title: error.message, icon: 'none' }); }
@@ -250,7 +252,7 @@ Page(require('../../utils/member-page')({
       let result, readBeforeMs, afterId;
       for (;;) {
         const ids = knownIds.length ? knownIds.splice(0, 8) : undefined;
-        result = await access.readAllMessages(readBeforeMs, afterId, ids);
+        result = await (this._practiceInbox || access).readAllMessages(readBeforeMs, afterId, ids);
         readBeforeMs = result.readBeforeMs;
         if (!this._locallyRead) this._locallyRead = new Set();
         result.readIds.forEach(id => this._locallyRead.add(id));

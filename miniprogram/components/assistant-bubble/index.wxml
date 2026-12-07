@@ -1,5 +1,5 @@
 <view wx:if="{{opened}}" class="assistant-overlay">
-  <assistant-panel id="floating-panel" floating="{{true}}" closing="{{closing}}" left-docked="{{leftDocked}}" header-bottom="{{headerBottom}}"
+  <assistant-panel practice-flow="{{practiceFlow || ''}}" id="floating-panel" floating="{{true}}" closing="{{closing}}" left-docked="{{leftDocked}}" header-bottom="{{headerBottom}}"
     bind:panelready="panelReady" bind:collapse="collapsePanel" bind:attachmentpicker="attachmentPicker" />
 </view>
 <button wx:if="{{visible && !opened}}" class="assistant-bubble {{dragging ? 'dragging' : ''}}"

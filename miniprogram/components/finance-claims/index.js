@@ -8,7 +8,7 @@ const transportModes = [{ id: '', label: '选择乘车方式' }, { id: 'ride', l
 const transportChecks = [{ id: 'wuhan', label: '行程在武汉市内' }, { id: 'school', label: '起点或终点为学校' },
   { id: 'nonHub', label: '目的地不是高铁站、车站或机场' }];
 
-Component({
+Component(require('../../practice/component')('finance-claims', {
   properties: { initialClaim: { type: String, value: '' } },
   data: { section: 'mine', mode: 'list', studentOnly: true, current: {}, stages: [], categories: [], categoryChoices: [], categoryIndex: 0, fileKinds: finance.fileKinds,
     loading: true, appending: false, busy: false, error: '', claims: [], groups: [], inboxGroups: [], queue: 'review', week: '', today: '', deskPickerEnd: '', deskWeekLabel: '', deskWeekRange: '', hasMore: false,
@@ -475,4 +475,4 @@ Component({
       } finally { if (active()) this.setData({ busy: false, progress: null }); }
     }
   }
-});
+}));

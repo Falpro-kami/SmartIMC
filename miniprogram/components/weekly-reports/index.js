@@ -22,7 +22,7 @@ function scheduledChange(form, field, value) {
   }
   return shifted;
 }
-Component({
+Component(require('../../practice/component')('weekly-reports', {
   properties: { initialPeriod: { type: String, value: '' }, initialView: { type: String, value: 'detail' }, initialOwner: { type: String, value: '' }, initialTemplate: String, chooseTemplate: Boolean },
   data: { mode: 'list', loading: true, busy: false, previewing: false, error: '', actionError: '', saveState: '', periods: [], listGroups: [], hasMore: false,
     isLeader: false, canManage: false, canReadTeam: false, canRemind: false, canExport: false, selected: null, report: null, own: true,
@@ -585,4 +585,4 @@ Component({
       return this.navigateWeekly('', 'detail', '', true);
     }
   }
-});
+}));

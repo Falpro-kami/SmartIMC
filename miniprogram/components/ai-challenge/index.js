@@ -1,7 +1,7 @@
 const challenge = require('../../services/challenge');
 const localInput = value => challenge.dateLabel(value).split(' ');
 const nowInput = () => localInput(Date.now());
-Component({
+Component(require('../../practice/component')('ai-challenge', {
   properties: { initialEvent: { type: String, value: '' }, initialTab: { type: String, value: 'overview' } },
   data: { mode: 'list', tab: 'overview', filter: 'all', events: [], selected: null, myTeam: null, teams: [], cancelRequests: [], cancelMore: false,
     canManage: false, loading: true, busy: false, error: '', actionError: '', hasMore: false, teamsMore: false,
@@ -313,4 +313,4 @@ Component({
     },
     retry() { return this.load(); }
   }
-});
+}));

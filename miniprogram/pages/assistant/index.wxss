@@ -1,0 +1,1 @@
+.assistant-guide-layout{height:100vh;display:flex;flex-direction:column}.assistant-guide-layout assistant-panel{flex:1;min-height:0}

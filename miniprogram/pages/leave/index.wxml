@@ -1,7 +1,7 @@
-<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" />
-<view wx:elif="{{membershipAllowed}}" class="leave-page">
+<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" nested="{{practiceNested}}" />
+<view wx:if="{{membershipAllowed && (!practiceFlow || practiceReady)}}" class="leave-page">
   <block wx:if="{{mode === 'list'}}">
-    <button class="leave-primary" bindtap="newRequest">发起请假</button>
+    <button class="{{practiceFocus === 'newRequest' ? 'guide-target' : ''}} leave-primary" bindtap="newRequest">发起请假</button>
     <view class="leave-heading">我的请假</view>
     <view wx:if="{{rows.length}}" class="leave-panel leave-list">
       <button wx:for="{{rows}}" wx:key="id" class="leave-row" data-id="{{item.id}}" bindtap="openRequest">
@@ -32,7 +32,7 @@
         <view class="leave-field">{{reviewerIndex >= 0 ? reviewers[reviewerIndex].name : loading ? '正在读取审批人…' : reviewers.length ? '请选择领导' : '暂无可审批的其他领导'}}</view>
       </picker>
     </view>
-    <button class="leave-primary" bindtap="submit" loading="{{saving}}" disabled="{{saving || loading || !reviewers.length}}">提交申请</button>
+    <button class="{{practiceFocus === 'submit' ? 'guide-target' : ''}} leave-primary" bindtap="submit" loading="{{saving}}" disabled="{{saving || loading || !reviewers.length}}">提交申请</button>
   </block>
   <block wx:elif="{{detail}}">
     <view class="leave-panel">
@@ -47,11 +47,11 @@
       <block wx:if="{{detail.cancellationNote}}"><text class="leave-label">取消审批意见</text><text class="leave-body">{{detail.cancellationNote}}</text></block>
     </view>
     <view wx:if="{{!dialog}}" class="leave-options">
-      <button wx:if="{{detail.canReview && detail.canApprove}}" class="leave-primary" data-action="approve" bindtap="openAction" disabled="{{saving || loading}}">{{detail.approveLabel}}</button>
-      <button wx:if="{{detail.canReview}}" class="leave-secondary" data-action="reject" bindtap="openAction" disabled="{{saving || loading}}">驳回</button>
-      <button wx:if="{{detail.canWithdraw}}" class="leave-secondary" data-action="withdraw" bindtap="openAction" disabled="{{saving || loading}}">{{detail.withdrawalLabel}}</button>
-      <button wx:if="{{detail.canCancel && !detail.canReassign}}" class="leave-secondary" data-action="cancel" bindtap="openAction" disabled="{{saving || loading}}">申请取消</button>
-      <button wx:if="{{detail.canReassign}}" class="leave-secondary" data-action="reassign" bindtap="openAction" disabled="{{saving || loading}}">更换审批人</button>
+      <button wx:if="{{detail.canReview && detail.canApprove}}" class="{{practiceFocus === 'openAction' ? 'guide-target' : ''}} leave-primary" data-action="approve" bindtap="openAction" disabled="{{saving || loading}}">{{detail.approveLabel}}</button>
+      <button wx:if="{{detail.canReview}}" class="{{practiceFocus === 'openAction' ? 'guide-target' : ''}} leave-secondary" data-action="reject" bindtap="openAction" disabled="{{saving || loading}}">驳回</button>
+      <button wx:if="{{detail.canWithdraw}}" class="{{practiceFocus === 'openAction' ? 'guide-target' : ''}} leave-secondary" data-action="withdraw" bindtap="openAction" disabled="{{saving || loading}}">{{detail.withdrawalLabel}}</button>
+      <button wx:if="{{detail.canCancel && !detail.canReassign}}" class="{{practiceFocus === 'openAction' ? 'guide-target' : ''}} leave-secondary" data-action="cancel" bindtap="openAction" disabled="{{saving || loading}}">申请取消</button>
+      <button wx:if="{{detail.canReassign}}" class="{{practiceFocus === 'openAction' ? 'guide-target' : ''}} leave-secondary" data-action="reassign" bindtap="openAction" disabled="{{saving || loading}}">更换审批人</button>
     </view>
     <text wx:if="{{detail.canReview && !detail.canApprove}}" class="leave-meta">请假已开始，无法批准取消，可驳回取消申请。</text>
     <view wx:if="{{dialog}}" class="leave-panel">
@@ -67,4 +67,4 @@
   <text wx:if="{{actionError}}" class="leave-error">{{actionError}}</text>
   <content-skeleton wx:if="{{loading && (mode === 'detail' && !detail || mode === 'list' && !rows.length)}}" label="正在读取内容" />
 </view>
-<membership-gate wx:else />
+<membership-gate wx:elif="{{!membershipAllowed}}" />

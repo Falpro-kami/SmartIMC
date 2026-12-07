@@ -20,7 +20,7 @@ Component({
   },
   pageLifetimes: {
     show() { this.place(); },
-    hide() { if (!this._attachmentPickerOpen) this.closeChat(); this.cancelDrag(); },
+    hide() { if (!this._attachmentPickerOpen && !this.data.practiceFlow) this.closeChat(); this.cancelDrag(); },
     resize() { this.cancelDrag(); }
   },
   methods: {
@@ -95,6 +95,10 @@ Component({
       this._gesture = null;
       this.place();
     },
+    openPractice(done) {
+      this._practiceDone = done;
+      this.setData({practiceFlow:'chat',opened:true,closing:false,dragging:false});
+    },
     openChat() {
       if (!this.data.visible || this.data.opened || this._gesture?.moved || this._suppressTapUntil > Date.now()) return;
       this._gesture = null;
@@ -117,7 +121,10 @@ Component({
     closeChat() {
       clearTimeout(this._closeTimer);
       clearTimeout(this._openTimer);
-      if (this.data.opened) this.setData({ opened: false, closing: false });
+      if (this.data.opened) this.setData({ opened: false, closing: false, practiceFlow:'' });
+      const done = this._practiceDone;
+      this._practiceDone = null;
+      if (done) done();
     }
   }
 });

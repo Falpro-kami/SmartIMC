@@ -1,7 +1,7 @@
 const sharing = require('../../services/sharing');
 const moduleUrl = '/pages/module/index?id=weekly-sharing';
 
-Component({
+Component(require('../../practice/component')('sharing-feed', {
   data: { canPost: false, creating: false, postError: '', columns: [[], []], next: '', uploadTask: '', loading: true, error: '', count: 0 },
   lifetimes: {
     attached() {
@@ -25,6 +25,7 @@ Component({
     }
   },
   methods: {
+    openPracticePost() {},
     reset() {
       this._scope = sharing.identityScope();
       this._generation = (this._generation || 0) + 1;
@@ -70,4 +71,4 @@ Component({
     schedule() { wx.navigateTo({ url: moduleUrl + '&view=schedule' }); },
     upload() { if (this.data.uploadTask) wx.navigateTo({ url: moduleUrl + '&task=' + this.data.uploadTask }); }
   }
-});
+}));

@@ -1,3 +1,4 @@
+@import "../../practice/focus.wxss";
 @import "../../styles/list.wxss";
 .approval-tabs { display: flex; padding: 4px; margin-bottom: 20px; border: 1px solid #e5eaf2; border-radius: 10px; background: #ffffff; }
 .approval-tab { flex: 1; min-width: 0; min-height: 44px; margin: 0; padding: 0 4px; border: 0; border-radius: 6px; background: #ffffff; color: #526173; font-size: 15px; font-weight: 400; line-height: 44px; white-space: nowrap; }

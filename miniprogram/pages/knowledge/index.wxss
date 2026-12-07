@@ -1,3 +1,4 @@
+@import "../../practice/focus.wxss";
 .knowledge-page { min-height: 100vh; box-sizing: border-box; padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); color: #1d2129; background: #fff; }
 .library-page { padding: 0; }
 .library-layout { display: grid; grid-template-columns: 82px minmax(0, 1fr); min-height: 100vh; }

@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const sharing = require('../miniprogram/services/sharing');
 function component(call, wx = {}, overrides = {}) {
   let definition;
-  const context = { wx, Component: value => { definition = value; }, require: () => ({ ...sharing, call, subscribe: () => () => {}, subscribeMembers: () => () => {}, ...overrides }) };
+  const context = { wx, Component: value => { definition = value; }, require: name => name.endsWith("/practice/component") ? require("../miniprogram/practice/component") : ({ ...sharing, call, subscribe: () => () => {}, subscribeMembers: () => () => {}, ...overrides }) };
   vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/components/weekly-sharing/index.js'), 'utf8'), context);
   const instance = { data: structuredClone(definition.data), properties: { initialTask: '' },
     setData(data) { for (const [key, value] of Object.entries(data)) { const parts = key.split('.'); let target = this.data; for (const part of parts.slice(0, -1)) target = target[part]; target[parts.at(-1)] = value; } } };
@@ -285,7 +285,7 @@ test('广场没有可上传的值班任务时仍能发分享，连续点击只�
     assert.equal(action, 'createFree'); calls++; return new Promise(resolve => { finish = resolve; });
   } };
   vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/components/sharing-feed/index.js'), 'utf8'), {
-    require: () => api, Component: value => { component = value; }, wx: { navigateTo: ({ url }) => visits.push(url) }
+    require: name => name.endsWith("/practice/component") ? require("../miniprogram/practice/component") : api, Component: value => { component = value; }, wx: { navigateTo: ({ url }) => visits.push(url) }
   });
   const page = { ...component.methods, _scope: 'member', data: { ...component.data }, setData(data) { Object.assign(this.data, data); } };
   await page.refresh(); assert.equal(page.data.canPost, true); assert.equal(page.data.uploadTask, '');

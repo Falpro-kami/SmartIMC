@@ -7,12 +7,12 @@
     <view wx:if="{{failed}}" class="upload-failure">{{failed}}<button class="text-action" bindtap="retryUpload">重试</button></view>
   </view>
 </template>
-<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" />
-<view wx:elif="{{membershipAllowed}}" class="knowledge-page {{mode === 'list' ? 'library-page' : ''}}">
+<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" nested="{{practiceNested}}" />
+<view wx:if="{{membershipAllowed && (!practiceFlow || practiceReady)}}" class="knowledge-page {{mode === 'list' ? 'library-page' : ''}}">
   <block wx:if="{{mode === 'list'}}">
     <view class="library-layout">
       <view class="library-rail" aria-label="资料分类">
-        <button wx:for="{{filters}}" wx:key="value" class="category-tab {{scope === 'all' && category === item.value ? 'current' : ''}}"
+        <button wx:for="{{filters}}" wx:key="value" class="{{practiceFocus === 'chooseFilter' && item.value === '团队云盘' ? 'guide-target' : ''}} category-tab {{scope === 'all' && category === item.value ? 'current' : ''}}"
           data-category="{{item.value}}" aria-pressed="{{scope === 'all' && category === item.value}}" bindtap="chooseFilter">{{item.name}}</button>
       </view>
       <view class="library-results">
@@ -22,14 +22,14 @@
         </view>
         <view class="library-heading">
           <text class="section-title">{{scope === 'mine' ? '我的条目' : searched ? '搜索结果' : category || '最近更新'}}</text>
-          <button wx:if="{{category === '团队云盘'}}" class="primary-action create-entry" loading="{{uploading}}" disabled="{{uploading}}" bindtap="uploadDriveFiles">上传</button>
+          <button wx:if="{{category === '团队云盘'}}" class="{{practiceFocus === 'uploadDriveFiles' ? 'guide-target' : ''}} primary-action create-entry" loading="{{uploading}}" disabled="{{uploading}}" bindtap="uploadDriveFiles">上传</button>
           <button wx:else class="primary-action create-entry" data-mode="create" bindtap="open">＋ 新建</button>
           <button class="menu-trigger" aria-label="知识库更多操作" bindtap="libraryMenu">···</button>
         </view>
         <block wx:if="{{category === '团队云盘'}}">
           <template is="knowledgeUpload" data="{{progress: transferProgress, failed: uploadError}}" />
           <view class="article-file" wx:for="{{driveFiles}}" wx:key="key">
-            <button class="file-preview" data-id="{{item.entryId}}" bindtap="open">
+            <button class="{{practiceFocus === 'open' ? 'guide-target' : ''}} file-preview" data-id="{{item.entryId}}" bindtap="open">
               <image src="/assets/ui/file-muted.png" mode="aspectFit" />
               <view class="file-copy"><text class="file-name">{{item.name}}</text><text class="entry-meta">{{item.sizeLabel}}</text></view>
             </button>
@@ -37,7 +37,7 @@
           </view>
         </block>
         <block wx:else>
-        <button class="library-entry motion-enter" wx:for="{{entries}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
+        <button class="{{practiceFocus === 'open' ? 'guide-target' : ''}} library-entry motion-enter" wx:for="{{entries}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
           <text class="entry-title">{{item.title}}</text>
           <text class="entry-summary">{{item.summary}}</text>
           <view class="entry-processing">
@@ -61,7 +61,7 @@
   </block>
   <block wx:elif="{{mode === 'trash'}}">
     <view class="knowledge-list" wx:if="{{entries.length}}">
-      <button class="entry-row" wx:for="{{entries}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
+      <button class="{{practiceFocus === 'open' ? 'guide-target' : ''}} entry-row" wx:for="{{entries}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
         <text class="entry-title">{{item.title}}</text><text class="entry-summary">{{item.summary}}</text>
         <text class="entry-meta">{{item.category}} · {{item.author}} · {{item.updated}}</text>
       </button>
@@ -85,7 +85,7 @@
         <text class="section-title">附件</text>
         <text wx:if="{{!entry.files.length}}" class="entry-meta">暂无附件</text>
         <view wx:for="{{entry.files}}" wx:key="id" class="article-file">
-          <button class="file-preview" data-id="{{item.id}}" bindtap="previewFile" disabled="{{!!downloading}}" aria-label="预览 {{item.name}}">
+          <button class="{{practiceFocus === 'previewFile' ? 'guide-target' : ''}} file-preview" data-id="{{item.id}}" bindtap="previewFile" disabled="{{!!downloading}}" aria-label="预览 {{item.name}}">
             <image src="/assets/ui/file-muted.png" mode="aspectFit" />
             <view class="file-copy"><text class="file-name">{{item.name}}</text><text wx:if="{{item.indexLabel}}" class="entry-meta">{{item.indexLabel}}</text></view>
           </button>
@@ -96,7 +96,7 @@
       </view>
       <view class="article-actions article-section" wx:if="{{entry.status === 'published'}}">
         <button class="primary-action" bindtap="askAssistant">问助手</button>
-        <button wx:if="{{entry.canEdit}}" class="text-action" data-mode="edit" data-id="{{entry.id}}" bindtap="open">编辑</button>
+        <button wx:if="{{entry.canEdit}}" class="{{practiceFocus === 'open' ? 'guide-target' : ''}} text-action" data-mode="edit" data-id="{{entry.id}}" bindtap="open">编辑</button>
         <picker wx:if="{{entry.canEdit && entry.category !== '团队云盘'}}" range="{{categories}}" disabled="{{saving}}" bindchange="moveEntry"><view class="text-action">移动分区</view></picker>
         <button class="menu-trigger" bindtap="detailMenu" aria-label="资料更多操作" disabled="{{saving}}">···</button>
       </view>
@@ -159,4 +159,4 @@
   <view wx:if="{{mode !== 'list' && error}}" class="error-row"><text>{{error}}</text><button wx:if="{{mode !== 'create' && mode !== 'edit'}}" class="text-action" bindtap="refresh">重试</button></view>
   <button wx:if="{{mode !== 'list' && more && !loading && !selectedVersion}}" class="text-action more" bindtap="loadMore">加载更多</button>
 </view>
-<membership-gate wx:else />
+<membership-gate wx:elif="{{!membershipAllowed}}" />

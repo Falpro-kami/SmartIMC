@@ -1,5 +1,5 @@
-<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" />
-<block wx:elif="{{membershipAllowed}}">
+<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" nested="{{practiceNested}}" />
+<block wx:if="{{membershipAllowed && (!practiceFlow || practiceReady)}}">
 <view class="equipment-page imc-theme">
   <view class="controls">
     <view class="search-row">
@@ -27,7 +27,7 @@
 
   <block wx:if="{{loaded}}">
     <view wx:if="{{viewMode === 'card'}}" class="card-list motion-enter">
-      <button wx:for="{{visibleRecords}}" wx:key="_id" class="equipment-card" data-id="{{item._id}}" bindtap="openDetail" hover-class="row-pressed">
+      <button wx:for="{{visibleRecords}}" wx:key="_id" class="{{practiceFocus === 'openDetail' ? 'guide-target' : ''}} equipment-card" data-id="{{item._id}}" bindtap="openDetail" hover-class="row-pressed">
         <view class="card-main">
           <view class="card-identity"><text class="device-name">{{item.nameLabel}}</text><text class="field-label number-label">设备编号</text><text class="asset-number">{{item.equipmentNumberLabel}}</text></view>
           <view class="device-photo">
@@ -45,7 +45,7 @@
 
     <view wx:else class="equipment-table motion-enter">
       <view class="table-grid table-header"><text>设备名称</text><text>设备编号</text><text>设备位置</text><text>使用情况</text><text /></view>
-      <button wx:for="{{visibleRecords}}" wx:key="_id" class="table-grid table-row" data-id="{{item._id}}" bindtap="openDetail" hover-class="row-pressed">
+      <button wx:for="{{visibleRecords}}" wx:key="_id" class="{{practiceFocus === 'openDetail' ? 'guide-target' : ''}} table-grid table-row" data-id="{{item._id}}" bindtap="openDetail" hover-class="row-pressed">
         <text class="table-name">{{item.nameLabel}}</text><text class="table-number">{{item.equipmentNumberLabel}}</text><text class="table-location">{{item.locationLabel}}</text><view class="table-status table-status-{{item.statusClass}}"><view wx:if="{{item.statusClass === 'using'}}" class="status-dot" /><text>{{item.statusLabel}}</text></view><text class="chevron">›</text>
       </button>
     </view>
@@ -66,4 +66,4 @@
   </view>
 </view>
 </block>
-<membership-gate wx:else />
+<membership-gate wx:elif="{{!membershipAllowed}}" />

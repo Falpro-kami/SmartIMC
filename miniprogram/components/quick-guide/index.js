@@ -46,6 +46,8 @@ Component({
         if (tour.returned === selected.id && index >= 0) tour.index = Math.min(index + 1, steps.length - 1);
         tour.returned = '';
       }
+      if (this._practicingChat && currentPage().selectComponent('#assistant-bubble')?.data?.practiceFlow === 'chat') return;
+      this._practicingChat = false;
       this.go(tour.index);
     },
     replay() { this.refresh(true); },
@@ -110,6 +112,18 @@ Component({
       if (!tour || this._switching || this._opening || !this.visible()) return;
       const session = tour, step = session.steps[session.index];
       if (step.id === 'finish') return this.finish();
+      if (step.id === 'chat') {
+        const bubble = currentPage().selectComponent('#assistant-bubble');
+        if (bubble?.openPractice) {
+          this._practicingChat = true;
+          this.setData({step:null, ring:''});
+          bubble.openPractice(() => {
+            this._practicingChat = false;
+            if (tour === session && this.visible()) this.go(session.index + 1);
+          });
+          return;
+        }
+      }
       this._opening = true;
       wx.navigateTo({ url: step.url + (step.url.includes('?') ? '&' : '?') + 'practice=' + step.id,
         events: { practiceReturn: value => {

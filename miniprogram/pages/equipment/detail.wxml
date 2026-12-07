@@ -1,4 +1,5 @@
-<block wx:if="{{membershipAllowed}}">
+<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" nested="{{practiceNested}}" />
+<block wx:if="{{membershipAllowed && (!practiceFlow || practiceReady)}}">
 <view class="detail-page imc-theme">
   <content-skeleton wx:if="{{loading}}" layout="detail" label="正在读取设备详情" />
   <view wx:elif="{{error}}" class="detail-state"><text>{{error}}</text><button class="detail-retry" bindtap="retry">重新加载</button></view>
@@ -9,4 +10,4 @@
   </block>
 </view>
 </block>
-<membership-gate wx:else />
+<membership-gate wx:elif="{{!membershipAllowed}}" />

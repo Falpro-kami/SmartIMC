@@ -1,6 +1,6 @@
 const sharing = require('../../services/sharing');
 const uploads = require('../../services/uploads');
-Component({
+Component(require('../../practice/component')('weekly-sharing', {
   properties: { scheduleContext: { type: Boolean, value: false }, initialTask: { type: String, value: '' } },
   data: { mode: 'list', loading: true, busy: false, error: '', actionError: '', tasks: [], selected: null, canManage: false, isReviewer: false,
     filter: 'all', mine: false, hasMore: false, filters: [{ id: 'all', label: '全部' }, { id: 'pending', label: '待完成' }, { id: 'completed', label: '已完成' }, { id: 'incomplete', label: '未完成' }, { id: 'archived', label: '已归档' }],
@@ -325,4 +325,4 @@ Component({
       finally { if (!this._detached) this.setData({ downloadId: '' }); }
     }
   }
-});
+}));

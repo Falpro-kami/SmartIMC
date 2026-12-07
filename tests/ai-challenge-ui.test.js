@@ -8,7 +8,7 @@ function component(call, wx = {}, overrides = {}) {
   const service = { ...challenge, downloadIntro: (eid, file, progress) => service.download(eid, file, '', progress), covers: { peek: () => '', load: async () => '/tmp/cover.png', synchronize() {} }, call, identityScope: () => 'same-account', subscribe: () => () => {}, subscribeMembers: () => () => {},
     download: async () => '/tmp/cover.png', removeLocal: async () => {}, ...overrides };
   vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/components/ai-challenge/index.js'), 'utf8'), {
-    Component: value => { definition = value; }, require: () => service, wx, setTimeout: () => null, clearTimeout() {}
+    Component: value => { definition = value; }, require: name => name.endsWith("/practice/component") ? require("../miniprogram/practice/component") : service, wx, setTimeout: () => null, clearTimeout() {}
   });
   const instance = { _visible: true, _eventId: 'ce_' + 'a'.repeat(32), _epoch: 1, properties: { initialEvent: '' }, data: structuredClone(definition.data),
     setData(values) { for (const [key, value] of Object.entries(values)) { const parts = key.split('.'); let target = this.data; for (const part of parts.slice(0, -1)) target = target[part]; target[parts.at(-1)] = value; } }

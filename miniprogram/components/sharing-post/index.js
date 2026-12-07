@@ -1,7 +1,7 @@
 const { weeklyCovers } = require('../../services/home-previews');
 const sharing = require('../../services/sharing');
 Component({
-  properties: { post: { type: Object, value: null, observer: 'changed' } },
+  properties: { practiceFlow: String, post: { type: Object, value: null, observer: 'changed' } },
   data: { image: '', ratio: 112 },
   lifetimes: {
     ready() {
@@ -22,6 +22,7 @@ Component({
       if (this._visible) this.loadCover();
     },
     async loadCover() {
+      if (this.data.practiceFlow) return;
       const post = this.data.post, key = this._key, scope = sharing.identityScope();
       if (!post?.cover || this._ended) return;
       try {
@@ -33,6 +34,9 @@ Component({
       const { width, height } = event.detail;
       if (width && height) this.setData({ ratio: Math.max(65, Math.min(152, Math.round(100 * height / width))) });
     },
-    open() { wx.navigateTo({ url: '/pages/module/index?id=weekly-sharing&task=' + this.data.post.id }); }
+    open() {
+      if (this.data.practiceFlow) return this.triggerEvent('practiceopen');
+      wx.navigateTo({ url: '/pages/module/index?id=weekly-sharing&task=' + this.data.post.id });
+    }
   }
 });

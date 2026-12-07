@@ -13,7 +13,7 @@
   </block>
 </template>
 
-<view class="assistant-panel {{floating ? 'floating' : 'standalone'}} {{leftDocked ? 'dock-left' : ''}} {{closing ? 'leaving' : ''}}" style="{{panelStyle}}" aria-label="IMC助手">
+<view class="assistant-panel {{practiceFlow ? 'practice-panel' : ''}} {{floating ? 'floating' : 'standalone'}} {{leftDocked ? 'dock-left' : ''}} {{closing ? 'leaving' : ''}}" style="{{panelStyle}}" aria-label="IMC助手">
   <view class="panel-header">
     <button class="panel-action" bindtap="toggleHistory" aria-label="{{history ? '返回对话' : '对话历史'}}">
       <view wx:if="{{history}}" class="back-symbol" aria-hidden="true" /><view wx:else class="clock-symbol" aria-hidden="true" />
@@ -23,6 +23,7 @@
     <button wx:if="{{floating}}" class="panel-action" bindtap="collapse" aria-label="收起IMC助手"><view class="down-symbol" aria-hidden="true" /></button>
   </view>
 
+  <view wx:if="{{floating && practiceFlow}}" class="chat-guide"><text>导览 · 示例数据　{{practiceHint}}</text><button bindtap="collapse">下一流程</button></view>
   <scroll-view wx:if="{{history}}" class="panel-scroll" scroll-y>
     <content-skeleton wx:if="{{loadingList && !threadList.length}}" label="正在读取对话历史" />
     <button wx:if="{{listError}}" class="panel-link" bindtap="retryList">加载失败，点击重试</button>
@@ -66,7 +67,7 @@
         </view>
         <view wx:if="{{item.sources.length}}" class="reply-sources">
           <text class="source-heading">引用来源</text>
-          <button wx:for="{{item.sources}}" wx:for-item="source" wx:key="number" class="source-link" data-url="{{source.url}}" bindtap="openSource">
+          <button wx:for="{{item.sources}}" wx:for-item="source" wx:key="number" class="{{practiceFocus === 'openSource' ? 'guide-target' : ''}} source-link" data-url="{{source.url}}" bindtap="openSource">
             <text class="source-number">[{{source.number}}]</text>
             <view class="source-label"><text class="source-title">{{source.title}}</text><text wx:if="{{source.location}}" class="source-location">{{source.location}}</text></view>
             <text class="source-arrow">›</text>
@@ -99,7 +100,7 @@
       <view class="panel-input-row">
         <button class="panel-add" bindtap="toggleAttachments" disabled="{{!!pending || choosingImage}}" aria-expanded="{{attachmentMenu}}" aria-label="添加附件">{{attachmentMenu ? '×' : '＋'}}</button>
         <textarea value="{{draft}}" bindinput="input" bindkeyboardheightchange="keyboardChange" adjust-position="{{false}}"
-          maxlength="{{promptLimit}}" disabled="{{!!pending}}" placeholder="输入消息" aria-label="输入消息" class="panel-input" />
+          maxlength="{{promptLimit}}" disabled="{{!!pending}}" placeholder="输入消息" aria-label="输入消息" class="{{practiceFocus === 'input' ? 'guide-target' : ''}} panel-input" />
         <button class="panel-send" aria-label="发送消息" disabled="{{!canSend}}" bindtap="send">↑</button>
       </view>
       <view wx:if="{{attachmentMenu}}" class="attachment-menu">

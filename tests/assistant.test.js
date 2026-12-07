@@ -308,7 +308,7 @@ test('对话面板显示实时阶段，完成后保留可展开的耗时记录',
   let component, tick, cleared;
   let now = 2500;
   const source = readFileSync(require.resolve('../miniprogram/components/assistant-panel/index.js'), 'utf8');
-  runInNewContext(source, { require: name => name.includes('assistant-markdown') ? markdown : ({ PROMPT_LIMIT: 1600 }), Component: value => { component = value; },
+  runInNewContext(source, { require: name => name.endsWith('/practice/component') ? require('../miniprogram/practice/component') : name.includes('assistant-markdown') ? markdown : ({ PROMPT_LIMIT: 1600 }), Component: value => { component = value; },
     Date: { now: () => now }, setInterval: fn => { tick = fn; return 1; }, clearInterval: id => { cleared = id; } });
   const panel = { ...component.methods, data: { ...component.data }, setData(patch) { Object.assign(this.data, patch); } };
   const render = current => panel.render({ current, list: [], deleting: new Set() });

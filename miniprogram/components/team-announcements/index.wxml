@@ -1,7 +1,7 @@
 <view class="announcement-panel imc-theme">
   <view class="announcement-toolbar">
     <button wx:if="{{mode !== 'list'}}" class="text-action" bindtap="backToList" disabled="{{saving}}">返回列表</button>
-    <button wx:if="{{mode === 'list' && canManage && !error}}" class="primary-action" bindtap="newAnnouncement">发布公告</button>
+    <button wx:if="{{mode === 'list' && canManage && !error}}" class="{{practiceFocus === 'newAnnouncement' ? 'guide-target' : ''}} primary-action" bindtap="newAnnouncement">发布公告</button>
   </view>
   <view wx:if="{{error}}" class="announcement-error"><text>{{error}}</text><button class="secondary-action" bindtap="loadAnnouncements">重试</button></view>
   <block wx:elif="{{mode === 'edit' && draft}}">
@@ -11,7 +11,7 @@
       <view class="pin-field"><text>置顶公告</text><switch checked="{{draft.pinned}}" bindchange="onPinned" disabled="{{saving}}" color="#2860cf" /></view>
     </view>
     <text wx:if="{{formError}}" class="form-error">{{formError}}</text>
-    <button class="primary-action full-width" bindtap="saveAnnouncement" loading="{{saving}}" disabled="{{saving}}">{{draft.revision ? '保存修改' : '发布公告'}}</button>
+    <button class="{{practiceFocus === 'saveAnnouncement' ? 'guide-target' : ''}} primary-action full-width" bindtap="saveAnnouncement" loading="{{saving}}" disabled="{{saving}}">{{draft.revision ? '保存修改' : '发布公告'}}</button>
   </block>
   <block wx:elif="{{mode === 'detail' && selected}}">
     <view class="announcement-card">
@@ -23,7 +23,7 @@
   </block>
   <block wx:elif="{{mode === 'list'}}">
     <text wx:if="{{!loading && !announcements.length}}" class="announcement-state">暂无公告</text>
-    <button wx:for="{{announcements}}" wx:key="id" class="announcement-card announcement-row" data-id="{{item.id}}" bindtap="selectAnnouncement"><view class="announcement-symbol"><imc-icon name="megaphone" tone="primary" size="{{20}}" background /></view><view class="announcement-info"><view class="announcement-title-line"><text wx:if="{{item.pinned}}" class="pinned-tag">置顶</text><text class="announcement-title">{{item.title}}</text></view><text class="announcement-meta">{{item.authorName}} · {{item.dateLabel}}</text></view><text class="announcement-arrow">›</text></button>
+    <button wx:for="{{announcements}}" wx:key="id" class="{{practiceFocus === 'selectAnnouncement' ? 'guide-target' : ''}} announcement-card announcement-row" data-id="{{item.id}}" bindtap="selectAnnouncement"><view class="announcement-symbol"><imc-icon name="megaphone" tone="primary" size="{{20}}" background /></view><view class="announcement-info"><view class="announcement-title-line"><text wx:if="{{item.pinned}}" class="pinned-tag">置顶</text><text class="announcement-title">{{item.title}}</text></view><text class="announcement-meta">{{item.authorName}} · {{item.dateLabel}}</text></view><text class="announcement-arrow">›</text></button>
     <button wx:if="{{hasMore && !loading}}" class="secondary-action full-width" bindtap="loadMore">加载更多</button>
   </block>
   <content-skeleton wx:if="{{loading}}" layout="{{mode === 'list' && announcements.length ? 'progress' : 'rows'}}" label="正在读取内容" />

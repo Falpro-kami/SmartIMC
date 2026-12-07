@@ -1,3 +1,4 @@
+@import "../../practice/focus.wxss";
 @import "../../styles/controls.wxss";
 :host { display: block; }
 .challenge { color: #16243c; }

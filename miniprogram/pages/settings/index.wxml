@@ -1,5 +1,5 @@
-<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" />
-<block wx:elif="{{membershipAllowed}}">
+<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" nested="{{practiceNested}}" />
+<block wx:if="{{membershipAllowed && (!practiceFlow || practiceReady)}}">
 <view class="settings-page imc-theme">
   <block wx:if="{{view === 'main'}}">
     <view class="settings-group">
@@ -13,7 +13,7 @@
     <view class="settings-group">
       <text class="group-title">通用</text>
       <view class="settings-card">
-        <view class="settings-row"><text>显示IMC助手</text><switch checked="{{assistantBubbleVisible}}" aria-label="显示IMC助手" color="#2860cf" bindchange="changeAssistantBubble" /></view>
+        <view class="settings-row"><text>显示IMC助手</text><switch class="{{practiceFocus === 'changeAssistantBubble' ? 'guide-target' : ''}}" checked="{{assistantBubbleVisible}}" aria-label="显示IMC助手" color="#2860cf" bindchange="changeAssistantBubble" /></view>
         <button class="settings-row" data-view="storage" bindtap="openView" hover-class="row-pressed"><text>存储管理</text><view class="row-end"><text class="row-value">{{storageSize}}</text><text class="arrow">›</text></view></button>
       </view>
     </view>
@@ -21,7 +21,7 @@
       <text class="group-title">帮助与关于</text>
       <view class="settings-card">
         <button class="settings-row" data-view="help" bindtap="openView" hover-class="row-pressed"><text>使用帮助</text><text class="arrow">›</text></button>
-        <button class="settings-row" open-type="feedback" hover-class="row-pressed"><text>意见反馈</text><text class="arrow">›</text></button>
+        <button class="settings-row" open-type="{{practiceFlow ? '' : 'feedback'}}" hover-class="row-pressed"><text>意见反馈</text><text class="arrow">›</text></button>
         <button class="settings-row" data-view="about" bindtap="openView" hover-class="row-pressed"><text>关于智慧IMC</text><view class="row-end"><text class="row-value">{{versionLabel}}</text><text class="arrow">›</text></view></button>
       </view>
     </view>
@@ -32,7 +32,7 @@
     <view wx:elif="{{accountError}}" class="error-card"><text>{{accountError}}</text><button class="secondary" bindtap="loadAccount">重试</button></view>
     <block wx:else>
       <view class="settings-card info-card"><view wx:for="{{accountFields}}" wx:key="label" class="info-row"><text class="info-label">{{item.label}}</text><view class="info-value"><text>{{item.value}}</text><button wx:if="{{item.copy}}" class="text-button" bindtap="copyAccount">复制</button></view></view></view>
-      <view class="settings-card action-card"><button class="settings-row" bindtap="openProfile" hover-class="row-pressed"><text>修改个人资料</text><text class="arrow">›</text></button><button class="settings-row" open-type="feedback" hover-class="row-pressed"><text>账号与数据问题反馈</text><text class="arrow">›</text></button></view>
+      <view class="settings-card action-card"><button class="settings-row" bindtap="openProfile" hover-class="row-pressed"><text>修改个人资料</text><text class="arrow">›</text></button><button class="settings-row" open-type="{{practiceFlow ? '' : 'feedback'}}" hover-class="row-pressed"><text>账号与数据问题反馈</text><text class="arrow">›</text></button></view>
     </block>
   </block>
   <block wx:elif="{{view === 'privacy'}}">
@@ -66,14 +66,14 @@
   </block>
   <block wx:elif="{{view === 'help'}}">
     <view class="settings-card faq-card"><view wx:for="{{faqs}}" wx:key="id" class="faq-item"><button class="faq-question" data-id="{{item.id}}" bindtap="toggleFaq" aria-expanded="{{openFaq === item.id}}" hover-class="row-pressed"><text>{{item.title}}</text><text class="faq-chevron {{openFaq === item.id ? 'expanded' : ''}}">›</text></button><text wx:if="{{openFaq === item.id}}" class="faq-answer">{{item.content}}</text></view></view>
-    <button class="secondary" open-type="feedback">问题反馈</button>
+    <button class="secondary" open-type="{{practiceFlow ? '' : 'feedback'}}">问题反馈</button>
   </block>
-  <view wx:elif="{{view === 'feedback'}}" class="settings-card content-card"><text class="card-title">意见反馈</text><text class="body-text">通过微信反馈页面描述问题并附上截图，便于开发人员核实处理。</text><button class="primary" open-type="feedback">提交反馈</button></view>
+  <view wx:elif="{{view === 'feedback'}}" class="settings-card content-card"><text class="card-title">意见反馈</text><text class="body-text">通过微信反馈页面描述问题并附上截图，便于开发人员核实处理。</text><button class="primary" open-type="{{practiceFlow ? '' : 'feedback'}}">提交反馈</button></view>
   <block wx:elif="{{view === 'about'}}">
     <view class="about-brand"><text class="brand-mark">IMC</text><text class="brand-name">智慧IMC</text><text class="muted">{{versionLabel}}</text></view>
     <view class="settings-card content-card"><text class="card-title">版本更新</text><text class="body-text">{{updateLabel}}</text><button wx:if="{{updateStatus === 'ready'}}" class="primary" bindtap="applyUpdate" loading="{{updating}}" disabled="{{updating}}">重启更新</button></view>
-    <view class="settings-card action-card"><button class="settings-row" bindtap="copyVersion" hover-class="row-pressed"><text>复制版本信息</text><text class="arrow">›</text></button><button class="settings-row" data-view="privacy" bindtap="openView" hover-class="row-pressed"><text>隐私与授权</text><text class="arrow">›</text></button><button class="settings-row" open-type="feedback" hover-class="row-pressed"><text>意见反馈</text><text class="arrow">›</text></button></view>
+    <view class="settings-card action-card"><button class="settings-row" bindtap="copyVersion" hover-class="row-pressed"><text>复制版本信息</text><text class="arrow">›</text></button><button class="settings-row" data-view="privacy" bindtap="openView" hover-class="row-pressed"><text>隐私与授权</text><text class="arrow">›</text></button><button class="settings-row" open-type="{{practiceFlow ? '' : 'feedback'}}" hover-class="row-pressed"><text>意见反馈</text><text class="arrow">›</text></button></view>
   </block>
 </view>
 </block>
-<membership-gate wx:else />
+<membership-gate wx:elif="{{!membershipAllowed}}" />

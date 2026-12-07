@@ -1,5 +1,5 @@
-<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" />
-<block wx:elif="{{membershipAllowed}}">
+<flow-practice wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" nested="{{practiceNested}}" />
+<block wx:if="{{membershipAllowed && (!practiceFlow || practiceReady)}}">
   <view class="messages-page imc-theme">
     <view class="messages-toolbar">
       <view wx:if="{{selecting}}" class="selection-tools">
@@ -8,7 +8,7 @@
       </view>
       <view wx:else class="message-filters">
         <button class="filter-button {{filter === 'all' ? 'filter-active' : ''}}" data-filter="all" bindtap="changeFilter" aria-label="{{filter === 'all' ? '全部消息，已选中' : '全部消息'}}">全部<text wx:if="{{allCountLabel}}" class="filter-count">{{allCountLabel}}</text></button>
-        <button class="filter-button {{filter === 'unread' ? 'filter-active' : ''}}" data-filter="unread" bindtap="changeFilter" aria-label="{{filter === 'unread' ? '未读消息，已选中' : '未读消息'}}">未读<text wx:if="{{unreadLabel}}" class="filter-count">{{unreadLabel}}</text></button>
+        <button class="{{practiceFocus === 'changeFilter' ? 'guide-target' : ''}} filter-button {{filter === 'unread' ? 'filter-active' : ''}}" data-filter="unread" bindtap="changeFilter" aria-label="{{filter === 'unread' ? '未读消息，已选中' : '未读消息'}}">未读<text wx:if="{{unreadLabel}}" class="filter-count">{{unreadLabel}}</text></button>
       </view>
       <view class="selection-tools">
         <button wx:if="{{selecting}}" class="mark-read delete-action" bindtap="deleteSelected" loading="{{deleting}}" disabled="{{!selectedCount || deleting}}">删除</button>
@@ -20,7 +20,7 @@
     <view wx:if="{{error}}" class="error"><text>{{error}}</text><button bindtap="retryMessages">重试</button></view>
     <view wx:if="{{!loading && !error && !visibleMessages.length && (!hasMore || (filter === 'unread' && !hasUnread))}}" class="state">{{filter === 'unread' ? '暂无未读消息' : '暂无消息'}}</view>
     <view wx:for="{{visibleMessages}}" wx:key="id" class="message-row {{index < 6 ? 'motion-enter' : ''}} {{item.read ? 'message-read' : ''}}">
-      <button class="message-summary {{selecting ? 'selectable-summary' : ''}}" data-id="{{item.id}}" bindtap="toggleMessage" aria-expanded="{{item.expanded}}" aria-label="{{(selecting ? (item.selected ? '已选择，' : '未选择，') : item.expanded ? '收起' : '展开') + item.title + (item.read ? '，已读' : '，未读')}}">
+      <button class="{{practiceFocus === 'toggleMessage' && index === 0 ? 'guide-target' : ''}} message-summary {{selecting ? 'selectable-summary' : ''}}" data-id="{{item.id}}" bindtap="toggleMessage" aria-expanded="{{item.expanded}}" aria-label="{{(selecting ? (item.selected ? '已选择，' : '未选择，') : item.expanded ? '收起' : '展开') + item.title + (item.read ? '，已读' : '，未读')}}">
         <view wx:if="{{selecting}}" aria-hidden="true" class="selection-box {{item.selected ? 'checked' : ''}}">{{item.selected ? '✓' : ''}}</view>
         <view class="message-summary-main">
           <view class="message-heading">
@@ -40,7 +40,7 @@
             <button wx:else class="mark-read" data-id="{{item.id}}" bindtap="markRead" loading="{{readingId === item.id}}" disabled="{{readingAll || readingId}}">标记已读</button>
           </view>
         </view>
-        <button wx:if="{{item.targetAvailable}}" class="related-message" data-id="{{item.id}}" bindtap="openMessage">查看相关内容</button>
+        <button wx:if="{{item.targetAvailable}}" class="{{practiceFocus === 'openMessage' ? 'guide-target' : ''}} related-message" data-id="{{item.id}}" bindtap="openMessage">查看相关内容</button>
         <text wx:elif="{{item.targetLoading}}" class="target-loading">正在读取入口…</text>
         <button wx:elif="{{item.targetError}}" class="related-message" data-id="{{item.id}}" bindtap="retryTarget">重试读取入口</button>
       </view>
@@ -50,4 +50,4 @@
     <text wx:elif="{{!loading && !error && visibleMessages.length}}" class="messages-end">{{filter === 'unread' ? '已显示全部未读消息' : '已显示全部消息'}}</text>
   </view>
 </block>
-<membership-gate wx:else />
+<membership-gate wx:elif="{{!membershipAllowed}}" />

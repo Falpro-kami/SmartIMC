@@ -1,3 +1,4 @@
+@import "../../practice/focus.wxss";
 @import "../../styles/motion.wxss";
 @import "../../styles/list.wxss";
 .finance { color: #101b2b; }

@@ -5,7 +5,7 @@ function wrap(definition, service = membership) {
     if (!page._memberVisible || page._memberActive || page._memberUnloaded) return;
     page._memberActive = true;
     page.setData({ membershipAllowed: true });
-    if (page.data.practiceFlow) return;
+    if (page.data.practiceFlow) return require('../practice/page').activate(page, definition);
     if (!page._memberLoaded) {
       page._memberLoaded = true;
       page._memberEverLoaded = true;
@@ -15,7 +15,7 @@ function wrap(definition, service = membership) {
   };
   wrapped.onLoad = function(options) {
     this._memberOptions = options;
-    if (options?.practice && require('./quick-guide').routeMatches(options.practice, this.route, options)) {
+    if (options?.practice) {
       this.setData({practiceFlow:options.practice});
     }
   };
@@ -30,7 +30,7 @@ function wrap(definition, service = membership) {
       if (!state.approved) {
         if (state.phase !== 'checking') this._memberLoaded = false;
         this.setData({ membershipAllowed: false });
-        if (this._memberActive && !this.data.practiceFlow && definition.onHide) definition.onHide.call(this);
+        if (this._memberActive && (!this.data.practiceFlow || this._practiceInbox) && definition.onHide) definition.onHide.call(this);
         this._memberActive = false;
       } else if (this._memberVisible && !this._memberChecking) activate(this);
     });
@@ -38,13 +38,13 @@ function wrap(definition, service = membership) {
   };
   wrapped.onHide = function() {
     this._memberVisible = false;
-    if (this._memberActive && !this.data.practiceFlow && definition.onHide) definition.onHide.call(this);
+    if (this._memberActive && (!this.data.practiceFlow || this._practiceInbox) && definition.onHide) definition.onHide.call(this);
     this._memberActive = false;
   };
   wrapped.onUnload = function() {
     this._memberUnloaded = true;
     if (this._memberUnsubscribe) this._memberUnsubscribe();
-    if (this._memberEverLoaded && definition.onUnload) definition.onUnload.call(this);
+    if ((this._memberEverLoaded || this._practiceInbox) && definition.onUnload) definition.onUnload.call(this);
   };
   for (const [name, method] of Object.entries(definition)) {
     if (typeof method !== 'function' || !['onReachBottom', 'onPullDownRefresh', 'onShareAppMessage', 'onReady'].includes(name)) continue;
@@ -53,6 +53,14 @@ function wrap(definition, service = membership) {
       if (this.data.membershipAllowed && this._memberActive && !this.data.practiceFlow) return method.apply(this, args);
     };
   }
+  for (const [name, handler] of Object.entries(definition)) {
+    if (typeof handler !== 'function' || wrapped[name] !== handler || ['onLoad','onShow','onHide','onUnload'].includes(name)) continue;
+    wrapped[name] = function (...args) {
+      if (!this.data.practiceFlow || this._practiceInbox) return handler.apply(this, args);
+      if (this.data.practiceReady) return require('../practice/page').interact(this, name, args[0]);
+    };
+  }
+  wrapped.onPracticeGuide = function(event) { if (this.data.practiceFlow && event.detail?.hint) this.setData({practiceHint:event.detail.hint}); };
   return wrapped;
 }
 module.exports = wrap;

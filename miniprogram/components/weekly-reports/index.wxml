@@ -2,7 +2,7 @@
   <weekly-template id="template-panel" wx:if="{{templatesOpen}}" choose="{{choosingTemplate}}" edit-id="{{initialTemplate}}" local-template="{{periodTemplate}}" bindedit="editTemplate" bindpreview="previewTemplate" binddone="closeTemplates" bindclose="closeTemplates" bindselect="selectTemplate" />
   <block wx:elif="{{mode === 'preview'}}">
 
-    <view wx:if="{{preview}}">
+    <view wx:if="{{preview}}"><button wx:if="{{practiceFlow}}" class="text-button" bindtap="backToList">返回填写</button>
       <view wx:if="{{previewKind === 'template'}}" class="filters"><button class="{{previewMode === 'outline' ? 'active' : ''}}" data-mode="outline" bindtap="previewMode">模板结构</button><button class="{{previewMode === 'reading' ? 'active' : ''}}" data-mode="reading" bindtap="previewMode">阅读效果</button></view>
       <view class="preview-document"><text class="preview-name">{{preview.memberName || '-'}}</text>
         <weekly-fields wx:if="{{preview.schema}}" schema="{{preview.schema}}" answers="{{preview.answers}}" selected-fields="{{preview.selectedFields}}" files="{{preview.files}}" image-urls="{{preview.imageURLs}}" readonly embedded outline="{{previewKind === 'template' && previewMode === 'outline'}}" bindfile="fieldFile" />
@@ -14,7 +14,7 @@
   <view wx:if="{{mode !== 'form' && (mode !== 'detail' || isLeader || !own || !selected || !selected.canEdit)}}" class="toolbar {{mode === 'list' ? 'list-toolbar' : ''}}">
     <text class="section-title {{mode === 'list' ? 'page-title' : ''}}">{{mode === 'list' ? (isLeader ? '周报列表' : '我的周报') : mode === 'team' ? '团队提交' : mode === 'form' ? (form.revision ? '周期设置' : '发布周报') : own && (!isLeader || (selected.required && selected.missingAtMs)) && selected && selected.canEdit ? '填写周报' : '周报详情'}}</text>
     <button wx:if="{{mode !== 'list'}}" class="text-button" bindtap="backToList" disabled="{{busy}}">周报列表</button>
-    <view wx:elif="{{canManage}}" class="toolbar-actions list-management"><button class="text-button" bindtap="manageTemplates" disabled="{{busy}}">表单模板</button><button class="text-button" bindtap="newPeriod" disabled="{{busy}}">发布周报</button></view>
+    <view wx:elif="{{canManage}}" class="toolbar-actions list-management"><button class="text-button" bindtap="manageTemplates" disabled="{{busy}}">表单模板</button><button class="{{practiceFocus === 'newPeriod' ? 'guide-target' : ''}} text-button" bindtap="newPeriod" disabled="{{busy}}">发布周报</button></view>
   </view>
   <content-skeleton wx:if="{{loading && !(mode === 'list' && listGroups.length && appending)}}" layout="cards" label="正在读取内容" />
   <view wx:elif="{{error}}" class="error"><text>{{error}}</text><button class="secondary" bindtap="refresh">重试</button></view>
@@ -38,7 +38,7 @@
           <view><text class="summary-number">{{item.submissionSummary.late}}</text><text>晚交</text></view>
           <view><text class="summary-number">{{item.missingAtMs ? item.submissionSummary.missing : '—'}}</text><text>缺交</text></view>
         </view>
-        <view class="period-entry-actions {{item.current || item.planned ? 'prominent-actions' : ''}}"><button class="{{item.current || item.planned ? 'primary' : 'text-button'}}" data-id="{{item.id}}" bindtap="enterPeriod" disabled="{{busy}}">{{item.entryLabel}}</button><button wx:if="{{item.secondaryTeam}}" class="{{item.current || item.planned ? 'secondary' : 'text-button'}}" data-id="{{item.id}}" bindtap="teamFromList" disabled="{{busy}}">团队提交</button></view>
+        <view class="period-entry-actions {{item.current || item.planned ? 'prominent-actions' : ''}}"><button class="{{practiceFocus === 'enterPeriod' ? 'guide-target' : ''}} {{item.current || item.planned ? 'primary' : 'text-button'}}" data-id="{{item.id}}" bindtap="enterPeriod" disabled="{{busy}}">{{item.entryLabel}}</button><button wx:if="{{item.secondaryTeam}}" class="{{practiceFocus === 'teamFromList' ? 'guide-target' : ''}} {{item.current || item.planned ? 'secondary' : 'text-button'}}" data-id="{{item.id}}" bindtap="teamFromList" disabled="{{busy}}">团队提交</button></view>
       </view>
     </view>
     <button wx:if="{{hasMore}}" class="secondary wide" bindtap="loadMore" loading="{{appending}}" disabled="{{loading}}">加载更多</button>
@@ -63,7 +63,7 @@
     </view>
     <block wx:if="{{selected.schema && (!isLeader || !own || (selected.required && selected.missingAtMs)) && (!own || (selected.ownStatus !== 'outside' && selected.ownStatus !== 'exempt') || report || versions.length)}}">
       <weekly-fields schema="{{selected.schema}}" answers="{{answers}}" selected-fields="{{selectedFields}}" files="{{files}}" image-urls="{{imageURLs}}" period-id="{{selected.id}}" form-key="{{selected.formKey}}" readonly="{{!own || !selected.canEdit}}" disabled="{{busy}}" bindchange="answersChange" binduploading="formUpload" bindfile="fieldFile" />
-      <view wx:if="{{own}}" class="submission-footer"><text wx:if="{{saveState}}" class="meta save-state">{{saveState}}</text><button wx:if="{{saveState === '自动保存失败'}}" class="secondary wide" bindtap="retrySave" disabled="{{busy || formUploading}}">重试自动保存</button><view class="submission-actions"><button class="secondary" bindtap="previewSubmission" loading="{{previewing}}" disabled="{{busy || formUploading || previewing}}">效果预览</button><button wx:if="{{selected.canEdit}}" class="primary" bindtap="submit" loading="{{busy}}" disabled="{{busy || formUploading || previewing || (report && report.status === 'submitted' && !report.hasChanges && saveState !== '正在自动保存…')}}">{{report && report.status === 'submitted' ? '重新提交' : selected.timing === 'missing' ? '补交周报' : '提交周报'}}</button></view></view>
+      <view wx:if="{{own}}" class="submission-footer"><text wx:if="{{saveState}}" class="meta save-state">{{saveState}}</text><button wx:if="{{saveState === '自动保存失败'}}" class="secondary wide" bindtap="retrySave" disabled="{{busy || formUploading}}">重试自动保存</button><view class="submission-actions"><button class="secondary" bindtap="previewSubmission" loading="{{previewing}}" disabled="{{busy || formUploading || previewing}}">效果预览</button><button wx:if="{{selected.canEdit}}" class="{{practiceFocus === 'submit' ? 'guide-target' : ''}} primary" bindtap="submit" loading="{{busy}}" disabled="{{busy || formUploading || previewing || (report && report.status === 'submitted' && !report.hasChanges && saveState !== '正在自动保存…')}}">{{report && report.status === 'submitted' ? '重新提交' : selected.timing === 'missing' ? '补交周报' : '提交周报'}}</button></view></view>
     </block>
     <view wx:elif="{{(!isLeader || !own || (selected.required && selected.missingAtMs)) && (!own || (selected.ownStatus !== 'outside' && selected.ownStatus !== 'exempt') || report || versions.length)}}" class="card">
       <view class="heading"><text class="section-title">周报文件</text></view>
@@ -73,7 +73,7 @@
         <view class="file-actions"><button class="text-button" data-id="{{item.id}}" bindtap="useFile" disabled="{{busy}}">查看</button><button wx:if="{{own && selected.canEdit}}" class="text-button danger" data-id="{{item.id}}" bindtap="removeFile" disabled="{{busy || saveState === '自动保存失败'}}">移除</button><button wx:else class="text-button" data-id="{{item.id}}" data-share="1" bindtap="useFile" disabled="{{busy}}">下载</button></view>
       </view>
       <button wx:if="{{own && selected.canEdit && files.length < 5}}" class="upload-button" bindtap="addFiles" disabled="{{busy || saveState === '自动保存失败'}}">＋ 上传文件</button>
-      <view wx:if="{{own}}" class="submission-footer"><text wx:if="{{saveState}}" class="meta save-state">{{saveState}}</text><button wx:if="{{saveState === '自动保存失败'}}" class="secondary wide" bindtap="retrySave" disabled="{{busy}}">重试自动保存</button><view class="submission-actions"><button class="secondary" bindtap="previewSubmission" loading="{{previewing}}" disabled="{{busy || previewing}}">效果预览</button><button wx:if="{{selected.canEdit}}" class="primary" bindtap="submit" loading="{{busy}}" disabled="{{busy || previewing || !files.length || saveState === '自动保存失败' || (report && report.status === 'submitted' && !report.hasChanges)}}">{{report && report.status === 'submitted' ? '重新提交' : selected.timing === 'missing' ? '补交周报' : '提交周报'}}</button></view></view>
+      <view wx:if="{{own}}" class="submission-footer"><text wx:if="{{saveState}}" class="meta save-state">{{saveState}}</text><button wx:if="{{saveState === '自动保存失败'}}" class="secondary wide" bindtap="retrySave" disabled="{{busy}}">重试自动保存</button><view class="submission-actions"><button class="secondary" bindtap="previewSubmission" loading="{{previewing}}" disabled="{{busy || previewing}}">效果预览</button><button wx:if="{{selected.canEdit}}" class="{{practiceFocus === 'submit' ? 'guide-target' : ''}} primary" bindtap="submit" loading="{{busy}}" disabled="{{busy || previewing || !files.length || saveState === '自动保存失败' || (report && report.status === 'submitted' && !report.hasChanges)}}">{{report && report.status === 'submitted' ? '重新提交' : selected.timing === 'missing' ? '补交周报' : '提交周报'}}</button></view></view>
     </view>
     <view wx:if="{{versions.length}}" class="card">
       <text class="section-title">提交记录</text>
@@ -96,7 +96,7 @@
     <view class="team-list"><text wx:if="{{!filteredRows.length}}" class="card empty">暂无记录</text>
       <view wx:for="{{filteredRows}}" wx:key="id" class="card team-entry">
         <view class="team-row"><view class="file-info"><view class="team-member-name"><view class="member-symbol"><imc-icon name="user" tone="muted" size="{{17}}" /></view><text class="row-title">{{item.name}}</text></view><text wx:if="{{item.status === 'submitted'}}" class="meta">{{item.dateLabel}}</text><text wx:if="{{item.exemption}}" class="meta">{{item.exemption}}</text></view><text class="badge {{item.status === 'submitted' ? 'success' : ''}}">{{item.statusLabel}}</text></view>
-        <button wx:if="{{selected.schema && item.status === 'submitted'}}" class="text-button team-read-button" data-id="{{item.id}}" bindtap="toggleTeamContent" disabled="{{busy}}">{{item.expanded ? '收起周报' : '查看周报'}}</button>
+        <button wx:if="{{selected.schema && item.status === 'submitted'}}" class="{{practiceFocus === 'toggleTeamContent' ? 'guide-target' : ''}} text-button team-read-button" data-id="{{item.id}}" bindtap="toggleTeamContent" disabled="{{busy}}">{{item.expanded ? '收起周报' : '查看周报'}}</button>
         <view wx:if="{{item.expanded && item.detail}}" class="team-content"><weekly-fields schema="{{selected.schema}}" answers="{{item.detail.report.answers}}" selected-fields="{{item.detail.report.selectedFields}}" files="{{item.detail.report.files}}" image-urls="{{item.detail.imageURLs}}" readonly embedded bindfile="fieldFile" /></view>
         <block wx:if="{{!selected.schema}}"><view wx:for="{{item.files}}" wx:for-item="file" wx:key="id" class="file-row"><text class="file-name">{{file.name}}</text><view class="file-actions"><button class="text-button" data-id="{{file.id}}" bindtap="useFile" disabled="{{busy}}">查看</button><button class="text-button" data-id="{{file.id}}" data-share="1" bindtap="useFile" disabled="{{busy}}">下载</button></view></view></block>
       </view>
@@ -127,7 +127,7 @@
     <view class="card"><view class="section-title"><text>应交成员</text></view><input class="input member-search" value="{{memberQuery}}" bindinput="searchMembers" placeholder="搜索成员" />
       <view wx:for="{{shownMembers}}" wx:key="id" class="member-item"><button class="member-select" data-id="{{item.id}}" bindtap="toggleMember" disabled="{{busy}}"><text class="check {{item.selected ? 'checked' : ''}}">{{item.selected ? '✓' : ''}}</text><text>{{item.name}}</text></button><input wx:if="{{item.selected}}" class="input exemption" value="{{item.exempt}}" data-id="{{item.id}}" bindinput="exemptionInput" maxlength="80" placeholder="免交原因（选填）" disabled="{{busy}}" /></view>
     </view>
-    <view class="period-form-footer"><button class="primary wide" bindtap="savePeriod" disabled="{{busy}}" loading="{{busy}}">{{form.scheduled ? '保存定时发布' : form.revision ? '更新周期' : '发布周报'}}</button></view>
+    <view class="period-form-footer"><button class="{{practiceFocus === 'savePeriod' ? 'guide-target' : ''}} primary wide" bindtap="savePeriod" disabled="{{busy}}" loading="{{busy}}">{{form.scheduled ? '保存定时发布' : form.revision ? '更新周期' : '发布周报'}}</button></view>
     <button wx:if="{{form.revision && form.status === 'scheduled'}}" class="secondary wide danger" bindtap="cancelScheduled" disabled="{{busy}}">取消定时发布</button>
   </block>
   <view wx:if="{{actionError}}" class="error action-error">{{actionError}}</view>

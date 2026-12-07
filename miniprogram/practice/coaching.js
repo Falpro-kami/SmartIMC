@@ -1,0 +1,119 @@
+// Each target is the event bound to an existing business control in WXML.
+function cue(flow, d, kind) {
+  const mode = d.mode;
+  if ((kind === 'pages/module/index' && !d.adminMode) || kind === 'pages/assistant/index') return;
+  switch (flow) {
+    case 'inbox':
+      if (d.visibleMessages?.some((r) => r.expanded))
+        return ['openMessage', '点「查看相关内容」，打开这条消息对应的示例业务。'];
+      return d.filter === 'unread'
+        ? ['toggleMessage', '点第一条未读消息，展开正文。']
+        : ['changeFilter', '点「未读」，看看哪些提醒还没处理。'];
+    case 'notice':
+    case 'notice-publish':
+      if (mode === 'edit') return ['saveAnnouncement', '填写标题和正文，再点发布。'];
+      if (mode === 'detail') return ['', '这里是公告正文。看完可以进入下一流程。'];
+      return flow === 'notice'
+        ? ['selectAnnouncement', '点置顶公告，查看设备校准安排。']
+        : ['newAnnouncement', '点发布公告，试着写一条团队通知。'];
+    case 'report':
+    case 'report-review':
+    case 'report-publish':
+      if (mode === 'form') return ['savePeriod', '选择模板，设置晚交和缺交时间，再保存发布计划。'];
+      if (mode === 'team') return ['toggleTeamContent', '筛选提交状态，点「查看周报」展开成员填写的内容。'];
+      if (mode === 'preview') return ['', '这里是提交效果，点「返回填写」可以继续编辑。'];
+      if (mode === 'detail')
+        return d.report?.status === 'submitted'
+          ? ['', '示例周报已提交，可以继续下一流程。']
+          : ['submit', '填写实验次数和进展，可预览或提交这份示例周报。'];
+      return flow === 'report-review'
+        ? ['teamFromList', '点「团队提交」，查看成员明细。']
+        : flow === 'report-publish'
+          ? ['newPeriod', '点「发布周报」，设置本期周期。']
+          : ['enterPeriod', '点「填写周报」，打开本期表单。'];
+    case 'approve':
+    case 'track':
+    case 'leave':
+      if (kind === 'pages/approvals/index') return ['openApproval', '点请假记录，查看申请详情和审批人。'];
+      if (mode === 'new') return ['submit', '选日期、填事由，检查审批人后提交。'];
+      if (mode === 'detail')
+        return d.detail?.canReview
+          ? ['openAction', '核对请假时段和事由，再选择审批结果。']
+          : ['', '这里可以看到申请人、审批人和处理状态。'];
+      return ['newRequest', '点「发起请假」，填写一条示例申请。'];
+    case 'verify':
+    case 'expense':
+      if (mode === 'form') return ['submit', '核对预置发票，填写金额和用途，再提交。'];
+      if (mode === 'detail')
+        return flow === 'verify'
+          ? ['saveProgress', '查看票据，选择并保存处理进度。']
+          : ['', '这里显示报销金额、进度和随附发票。'];
+      return flow === 'verify'
+        ? ['openClaim', '点报销记录的详情，核对材料。']
+        : ['startForm', '点「提交报销」打开申请单。'];
+    case 'library':
+    case 'drive':
+      if (mode === 'detail')
+        return d.fileTitle ? ['', '这里是示例附件的内容。'] : ['previewFile', '点附件名称查看校准说明。'];
+      if (flow === 'library') return ['open', '试试搜索「天平」，再点开资料卡片。'];
+      if (d.category !== '团队云盘') return ['chooseFilter', '点左侧「团队云盘」。'];
+      return d.driveFiles?.length
+        ? ['open', '点刚上传的示例文件查看详情。']
+        : ['uploadDriveFiles', '点「上传」，用预置文件体验上传结果。'];
+    case 'share':
+    case 'share-review':
+      if (kind === 'sharing-feed') return ['schedule', '点「值班安排」查看本周的分享任务。'];
+      if (mode === 'detail')
+        return d.selected?.canUpload
+          ? ['submit', '填写分享主题，确认示例附件后提交。']
+          : d.selected?.canReview
+            ? ['review', '阅读稿件，填写意见并选择审核结果。']
+            : ['', '这里显示投稿的最新审核状态。'];
+      return ['openTask', '点本周的任务，查看投稿或审批详情。'];
+    case 'contest':
+    case 'contest-manage':
+      if (mode === 'editor') return ['saveEvent', '填写赛事名称，选择示例封面和介绍文件，再发布。'];
+      if (mode === 'detail')
+        return d.tab === 'teams'
+          ? ['register', '填写组名，勾选成员。示例报名通过后可到作品页提交。']
+          : d.tab === 'works'
+            ? ['chooseWork', '选择一份示例作品，再点提交。']
+            : ['changeTab', '点「组队报名」查看队伍信息。'];
+      return flow === 'contest'
+        ? ['openEvent', '点赛事卡片，查看赛事介绍。']
+        : ['editEvent', '点「发布赛事」填写比赛安排。'];
+    case 'device':
+      return kind.endsWith('/detail')
+        ? ['', '在设备详情核对位置、状态和编号。']
+        : ['openDetail', '点电子天平，查看设备位置和使用状态。'];
+    case 'chat':
+      return d.turns?.length
+        ? ['openSource', '点回答下方的来源，打开设备详情。']
+        : ['input', '输入「电子天平在哪里？」并发送，体验带引用的回答。'];
+    case 'contact':
+      return ['onContactInput', '在示例名片填写邮箱，然后保存。'];
+    case 'directory':
+      return ['', '在成员姓名下查看联系方式，右侧是成员当前状态。'];
+    case 'settings':
+      return ['changeAssistantBubble', '试着切换「显示IMC助手」，观察开关状态。'];
+    case 'members':
+      return d.editor
+        ? ['saveMember', '选「已加入」，按岗位勾选角色后保存。']
+        : ['openEditor', '点示例申请人，查看成员状态和角色。'];
+    case 'backup':
+      return d.exportedId
+        ? ['exportBackup', '点「导出备份」完成演练。']
+        : ['downloadBackup', '在备份记录中点「下载备份」。'];
+    case 'expiry':
+      return ['', '在云服务卡片核对套餐、到期日期和自动续费状态。'];
+  }
+}
+function update(view, kind, flow) {
+  const next = cue(flow, view.data, kind);
+  if (!next) return;
+  const [focus, hint] = next;
+  if (view.data.practiceFocus === focus && view.data.practiceHint === hint) return;
+  view.setData({ practiceFocus: focus, practiceHint: hint });
+  if (view.triggerEvent) view.triggerEvent('practiceguide', { hint });
+}
+module.exports = { update };

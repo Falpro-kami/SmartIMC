@@ -1,3 +1,4 @@
+@import "../../practice/focus.wxss";
 @import "../../styles/list.wxss";
 
 /* 紧凑速览：连续白底列表；标题、摘要和时间常显，正文与操作按需展开。 */

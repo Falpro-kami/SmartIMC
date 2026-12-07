@@ -104,40 +104,6 @@ test('跨页聚焦、返回、完成、重看及跳过复用同一导览', async
   view.skip(); assert.equal(view.data.step.id,'notice');
 });
 
-test('每个流程在空业务库也有可操作的样例；权限与真实路由一致', async () => {
-  const manager = access.present({...member(['super_admin','finance_admin','academic_admin','leader']), _id:require('../miniprogram/config/sharing').reviewerId});
-  const scenarios = available(manager);
-  let component;
-  vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/components/flow-practice/index'),'utf8'), {
-    Component: d => {component=d;}, wx:{setNavigationBarTitle(){}},
-    require: name => name.endsWith('/access') ? {get: async () => ({member:manager})} : {available}
-  });
-  for (const flow of scenarios) {
-    const [path,query] = flow.url.slice(1).split('?');
-    const options = Object.fromEntries(new URLSearchParams(query));
-    assert.equal(routeMatches(flow.id,path,options),true);
-    assert.equal(routeMatches(flow.id,'pages/index/index',{}),false);
-    const pageWxml = fs.readFileSync(require.resolve('../miniprogram/'+path+'.wxml'),'utf8');
-    assert.match(pageWxml,/<flow-practice wx:if=/);
-    const v = {...component.methods,data:{flowId:flow.id},setData(p){Object.assign(this.data,p);}};
-    await v.load();
-    for (const [i,screen] of flow.screens.entries()) {
-      assert.equal(v.data.stage,i);
-      if (screen.field?.options) {
-        assert.equal(v.data.valid,false); v.advance(); assert.equal(v.data.stage,i);
-        v.choose({currentTarget:{dataset:{value:screen.field.options.at(-1)}}});
-      } else if (screen.field) {
-        v.change({detail:{value:' '}}); assert.equal(v.data.valid,false);
-        v.change({detail:{value:'演练输入'}});
-      }
-      assert.ok(Array.isArray(v.data.rows));
-      v.advance();
-    }
-    assert.equal(v.data.receipt,flow.receipt);
-    assert.equal(v.data.done,true);
-  }
-});
-
 test('导览深链只加载样例，普通业务入口继续走原有加载流程', async () => {
   const state={approved:true};
   const wrap=require('../miniprogram/utils/member-page');

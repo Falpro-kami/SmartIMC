@@ -1,6 +1,6 @@
 const home = require('../../services/home');
 function newId() { return 'ann_' + Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join(''); }
-Component({
+Component(require('../../practice/component')('team-announcements', {
   properties: { initialId: { type: String, value: '' }, compose: { type: Boolean, value: false } },
   data: { mode: 'list', loading: true, saving: false, error: '', formError: '', announcements: [], hasMore: false,
     canManage: false, selected: null, draft: null },
@@ -117,4 +117,4 @@ Component({
       return this.loadAnnouncements();
     }
   }
-});
+}));

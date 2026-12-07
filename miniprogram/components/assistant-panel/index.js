@@ -41,7 +41,7 @@ function presentTurn(turn) {
   return view;
 }
 
-Component({
+Component(require('../../practice/component')('assistant-panel', {
   properties: { floating: Boolean, closing: Boolean, leftDocked: Boolean, headerBottom: Number },
   data: { panelStyle: '', history: false, threadList: [], loadingList: false, listError: '', moreThreads: false,
     turns: [], pending: '', pendingLabel: '', pendingDuration: '', expandedTurnId: '', partialReply: '', partialBlocks: [],
@@ -196,4 +196,4 @@ Component({
     },
     collapse() { this.dismissKeyboard(); this.triggerEvent('collapse'); }
   }
-});
+}));
