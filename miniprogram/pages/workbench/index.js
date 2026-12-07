@@ -22,6 +22,10 @@ const GROUPS = [
   }
 ];
 const TOOLS = GROUPS.flatMap(group => group.tools);
+const applicationGroups = GROUPS.map(group => ({
+  ...group,
+  tools: group.tools.map(tool => ({ ...tool, arrivalDelay: TOOLS.indexOf(tool) * 75 }))
+}));
 Page(require('../../utils/member-page')({
   tabArrivalEnd(event) {
     if (event.target.id === event.currentTarget.id && event.detail.animationName === 'imc-tab-arrive') this.selectComponent('#quick-guide')?.align();
@@ -30,7 +34,7 @@ Page(require('../../utils/member-page')({
     this.selectComponent('#assistant-bubble')?.setHeaderBottom(event.detail.bottom);
     this.selectComponent('#quick-guide')?.align();
   },
-  data: { applicationGroups: GROUPS },
+  data: { applicationGroups },
 
   onHide() { this.setData({ tabInView: false }); },
   onShow() {

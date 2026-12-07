@@ -16,8 +16,10 @@
         data-id="{{tool.id}}"
         bindtap="openTool"
       >
-        <image class="tool-icon" src="{{tool.icon}}" mode="aspectFit" />
-        <text class="tool-label">{{tool.name}}</text>
+        <view class="tool-face" style="animation-delay:{{tool.arrivalDelay}}ms">
+          <image class="tool-icon" src="{{tool.icon}}" mode="aspectFit" />
+          <text class="tool-label">{{tool.name}}</text>
+        </view>
       </button>
     </view>
   </view>

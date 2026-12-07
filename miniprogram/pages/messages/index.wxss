@@ -3,10 +3,10 @@
 .message-fold-clip{min-height:0;overflow:hidden}
 .message-fold.closing{pointer-events:none;display:none}
   .message-fold.opening,.message-fold.closing{display:grid;grid-template-rows:1fr}
-  .message-fold.opening{animation:message-unfold 450ms cubic-bezier(.2,.75,.25,1)}
-  .message-fold.closing{animation:message-fold 230ms ease-in both}
-  .selection-box{animation:selection-enter 220ms ease-out;transition:background-color 190ms,border-color 190ms}
-.message-fold.opening .message-details{animation:message-detail-in 430ms cubic-bezier(.16,.8,.25,1)}
+  .message-fold.opening{animation:message-unfold 500ms cubic-bezier(.2,.75,.25,1)}
+  .message-fold.closing{animation:message-fold 250ms ease-in both}
+  .selection-box{animation:selection-enter 240ms ease-out;transition:background-color 210ms,border-color 210ms}
+.message-fold.opening .message-details{animation:message-detail-in 470ms cubic-bezier(.16,.8,.25,1)}
 @keyframes message-detail-in{from{opacity:.2;transform:translateY(-9px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.message-fold.opening,.message-fold.opening .message-details,.selection-box{animation:none}.message-fold.closing{display:none}}
 @keyframes message-unfold{from{grid-template-rows:0fr;opacity:.2}to{grid-template-rows:1fr;opacity:1}}
@@ -26,7 +26,7 @@ page { background: #ffffff; }
 .message-filters::before{content:"";position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);background:#fff;border-radius:6px;box-shadow:0 1px 4px rgba(38,58,92,.07);pointer-events:none}
 .message-filters.on-unread::before{transform:translateX(100%)}
 .message-filters .filter-button{position:relative;margin:0;background:transparent;box-shadow:none}
-@media (prefers-reduced-motion:no-preference){.message-filters::before{transition:transform 300ms cubic-bezier(.2,.8,.24,1)}}
+@media (prefers-reduced-motion:no-preference){.message-filters::before{transition:transform 330ms cubic-bezier(.2,.8,.24,1)}}
 .mark-read { min-height: 44px; margin: 0; padding: 0; background: transparent; color: #2860cf; font-size: 12px; line-height: 44px; text-align: right; white-space: nowrap; }
 .mark-all { min-width: 52px; flex-shrink: 0; }
 .mark-read[disabled] { color: #8490a0; opacity: 1; }

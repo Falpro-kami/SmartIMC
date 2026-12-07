@@ -6,18 +6,22 @@
 .tool-entry { display: flex; box-sizing: border-box; flex: 0 0 25%; flex-direction: column; align-items: center; justify-content: flex-start; width: 25%; min-width: 0; min-height: 81px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: transparent; color: #101b2b; font-weight: 400; line-height: 1.5; text-align: center; }
 .tool-entry::after { border: 0; }
 .tool-entry--pressed { background: #f4f6fb; }
-@media (prefers-reduced-motion:no-preference){
-  .app-section {animation:workbench-arrive 370ms cubic-bezier(.16,.8,.24,1) backwards}
-  .app-section:nth-child(2){animation-delay:32ms}.app-section:nth-child(3){animation-delay:64ms}
+.tool-face { display:flex; width:100%; flex-direction:column; align-items:center; transform-origin:50% 80%; }
+.tab-arrive .tool-face { animation:tool-pop-in 540ms cubic-bezier(.22,.72,.25,1) backwards; }
+@keyframes tool-pop-in {
+  0% { opacity:.12; transform:translateY(16px) scale(.77); }
+  52% { opacity:1; transform:translateY(-5px) scale(1.07); }
+  76% { transform:translateY(1px) scale(.985); }
+  100% { opacity:1; transform:none; }
 }
-@keyframes workbench-arrive{from{opacity:.55;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce) { .tab-arrive .tool-face {animation:none;} }
 .tool-icon { display: block; width: 52px; height: 52px; }
 .tool-label { display: block; margin-top: 9px; font-size: 14px; line-height: 20px; white-space: nowrap; word-break: keep-all; }
 @media (max-width: 350px) { .workbench-page { padding-left: 12px; padding-right: 12px; } .app-section { padding-left: 8px; padding-right: 8px; } .tool-label { font-size: 13px; } }
 
 .tool-entry { position:relative; }
-.tool-entry::before { content:""; position:absolute; inset:4px; pointer-events:none; border-radius:14px; background:rgba(59,116,221,.1); opacity:0; transform:scale(.64); transition:transform 400ms ease-out,opacity 370ms ease-out; }
-.tool-entry--pressed::before { opacity:1; transform:scale(1); transition-duration:100ms; }
-.tool-icon { transition:transform 420ms cubic-bezier(.17,.88,.22,1.35); }
+.tool-entry::before { content:""; position:absolute; inset:4px; pointer-events:none; border-radius:14px; background:rgba(59,116,221,.1); opacity:0; transform:scale(.64); transition:transform 440ms ease-out,opacity 410ms ease-out; }
+.tool-entry--pressed::before { opacity:1; transform:scale(1); transition-duration:110ms; }
+.tool-icon { transition:transform 460ms cubic-bezier(.17,.88,.22,1.35); }
 .tool-entry--pressed .tool-icon { transform:translateY(-3px) scale(.88) rotate(-4deg); }
 @media (prefers-reduced-motion:reduce){.tool-entry::before,.tool-icon{transition:none}.tool-entry--pressed .tool-icon{transform:none}}

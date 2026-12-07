@@ -3,17 +3,17 @@
   .button-hover{opacity:.82}
   .request-row:active,.member-row:active,.library-entry:active,.event-card:active{transform:scale(.99)}
   .request-row,.member-row,.library-entry,.event-card,.filter,.approval-tab,.text-button,.panel-action,.guide-action{
-    transition:transform 210ms cubic-bezier(.2,.75,.25,1),color 240ms ease-out,background-color 240ms ease-out
+    transition:transform 230ms cubic-bezier(.2,.75,.25,1),color 260ms ease-out,background-color 260ms ease-out
   }
   .primary,.secondary,.primary-action,.admin-primary,.admin-secondary,.text-action,.action-button,.filter-button,.category-tab,.file-preview,.tool-icon,.entry-row,.home-row,.claim-row,.message-summary,.panel-send,.portrait-stack {
-    transition:transform 210ms cubic-bezier(.2,.75,.25,1),background-color 240ms ease-out,color 240ms ease-out;
+    transition:transform 230ms cubic-bezier(.2,.75,.25,1),background-color 260ms ease-out,color 260ms ease-out;
   }
   .primary:active,.secondary:active,.primary-action:active,.admin-primary:active,.admin-secondary:active,.action-button:active,.panel-send:active {transform:scale(.97)}
   .entry-row:active,.claim-row:active,.home-row:active,.file-preview:active,.message-summary:active {transform:scale(.99)}
   .tool-entry--pressed .tool-icon {transform:translateY(1px) scale(.92)}
   .filter-button:active,.category-tab:active,.text-action:active {transform:scale(.96)}
   .backup-password,.field,.leave-field,.leave-textarea,.knowledge-search,.panel-composer,.input {
-    transition:border-color 240ms ease-out,box-shadow 240ms ease-out;
+    transition:border-color 260ms ease-out,box-shadow 260ms ease-out;
   }
   .backup-password:focus,.field:focus-within,.leave-field:focus-within,.leave-textarea:focus,.knowledge-search:focus-within,.panel-composer:focus-within,.input:focus {
     border-color:#92afe1;box-shadow:0 0 0 2px rgba(78,119,185,.12)
@@ -22,11 +22,11 @@
 
 /* WeChat supplies button-hover on native button presses, including touch devices. */
 .primary, .primary-action, .secondary, .action-button, .request-row, .section-link, .file-preview, .library-entry, .category-tab {
-  transition:transform 350ms cubic-bezier(.18,.84,.24,1.18), background-color 260ms ease-out;
+  transition:transform 390ms cubic-bezier(.18,.84,.24,1.18), background-color 290ms ease-out;
 }
 .primary.button-hover, .primary-action.button-hover, .secondary.button-hover, .action-button.button-hover { transform:scale(.955); }
 .request-row.button-hover, .file-preview.button-hover, .library-entry.button-hover { transform:translateY(1px) scale(.982); }
-.category-tab.current { animation:category-select 380ms ease-out; }
+.category-tab.current { animation:category-select 420ms ease-out; }
 @keyframes category-select { from{transform:scale(.92)} 65%{transform:scale(1.035)} to{transform:none} }
 @media (prefers-reduced-motion:reduce) {
   .primary, .primary-action, .secondary, .action-button, .request-row, .section-link, .file-preview, .library-entry, .category-tab {transition:none}
