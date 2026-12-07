@@ -69,13 +69,13 @@ Page(require('../../utils/member-page')({
     this.setData({ ...patch, messages, visibleMessages, selectedCount, allSelected: selectedCount > 0 && selectedCount === visibleMessages.length,
       unreadCount, unreadLabel: unreadCount ? unreadCount > 99 ? '99+' : String(unreadCount) : '',
       hasUnread: unreadCount > 0, allCountLabel: this._loaded ? `${messages.length}${next.hasMore ? '+' : ''}` : '' });
+    if (this._practiceInbox) require('../../practice/coaching').update(this,this.route,'inbox');
   },
   changeFilter(event) {
     if (this.data.selecting) return;
     const filter = event.currentTarget.dataset.filter;
     if (!['all', 'unread'].includes(filter) || filter === this.data.filter) return;
     this.updateView({ filter });
-    if (this._practiceInbox) require('../../practice/coaching').update(this,this.route,'inbox');
     return this.ensureUnread();
   },
   toggleMessage(event) {
@@ -89,7 +89,6 @@ Page(require('../../utils/member-page')({
     }
     this._expandedId = this._expandedId === id ? '' : id;
     this.updateView();
-    if (this._practiceInbox) require('../../practice/coaching').update(this,this.route,'inbox');
     if (this._expandedId === id) return this.resolveTarget(id);
   },
   toggleSelection() {

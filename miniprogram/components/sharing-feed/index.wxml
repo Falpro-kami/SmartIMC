@@ -5,3 +5,4 @@
 <view wx:elif="{{error}}" class="state"><text>{{error}}</text><button bindtap="retry">重试</button></view>
 <view wx:elif="{{!count}}" class="state">暂无已发布的分享</view>
 <button wx:elif="{{next}}" class="more" bindtap="more">查看更多分享</button>
+<guide-callout id="guide-callout" wx:if="{{practiceFlow && practiceFocus}}" focus="{{practiceFocus}}" flow="{{practiceFlow}}" />

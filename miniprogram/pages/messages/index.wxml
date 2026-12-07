@@ -51,3 +51,4 @@
   </view>
 </block>
 <membership-gate wx:elif="{{!membershipAllowed}}" />
+<guide-callout id="guide-callout" wx:if="{{practiceFocus && practiceReady && membershipAllowed}}" focus="{{practiceFocus}}" flow="{{practiceFlow}}" />

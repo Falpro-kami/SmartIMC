@@ -283,3 +283,4 @@
     </view>
   </block>
 </view>
+<guide-callout id="guide-callout" wx:if="{{practiceFlow && practiceFocus}}" focus="{{practiceFocus}}" flow="{{practiceFlow}}" />

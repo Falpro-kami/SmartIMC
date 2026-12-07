@@ -1,5 +1,6 @@
 const access = require('../../services/access');
 const { stepsFor } = require('../../utils/quick-guide');
+const {entryLabel} = require('../../practice/callout');
 
 // The three tabs have separate page instances. Keep one cursor while switching tabs.
 let tour = null;
@@ -72,7 +73,7 @@ Component({
       if (!tour || !this.visible()) return;
       const epoch = ++this._epoch, step = tour.steps[tour.index];
       clearTimeout(this._timer);
-      this.setData({ step, number: tour.index + 1, total: tour.steps.length, fallback:false, ring: '', position: 'lower' },
+      this.setData({ step, number: tour.index + 1, total: tour.steps.length, fallback:false, ring: '', calloutAnchor:null, position: 'lower' },
         () => this.measure(step, epoch, 0));
     },
     measure(step, epoch, attempt) {
@@ -101,8 +102,11 @@ Component({
         }
         const top = Math.max(rect.top - 3, sticky), bottom = Math.min(rect.bottom + 3, height);
         if (bottom <= top) { retry(); return; }
-        this.setData({ ring: 'left:' + Math.max(3, rect.left - 3) + 'px;top:' + top + 'px;width:' +
-          Math.min(rect.width + 6, win.windowWidth - 6) + 'px;height:' + (bottom - top) + 'px;',
+        const left = Math.max(3, rect.left - 3), right = Math.min(win.windowWidth - 3, rect.left + rect.width + 3);
+        this.setData({ ring: 'left:' + left + 'px;top:' + top + 'px;width:' +
+          (right - left) + 'px;height:' + (bottom - top) + 'px;',
+          calloutAnchor:{left, right, top, bottom, width:right-left, height:bottom-top},
+          calloutLabel:entryLabel(step.target),
           position: top - 64 > height - bottom ? 'upper' : 'lower' });
       });
     },

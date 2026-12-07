@@ -28,3 +28,4 @@
   </block>
   <content-skeleton wx:if="{{loading}}" layout="{{mode === 'list' && announcements.length ? 'progress' : 'rows'}}" label="正在读取内容" />
 </view>
+<guide-callout id="guide-callout" wx:if="{{practiceFlow && practiceFocus}}" focus="{{practiceFocus}}" flow="{{practiceFlow}}" />

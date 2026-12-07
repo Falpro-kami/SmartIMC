@@ -160,3 +160,4 @@
   <button wx:if="{{mode !== 'list' && more && !loading && !selectedVersion}}" class="text-action more" bindtap="loadMore">加载更多</button>
 </view>
 <membership-gate wx:elif="{{!membershipAllowed}}" />
+<guide-callout id="guide-callout" wx:if="{{practiceFocus && practiceReady && membershipAllowed}}" focus="{{practiceFocus}}" flow="{{practiceFlow}}" />

@@ -28,6 +28,9 @@ module.exports = function withPractice(kind, definition) {
     lifetimes: wrap(definition.lifetimes, true),
     pageLifetimes: wrap(definition.pageLifetimes, true),
     observers: wrap(definition.observers, true),
-    methods: wrap(definition.methods, false)
+    methods: {
+      ...wrap(definition.methods, false),
+      guideScrolled() { if (this.data.practiceFocus) this.selectComponent('#guide-callout')?.schedule(); }
+    }
   };
 };

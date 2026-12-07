@@ -36,7 +36,10 @@ function cue(flow, d, kind) {
     case 'track':
     case 'leave':
       if (kind === 'pages/approvals/index') return ['openApproval', '点请假记录，查看申请详情和审批人。'];
-      if (mode === 'new') return ['submit', '选日期、填事由，检查审批人后提交。'];
+      if (d.dialog) return d.dialog !== 'reassign' && !d.note
+        ? ['updateNote', '填写此次处理的原因。'] : ['confirmAction', '核对信息后确认提交。'];
+      if (mode === 'new') return d.form?.reason
+        ? ['submit', '核对请假日期和审批人后提交。'] : ['leaveReason', '选好日期，再填写请假事由。'];
       if (mode === 'detail')
         return d.detail?.canReview
           ? ['openAction', '核对请假时段和事由，再选择审批结果。']
@@ -74,10 +77,15 @@ function cue(flow, d, kind) {
       return ['openTask', '点本周的任务，查看投稿或审批详情。'];
     case 'contest':
     case 'contest-manage':
-      if (mode === 'editor') return ['saveEvent', '填写赛事名称，选择示例封面和介绍文件，再发布。'];
+      if (mode === 'editor') {
+        if (!d.form?.name) return ['eventName', '填写本次赛事的名称。'];
+        if (!d.form.cover) return ['eventCover', '选择一张示例封面。'];
+        if (!d.form.intro) return ['eventIntro', '选择赛事介绍文件。'];
+        return ['saveEvent', '核对时间和资料后发布赛事。'];
+      }
       if (mode === 'detail')
         return d.tab === 'teams'
-          ? ['register', '填写组名，勾选成员。示例报名通过后可到作品页提交。']
+          ? (d.groupName ? ['register', '勾选队员后确认报名。'] : ['groupName', '先填写组名，再勾选队员。'])
           : d.tab === 'works'
             ? (d.draftWork ? ['submitWork', '点「提交最终作品」，完成比赛演练。'] : ['chooseWork', '选择一份示例作品。'])
             : ['changeTab', '点「组队报名」查看队伍信息。'];
@@ -91,7 +99,7 @@ function cue(flow, d, kind) {
     case 'chat':
       return d.turns?.length
         ? ['openSource', '点回答下方的来源，打开设备详情。']
-        : ['input', '输入「电子天平在哪里？」并发送，体验带引用的回答。'];
+        : d.canSend ? ['send', '发送问题，查看带引用的回答。'] : ['input', '输入「电子天平在哪里？」并发送，体验带引用的回答。'];
     case 'contact':
       return ['contactFields', '以后在「我的」打开个人资料，即可在这里填写电话和通知邮箱。看完点「下一流程」。'];
     case 'directory':
@@ -118,7 +126,10 @@ function update(view, kind, flow) {
   if (!next) return;
   const [focus, text] = next;
   const hint = focus ? text : text + ' 看完点「下一流程」。';
-  if (view.data.practiceFocus === focus && view.data.practiceHint === hint) return;
+  if (view.data.practiceFocus === focus && view.data.practiceHint === hint) {
+    view.selectComponent?.('#guide-callout')?.refresh?.();
+    return;
+  }
   view.setData({ practiceFocus: focus, practiceHint: hint });
   if (view.triggerEvent) view.triggerEvent('practiceguide', { hint });
 }

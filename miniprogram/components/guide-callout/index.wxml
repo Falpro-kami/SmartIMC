@@ -1,0 +1,5 @@
+<root-portal wx:if="{{placement}}">
+  <view aria-hidden="true" class="tip {{placement.side}}" style="{{placement.style}}">
+    <view class="pointer" style="{{placement.arrow}}" />{{caption}}
+  </view>
+</root-portal>

@@ -61,6 +61,10 @@ function wrap(definition, service = membership) {
     };
   }
   wrapped.onPracticeGuide = function(event) { if (this.data.practiceFlow && event.detail?.hint) this.setData({practiceHint:event.detail.hint}); };
+  wrapped.onPageScroll = function(event) {
+    this._practiceCallout?.schedule();
+    return definition.onPageScroll?.call(this, event);
+  };
   return wrapped;
 }
 module.exports = wrap;

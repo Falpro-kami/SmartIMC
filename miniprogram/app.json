@@ -21,6 +21,7 @@
   "usingComponents": {
     "flow-practice": "/components/flow-practice/index",
     "guide-controls": "/components/guide-controls/index",
+    "guide-callout": "/components/guide-callout/index",
     "content-skeleton": "/components/content-skeleton/index",
     "membership-gate": "/components/membership-gate/index",
     "imc-icon": "/components/imc-icon/index",

@@ -69,7 +69,7 @@ test('跨页聚焦、返回、完成、重看及跳过复用同一导览', async
   };
   vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/components/quick-guide/index'),'utf8'), {
     wx, Component: value => { definition = value; }, getCurrentPages: () => stack || [page], clearTimeout, setTimeout,
-    require: n => n.endsWith('/access') ? { get: async () => result, finishGuide:async id => marked.push(id) } : {stepsFor}
+    require: n => n.endsWith('/access') ? { get: async () => result, finishGuide:async id => marked.push(id) } : n.endsWith('/callout') ? require('../miniprogram/practice/callout') : {stepsFor}
   });
   const mount = async tab => {
     stack = null;
