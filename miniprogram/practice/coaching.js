@@ -91,7 +91,7 @@ function cue(flow, d, kind) {
         ? ['openSource', '点回答下方的来源，打开设备详情。']
         : ['input', '输入「电子天平在哪里？」并发送，体验带引用的回答。'];
     case 'contact':
-      return ['onContactInput', '在示例名片填写邮箱，然后保存。'];
+      return ['contactFields', '以后在「我的」打开个人资料，即可在这里填写电话和通知邮箱。本步只需看一下位置。'];
     case 'directory':
       return ['', '在成员姓名下查看联系方式，右侧是成员当前状态。'];
     case 'settings':

@@ -136,6 +136,26 @@ Component({
     skip() {
       if (tour && !this._opening && this.visible() && tour.index < tour.steps.length - 1) this.go(tour.index + 1);
     },
+    skipAll() {
+      if (!tour || this._opening || this._switching) return;
+      const session = tour, last = session.steps.length - 1;
+      if (session.index === last) return;
+      if (this._practicingChat) {
+        this._practicingChat = false;
+        const tab = getCurrentPages().find(page => page.route === routeFor(this.data.tab));
+        tab?.selectComponent('#assistant-bubble')?.endPractice();
+      }
+      if (this.visible()) return this.go(last);
+      // A module or nested detail is open above the guiding tab.
+      const previous = session.index;
+      session.index = last;
+      session.returned = '';
+      this._switching = true;
+      wx.switchTab({url:'/' + routeFor(session.steps[last].tab),
+        fail:() => { if (tour === session) session.index = previous; wx.showToast({title:'返回导览失败，请重试',icon:'none'}); },
+        complete:() => { this._switching = false; if (tour === session && session.index === last && this.visible()) this.showStep(); }
+      });
+    },
     finish() {
       if (!tour || !this.visible() || this.data.step?.id !== 'finish' || tour.steps[tour.index]?.id !== 'finish') return;
       const id = tour.id;

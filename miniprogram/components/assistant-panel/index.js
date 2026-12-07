@@ -194,6 +194,7 @@ Component(require('../../practice/component')('assistant-panel', {
       this._keyboard = 0;
       this.place();
     },
+    skipPractice() { require('../../utils/skip-guide')(); },
     collapse() { this.dismissKeyboard(); this.triggerEvent('collapse'); }
   }
 }));

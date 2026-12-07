@@ -102,6 +102,23 @@ test('跨页聚焦、返回、完成、重看及跳过复用同一导览', async
   await view.refresh(true); assert.equal(switched,'/pages/index/index');
   view = await mount('index'); assert.equal(view.data.number,1);
   view.skip(); assert.equal(view.data.step.id,'notice');
+  view.skipAll(); assert.equal(switched,'/pages/profile/index');
+  view = await mount('profile'); assert.equal(view.data.step.id,'finish');
+  view.skipAll(); assert.equal(view.data.step.id,'finish');
+  assert.deepEqual(marked,['guide-user']);
+  await view.refresh(true);
+  view = await mount('index');
+  const tab = page;
+  tab.selectComponent = id => id === '#quick-guide' ? view : null;
+  page = {route:'pages/module/index'};
+  global.getCurrentPages = () => [tab, {route:'pages/messages/index'}, page];
+  try {
+    require('../miniprogram/utils/skip-guide')();
+    assert.equal(switched,'/pages/profile/index');
+    view = await mount('profile');
+    assert.equal(view.data.step.id,'finish');
+    assert.deepEqual(marked,['guide-user']);
+  } finally { delete global.getCurrentPages; }
 });
 
 test('导览深链只加载样例，普通业务入口继续走原有加载流程', async () => {

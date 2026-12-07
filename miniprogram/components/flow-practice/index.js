@@ -1,6 +1,7 @@
 Component({
   properties: {flowId:String, hint:String, nested:Boolean},
   methods: {
+    skipAll() { require('../../utils/skip-guide')(); },
     leave() {
       if (this._leaving) return;
       if (this.data.nested) return wx.navigateBack();

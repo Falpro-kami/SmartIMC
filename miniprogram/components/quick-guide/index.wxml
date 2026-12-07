@@ -3,7 +3,7 @@
   <view wx:elif="{{ring}}" class="focus" style="{{ring}}" />
   <view wx:else class="shade" />
   <view class="card {{position}}" role="dialog" aria-label="{{step.title}}">
-    <view class="top"><text>{{number === total ? '最后一步' : '流程导览'}} · {{number}} / {{total}}</text><button wx:if="{{number < total}}" class="skip" bindtap="skip">跳过本流程</button></view>
+    <view class="top"><text>{{number === total ? '最后一步' : '流程导览'}} · {{number}} / {{total}}</text><view wx:if="{{number < total}}" class="skip-actions"><button class="skip" bindtap="skip">跳过本流程</button><button class="skip" bindtap="skipAll">跳过全部</button></view></view>
     <text class="title">{{step.title}}</text>
     <text class="body">{{step.text}}</text>
     <view class="actions"><button wx:if="{{number > 1 && number < total}}" bindtap="back">上一流程</button><button class="next" bindtap="next">{{number === total ? '知道了，完成导览' : '进入流程'}}</button></view>

@@ -16,4 +16,5 @@
 .card button { font-size:14px; font-weight:500; line-height:36px; padding:0 12px; margin:0; border-radius:8px; background:#fff; color:#42536a; }
 .card button::after { border:0; }
 .card .skip { font-size:13px; padding:0 4px; }
+.skip-actions { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
 .card .next { background:#edf2ff; color:#2454ae; }

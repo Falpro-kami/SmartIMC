@@ -265,8 +265,8 @@ test('管理流程在实操控件中更新示例列表，审批结果返回原�
     run(
       'pages/profile/edit',
       'contact',
-      [['onContactInput', { key: 'email' }, 'demo@example.com'], ['saveProfile']],
-      (d) => !d.showEmailGuide
+      [],
+      (d) => !d.name && !d.email && d.practiceFocus === 'contactFields'
     );
     run(
       'pages/members/index',

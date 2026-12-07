@@ -262,13 +262,7 @@ module.exports = {
     downloadDriveFile: ({ toast }) => toast('已演练下载示例附件')
   },
   'pages/profile/edit': {
-    start: () => ({ name: person.name, initials: '小林', phone: '', email: '', showEmailGuide: true }),
-    onNameInput: setField('name'),
-    onContactInput: ({ key, value, set }) => set({ [key.key]: value }),
-    saveProfile: ({ set, toast, data }) => {
-      set({ showEmailGuide: !data.email });
-      toast('示例资料已保存');
-    }
+    start: () => ({ name: '', initials: '我', teamName: 'IMC', phone: '', email: '', showEmailGuide: true })
   },
   'pages/team-members/index': {
     start: () => ({
