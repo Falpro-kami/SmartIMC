@@ -1,6 +1,6 @@
 <view class="preview-section">
   <view class="preview-heading"><text>团队动态</text><text class="preview-counter">{{current + 1}} / {{slides.length}}</text></view>
-  <swiper class="preview-swiper" current="{{current}}" autoplay="{{autoplay && slides.length > 1}}" interval="5000" duration="500" circular="{{slides.length > 1}}" bindchange="changeSlide">
+  <swiper class="preview-swiper" current="{{current}}" autoplay="{{motionEnabled && autoplay && slides.length > 1}}" interval="5000" duration="{{motionEnabled ? 500 : 0}}" circular="{{slides.length > 1}}" bindchange="changeSlide">
     <swiper-item wx:for="{{slides}}" wx:key="id">
       <button class="preview-card imc-touch" data-id="{{item.id}}" bindtap="openSlide" aria-label="{{item.category + '：' + item.title}}">
         <image class="preview-image" src="{{item.image}}" mode="aspectFill" />

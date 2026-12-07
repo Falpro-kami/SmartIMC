@@ -8,7 +8,7 @@
 .category-tab.current{position:relative}
 .category-tab.current::before{position:absolute;content:"";top:32%;bottom:32%;left:0;width:2px;border-radius:2px;background:#7086a3}
 @media (prefers-reduced-motion:no-preference){
-  .category-tab.current::before{animation:category-mark 320ms ease-out}
+  .category-tab.current::before{animation:var(--imc-animation, category-mark 320ms ease-out)}
 }
 @keyframes category-mark{from{transform:scaleY(.25);opacity:.35}to{transform:scaleY(1);opacity:1}}
 .library-results { min-width: 0; padding: 14px 13px calc(16px + env(safe-area-inset-bottom)); }

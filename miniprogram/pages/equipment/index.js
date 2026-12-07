@@ -104,7 +104,7 @@ Page(require('../../utils/member-page')({
   closeFilter() {
     if (!this.data.filterOpen) return;
     this.setData({ filterOpen: false, filterClosing: true });
-    this._filterTimer = setTimeout(() => this.setData({ filterClosing: false }), 275);
+    this._filterTimer = setTimeout(() => this.setData({ filterClosing: false }), this.data.motionEnabled === false ? 0 : 275);
   },
   stopTap() {},
   setDraftStatus(event) { this.setData({ draftStatus: event.currentTarget.dataset.value }); },

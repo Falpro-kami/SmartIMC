@@ -283,8 +283,9 @@ module.exports = {
     })
   },
   'pages/settings/index': {
-    start: () => ({ view: 'main', assistantBubbleVisible: true }),
-    changeAssistantBubble: ({finish,value}) => finish({assistantBubbleVisible:value}),
+    start: () => ({ view: 'main', assistantBubbleVisible: true, demoMotion:true, bubbleTried:false }),
+    changeAssistantBubble: ({set,value}) => set({assistantBubbleVisible:value, bubbleTried:true}),
+    changeMotion: ({data,set,finish,value}) => (data.bubbleTried ? finish : set)({demoMotion:value}),
     openView: ({ set, key }) => set({ view: key.view })
   },
   'pages/members/index': {

@@ -1,5 +1,6 @@
 const previews = require('../../services/home-previews');
 Component({
+  properties: { motionEnabled:{type:Boolean, value:true} },
   data: { slides: previews.slides(), current: 0, autoplay: true, error: '' },
   lifetimes: {
     attached() { this._visible = true; this.startLive(); this.restoreSlides(); this.load(); },

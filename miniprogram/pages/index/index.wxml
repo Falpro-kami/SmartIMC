@@ -1,7 +1,8 @@
+<page-meta page-style="{{motionStyle}}" />
 <block wx:if="{{membershipAllowed}}">
 <view class="tab-page imc-theme"><user-header id="guide-header" title="首页" bind:layout="assistantHeaderLayout" />
   <view class="home-content {{tabInView ? 'tab-arrive' : ''}}" style="--tab-enter-x:{{tabOffset || 0}}px" bindanimationend="tabArrivalEnd">
-    <home-preview id="home-preview" />
+    <home-preview motion-enabled="{{motionEnabled}}" id="home-preview" />
     <content-skeleton wx:if="{{loading}}" layout="cards" label="正在读取内容" />
     <view wx:elif="{{error}}" class="home-error"><text>{{error}}</text><button class="imc-touch" bindtap="loadHome">重试</button></view>
     <block wx:else>

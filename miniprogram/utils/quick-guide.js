@@ -29,7 +29,7 @@ const flows = [
   flow('chat','profile','assistant',direct('assistant/index'),'用助手查询资料','打开助手，输入一个设备问题，再查看示例回答的引用。'),
   flow('contact','profile','profile',direct('profile/edit'),'个人资料在哪里填写','点开个人资料，看看电话和通知邮箱的填写位置。'),
   flow('directory','profile','directory',direct('team-members/index'),'查找成员联系方式','进入团队名录，核对成员状态、电话或邮箱。'),
-  flow('settings','profile','settings',direct('settings/index'),'调整个人偏好','在设置里找到助手气泡开关，预演显示或隐藏。'),
+  flow('settings','profile','settings',direct('settings/index'),'调整个人偏好','进入通用设置，试用助手气泡和界面动效两个开关。'),
   flow('members','profile','members',direct('members/index'),'审核新成员入组','核对申请人，按岗位授予角色，再确认入组。',permission('members.manage')),
   flow('backup','profile','backup',moduleUrl('data-backup'),'查看与导出备份','从备份记录核对范围，体验导出流程。',permission('members.manage')),
   flow('expiry','profile','expiry',moduleUrl('service-expiry'),'查看云服务到期提醒','核对服务状态、到期日期和续费安排。',permission('members.manage'))

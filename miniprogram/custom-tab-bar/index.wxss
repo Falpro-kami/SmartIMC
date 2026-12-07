@@ -30,24 +30,24 @@
 .tab-selected .tab-icon, .tab-selected .tab-label { color: #2860cf; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .tab-icon-wrap { transition: background-color 240ms ease-out, transform 140ms ease-out; }
+  .tab-icon-wrap { transition: var(--imc-transition, background-color 240ms ease-out, transform 140ms ease-out); }
   .tab-pressed .tab-icon-wrap { transform: scale(.94); }
-  .tab-selected .tab-icon {animation:tab-settle 420ms cubic-bezier(.2,.7,.3,1)}
-  .tab-label{transition:color 240ms ease-out}
+  .tab-selected .tab-icon {animation:var(--imc-animation, tab-settle 420ms cubic-bezier(.2,.7,.3,1))}
+  .tab-label{transition:var(--imc-transition, color 240ms ease-out)}
 }
 @keyframes tab-settle{0%{transform:translateY(2px) scale(.92)}65%{transform:translateY(-1px) scale(1.03)}100%{transform:none}}
 
-.tab-tracer { position:absolute; z-index:1; top:0; margin-left:-14px; width:28px; height:3px; border-radius:3px; pointer-events:none; background:#4276dc; opacity:0; animation:tab-travel 830ms cubic-bezier(.2,.78,.22,1); }
+.tab-tracer { position:absolute; z-index:1; top:0; margin-left:-14px; width:28px; height:3px; border-radius:3px; pointer-events:none; background:#4276dc; opacity:0; animation:var(--imc-animation, tab-travel 830ms cubic-bezier(.2,.78,.22,1)); }
 @keyframes tab-travel {
   0% { opacity:.5; transform:translateX(var(--travel)) scaleX(.65); }
   60% { opacity:1; transform:translateX(0) scaleX(1.3); }
   100% { opacity:0; transform:scaleX(.9); }
 }
-.tab-tracer::before { content:""; position:absolute; top:0; height:3px; width:48px; border-radius:3px; animation:tab-tail 830ms ease-out both; }
+.tab-tracer::before { content:""; position:absolute; top:0; height:3px; width:48px; border-radius:3px; animation:var(--imc-animation, tab-tail 830ms ease-out both); }
 .toward-right::before { right:50%; background:linear-gradient(90deg,transparent,#72a9ff); transform-origin:right; }
 .toward-left::before { left:50%; background:linear-gradient(270deg,transparent,#72a9ff); transform-origin:left; }
 @keyframes tab-tail { 0%{transform:scaleX(.1)} 35%{transform:scaleX(1.4)} 85%,100%{transform:scaleX(0)} }
 @media (prefers-reduced-motion:reduce){.tab-tracer::before{display:none;animation:none}}
-.tab-selected .tab-icon { animation:tab-lift 670ms cubic-bezier(.2,.82,.25,1); }
+.tab-selected .tab-icon { animation:var(--imc-animation, tab-lift 670ms cubic-bezier(.2,.82,.25,1)); }
 @keyframes tab-lift { 0%{transform:translateY(4px) scale(.8)} 55%{transform:translateY(-3px) scale(1.09)} 100%{transform:none} }
 @media (prefers-reduced-motion:reduce){.tab-tracer,.tab-selected .tab-icon{animation:none}}

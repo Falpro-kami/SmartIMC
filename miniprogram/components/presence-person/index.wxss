@@ -1,6 +1,6 @@
 :host { display: block; }
 .sprite { width: 48px; height: 48px; overflow: hidden; margin: 0 auto; }
 .sprite.mini { width: 32px; height: 32px; }
-.frames { display: block; width: 200%; height: 100%; max-width: none; image-rendering: pixelated; animation: presence-step 1860ms steps(1,end) infinite; }
+.frames { display: block; width: 200%; height: 100%; max-width: none; image-rendering: pixelated; animation: var(--imc-animation, presence-step 1860ms steps(1,end) infinite); }
 @keyframes presence-step { 0%,100% { transform:translateX(0); } 50% { transform:translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .frames { animation:none; } }

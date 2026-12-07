@@ -13,7 +13,7 @@ const actions = {
   openEvent:'点开比赛', editEvent:'点这里发布', saveEvent:'点击发布', register:'确认报名',
   changeTab:'点这里报名', chooseWork:'选择作品', submitWork:'提交作品', openDetail:'查看设备详情',
   input:'在这里提问', openSource:'查看引用来源', contactFields:'联系方式填在这里',
-  changeAssistantBubble:'点这里切换', openEditor:'点开成员资料', saveMember:'保存成员权限',
+  changeAssistantBubble:'点这里切换', changeMotion:'点这里切换动效', openEditor:'点开成员资料', saveMember:'保存成员权限',
   downloadBackup:'下载备份', exportBackup:'导出备份'
 };
 const entries = {

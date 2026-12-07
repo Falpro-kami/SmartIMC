@@ -1,6 +1,6 @@
 /* Sequence only visible rows. Keep inputs, scrolling and navigation independent of the animation. */
 .row-arrival:not(.guide-target), .profile-in .profile-row-face {
-  animation: imc-row-arrive 520ms cubic-bezier(.22,.74,.28,1) backwards;
+  animation: var(--imc-animation, imc-row-arrive 520ms cubic-bezier(.22,.74,.28,1) backwards);
   animation-delay: var(--row-delay,0ms);
 }
 @keyframes imc-row-arrive {

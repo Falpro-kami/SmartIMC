@@ -1,3 +1,4 @@
+<page-meta page-style="{{motionStyle}}" />
 <view wx:if="{{membershipAllowed}}" class="graph-page imc-theme">
   <view class="graph-search">
     <input class="imc-field" value="{{query}}" bindinput="queryInput" bindconfirm="search" confirm-type="search" placeholder="搜索条目、云盘文件或关系" aria-label="搜索图谱" />

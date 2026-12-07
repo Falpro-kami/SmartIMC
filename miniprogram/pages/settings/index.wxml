@@ -1,3 +1,4 @@
+<page-meta page-style="{{practiceFlow && demoMotion === false ? '--imc-animation:none;--imc-transition:none;' : motionStyle}}" />
 <flow-practice id="flow-practice" wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" highlight-next="{{practiceHighlightNext}}" nested="{{practiceNested}}" />
 <block wx:if="{{membershipAllowed && (!practiceFlow || practiceReady)}}">
 <view class="settings-page imc-theme">
@@ -14,6 +15,7 @@
       <text class="group-title">通用</text>
       <view class="settings-card">
         <view class="settings-row"><text>显示IMC助手</text><switch class="{{practiceFocus === 'changeAssistantBubble' ? 'guide-target' : ''}}" checked="{{assistantBubbleVisible}}" aria-label="显示IMC助手" color="#2860cf" bindchange="changeAssistantBubble" /></view>
+        <view class="settings-row"><text>界面动效</text><switch class="{{practiceFocus === 'changeMotion' ? 'guide-target' : ''}}" checked="{{practiceFlow ? demoMotion : motionEnabled}}" aria-label="界面动效" color="#2860cf" bindchange="changeMotion" /></view>
         <button class="settings-row" data-view="storage" bindtap="openView" hover-class="row-pressed"><text>存储管理</text><view class="row-end"><text class="row-value">{{storageSize}}</text><text class="arrow">›</text></view></button>
       </view>
     </view>

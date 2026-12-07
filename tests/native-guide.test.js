@@ -287,8 +287,8 @@ test('管理流程在实操控件中更新示例列表，审批结果返回原�
     run(
       'pages/settings/index',
       'settings',
-      [['changeAssistantBubble', {}, false]],
-      (d) => d.assistantBubbleVisible === false
+      [['changeAssistantBubble', {}, false], ['changeMotion', {}, false]],
+      (d) => d.assistantBubbleVisible === false && d.demoMotion === false
     );
     run(
       'pages/module/index',

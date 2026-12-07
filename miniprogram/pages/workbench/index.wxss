@@ -9,13 +9,13 @@
 .tool-entry--pressed { background: #f4f6fb; }
 .tool-face { position:relative; display:flex; width:100%; flex-direction:column; align-items:center; transform-origin:50% 80%; }
 .landing-ring { position:absolute; left:50%; top:41px; margin:-21px 0 0 -21px; width:42px; height:42px; border-radius:50%; box-sizing:border-box; pointer-events:none; opacity:0; border:2px solid #82aaff; background:rgba(101,151,255,.14); }
-.tab-arrive .landing-ring { animation:tool-landing 480ms ease-out backwards; }
+.tab-arrive .landing-ring { animation:var(--imc-animation, tool-landing 480ms ease-out backwards); }
 @keyframes tool-landing {
   0% { opacity:0; transform:scale(.72); }
   22% { opacity:.75; }
   100% { opacity:0; transform:scale(1.52); }
 }
-.tab-arrive .tool-face { animation:tool-pop-in 540ms cubic-bezier(.22,.72,.25,1) backwards; }
+.tab-arrive .tool-face { animation:var(--imc-animation, tool-pop-in 540ms cubic-bezier(.22,.72,.25,1) backwards); }
 @keyframes tool-pop-in {
   0% { opacity:.12; transform:translateY(16px) scale(.77); }
   48% { opacity:1; transform:translateY(-7px) scale(1.05,1.09); }
@@ -28,8 +28,8 @@
 @media (max-width: 350px) { .workbench-page { padding-left: 12px; padding-right: 12px; } .app-section { padding-left: 8px; padding-right: 8px; } .tool-label { font-size: 13px; } }
 
 .tool-entry { position:relative; }
-.tool-entry::before { content:""; position:absolute; inset:20px 4px 4px; pointer-events:none; border-radius:14px; background:rgba(59,116,221,.1); opacity:0; transform:scale(.64); transition:transform 440ms ease-out,opacity 410ms ease-out; }
+.tool-entry::before { content:""; position:absolute; inset:20px 4px 4px; pointer-events:none; border-radius:14px; background:rgba(59,116,221,.1); opacity:0; transform:scale(.64); transition:var(--imc-transition, transform 440ms ease-out,opacity 410ms ease-out); }
 .tool-entry--pressed::before { opacity:1; transform:scale(1); transition-duration:110ms; }
-.tool-icon { transition:transform 460ms cubic-bezier(.17,.88,.22,1.35); }
+.tool-icon { transition:var(--imc-transition, transform 460ms cubic-bezier(.17,.88,.22,1.35)); }
 .tool-entry--pressed .tool-icon { transform:translateY(-3px) scale(.88) rotate(-4deg); }
 @media (prefers-reduced-motion:reduce){.tool-entry::before,.tool-icon{transition:none}.tool-entry--pressed .tool-icon{transform:none}}

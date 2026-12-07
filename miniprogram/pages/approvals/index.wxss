@@ -20,7 +20,7 @@
 .approval-tabs::before{content:"";position:absolute;left:4px;top:4px;bottom:4px;width:calc((100% - 8px) / 3);background:#fff;border-radius:7px;pointer-events:none}
 .approval-tabs.tab-pending::before{transform:translateX(100%)}.approval-tabs.tab-done::before{transform:translateX(200%)}
 .approval-tabs .approval-tab{position:relative;background:transparent}
-.approval-tabs::before{transition:transform 530ms cubic-bezier(.2,.88,.27,1.1)}
+.approval-tabs::before{transition:var(--imc-transition, transform 530ms cubic-bezier(.2,.88,.27,1.1))}
 @media (prefers-reduced-motion:reduce){.approval-tabs::before{transition:none}}
 .requests-card { border: 1px solid #e9edf5; border-radius: 14px; padding: 0 16px; background: #fff; }
 .request-row { border: 0; border-bottom: 1px solid #edf0f4; border-radius: 0; padding: 16px 0; margin: 0; min-height: 80px; }

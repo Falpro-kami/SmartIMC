@@ -15,10 +15,10 @@
 .sheet-scroll { height: 56vh; min-height: 0; margin: 8px 0; }
 .overlay.closing{pointer-events:none}
 @media (prefers-reduced-motion:no-preference){
-  .overlay{animation:member-shade 320ms ease-out}
-  .sheet{animation:member-sheet 390ms cubic-bezier(.16,.84,.23,1)}
-  .overlay.closing{animation:member-shade 240ms ease-in reverse both}
-  .overlay.closing .sheet{animation:member-sheet 240ms ease-in reverse both}
+  .overlay{animation:var(--imc-animation, member-shade 320ms ease-out)}
+  .sheet{animation:var(--imc-animation, member-sheet 390ms cubic-bezier(.16,.84,.23,1))}
+  .overlay.closing{animation:var(--imc-animation, member-shade 240ms ease-in reverse both)}
+  .overlay.closing .sheet{animation:var(--imc-animation, member-sheet 240ms ease-in reverse both)}
 }
 @media (prefers-reduced-motion:reduce){.overlay.closing{visibility:hidden}}
 @keyframes member-shade{from{background-color:rgba(24,33,47,0)}to{background-color:rgba(24,33,47,.3)}}

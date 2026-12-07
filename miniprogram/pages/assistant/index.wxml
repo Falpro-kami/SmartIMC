@@ -1,3 +1,4 @@
+<page-meta page-style="{{motionStyle}}" />
 <view class="{{practiceFlow ? 'assistant-guide-layout' : ''}}"><flow-practice id="flow-practice" wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" highlight-next="{{practiceHighlightNext}}" nested="{{practiceNested}}" />
 <assistant-panel practice-flow="{{practiceFlow}}" practice-detail="{{practiceNested}}" bind:practiceguide="onPracticeGuide" wx:if="{{membershipAllowed && (!practiceFlow || practiceReady)}}" />
 <membership-gate wx:elif="{{!membershipAllowed}}" />

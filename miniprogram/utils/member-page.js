@@ -1,4 +1,5 @@
 const membership = require('../services/membership');
+const motion = require('../services/motion-preference');
 function wrap(definition, service = membership) {
   const wrapped = { ...definition, data: { ...definition.data, membershipAllowed: false } };
   const activate = page => {
@@ -14,6 +15,9 @@ function wrap(definition, service = membership) {
     return definition.onShow && definition.onShow.call(page);
   };
   wrapped.onLoad = function(options) {
+    this._unsubscribeMotion = motion.subscribe(enabled => this.setData({
+      motionEnabled:enabled, motionStyle:enabled ? '' : motion.offStyle
+    }));
     this._memberOptions = options;
     if (options?.practice) {
       this.setData({practiceFlow:options.practice});
@@ -43,6 +47,7 @@ function wrap(definition, service = membership) {
   };
   wrapped.onUnload = function() {
     this._memberUnloaded = true;
+    this._unsubscribeMotion?.();
     if (this._memberUnsubscribe) this._memberUnsubscribe();
     if ((this._memberEverLoaded || this._practiceInbox) && definition.onUnload) definition.onUnload.call(this);
   };

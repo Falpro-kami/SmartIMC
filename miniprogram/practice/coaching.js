@@ -105,7 +105,9 @@ function cue(flow, d, kind) {
     case 'directory':
       return ['', '在成员姓名下查看联系方式，右侧是成员当前状态。'];
     case 'settings':
-      return ['changeAssistantBubble', '试着切换「显示IMC助手」，观察开关状态。'];
+      return d.bubbleTried
+        ? ['changeMotion', '试着切换「界面动效」。平时可以在这里关闭页面切换和图标弹入效果。']
+        : ['changeAssistantBubble', '试着切换「显示IMC助手」，观察开关状态。'];
     case 'members':
       return d.editor
         ? ['saveMember', '选「已加入」，按岗位勾选角色后保存。']

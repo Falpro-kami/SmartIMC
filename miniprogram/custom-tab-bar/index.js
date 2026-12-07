@@ -1,3 +1,4 @@
+const motion = require('../services/motion-preference');
 const tabs = require('../config/tabs');
 const membership = require('../services/membership');
 
@@ -5,7 +6,7 @@ let previousTab = -1;
 
 Component({
   data: { selected: 0, list: tabs, authorized: false },
-  lifetimes: { attached() { this.syncRoute(); this._unsubscribe = membership.subscribe(state => this.setData({ authorized: state.approved })); }, detached() { if (this._unsubscribe) this._unsubscribe(); } },
+  lifetimes: { attached() { this._unsubscribeMotion = motion.subscribe(enabled => this.setData({motionStyle:enabled ? '' : motion.offStyle})); this.syncRoute(); this._unsubscribe = membership.subscribe(state => this.setData({ authorized: state.approved })); }, detached() { this._unsubscribeMotion?.(); if (this._unsubscribe) this._unsubscribe(); } },
   pageLifetimes: { show() { this.syncRoute(); }, hide() { this.setData({ moving:false }); } },
   methods: {
     syncRoute() {

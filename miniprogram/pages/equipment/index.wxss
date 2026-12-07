@@ -142,10 +142,10 @@ button::after { border: 0; }
 .filter-overlay.leaving { opacity: 0; }
 .filter-overlay.leaving .filter-sheet { pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .filter-overlay { animation: backdrop-in 300ms ease-out; }
-  .filter-sheet { animation: sheet-in 390ms cubic-bezier(.2,.8,.2,1); }
-  .filter-overlay.leaving { animation: backdrop-out 240ms ease-in forwards; }
-  .filter-overlay.leaving .filter-sheet { animation: sheet-out 240ms ease-in forwards; }
+  .filter-overlay { animation: var(--imc-animation, backdrop-in 300ms ease-out); }
+  .filter-sheet { animation: var(--imc-animation, sheet-in 390ms cubic-bezier(.2,.8,.2,1)); }
+  .filter-overlay.leaving { animation: var(--imc-animation, backdrop-out 240ms ease-in forwards); }
+  .filter-overlay.leaving .filter-sheet { animation: var(--imc-animation, sheet-out 240ms ease-in forwards); }
 }
 @keyframes backdrop-in { from { background-color: transparent; } to { background-color: rgba(24,33,47,.3); } }
 @keyframes backdrop-out { from { opacity: 1; } to { opacity: 0; } }

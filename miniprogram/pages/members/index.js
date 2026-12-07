@@ -57,7 +57,7 @@ Page(require('../../utils/member-page')({
   closeEditor() {
     if (this.data.saving || this.data.sheetClosing) return;
     this.setData({sheetClosing:true});
-    this._sheetTimer=setTimeout(()=>this.setData({editor:null,sheetClosing:false}),275);
+    this._sheetTimer=setTimeout(()=>this.setData({editor:null,sheetClosing:false}),this.data.motionEnabled === false ? 0 : 275);
   },
   stopTap() {},
   changeRoles(event) {

@@ -1,3 +1,4 @@
+<page-meta page-style="{{motionStyle}}" />
 <template name="knowledgeUpload">
   <view wx:if="{{progress}}" class="upload-meter">
     <view class="upload-caption"><text>{{failed ? '上传中断' : progress.phase}} · {{progress.position}}</text><text>{{progress.percent}}%</text></view>

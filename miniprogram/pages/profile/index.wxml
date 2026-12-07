@@ -1,3 +1,4 @@
+<page-meta page-style="{{motionStyle}}" />
 <block wx:if="{{membershipAllowed}}">
 <view class="tab-page imc-theme"><user-header id="guide-header" title="我的" bind:layout="assistantHeaderLayout" />
   <view class="account-panel {{tabInView ? 'profile-in' : ''}}">

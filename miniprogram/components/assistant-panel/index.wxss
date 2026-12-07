@@ -90,14 +90,14 @@
   transform:translate(var(--from-x,0px),var(--from-y,0px)) scale(var(--from-w,.8),var(--from-h,.7));
   opacity:.3;
   border-radius:30px;
-  transition:transform 620ms cubic-bezier(.2,.86,.22,1.05),opacity 320ms ease-out,border-radius 480ms ease-out;
+  transition:var(--imc-transition, transform 620ms cubic-bezier(.2,.86,.22,1.05),opacity 320ms ease-out,border-radius 480ms ease-out);
 }
 .assistant-panel.floating.revealed:not(.leaving) { transform:none; opacity:1; border-radius:12px; }
 .assistant-panel.floating.leaving { pointer-events:none; transition-duration:330ms,330ms,290ms; }
-.floating .panel-header { opacity:0; transition:opacity 160ms ease-out; }
-.floating.revealed:not(.leaving) .panel-header { opacity:1; transition:opacity 330ms 85ms ease-out; }
-.attachment-menu { animation:attachment-arrive 390ms ease-out; }
-.floating.revealed:not(.leaving) .panel-composer { animation:attachment-arrive 460ms 60ms backwards; }
+.floating .panel-header { opacity:0; transition:var(--imc-transition, opacity 160ms ease-out); }
+.floating.revealed:not(.leaving) .panel-header { opacity:1; transition:var(--imc-transition, opacity 330ms 85ms ease-out); }
+.attachment-menu { animation:var(--imc-animation, attachment-arrive 390ms ease-out); }
+.floating.revealed:not(.leaving) .panel-composer { animation:var(--imc-animation, attachment-arrive 460ms 60ms backwards); }
 @media (prefers-reduced-motion:reduce) {
   .assistant-panel.floating,.assistant-panel.floating.leaving { transform:none; transition:none; }
   .floating .panel-header,.floating.revealed:not(.leaving) .panel-header {transition:none}
@@ -108,9 +108,9 @@
   to { opacity: 1; transform: translateY(0); }
 }
 @media (prefers-reduced-motion:no-preference){
-  .thread-history{animation:history-arrive 320ms cubic-bezier(.2,.8,.2,1)}
+  .thread-history{animation:var(--imc-animation, history-arrive 320ms cubic-bezier(.2,.8,.2,1))}
   .panel-action:active{transform:scale(.92)}
-  .panel-action,.panel-send{transition:transform 210ms ease-out,background-color 260ms ease-out}
+  .panel-action,.panel-send{transition:var(--imc-transition, transform 210ms ease-out,background-color 260ms ease-out)}
 }
 @keyframes history-arrive{from{opacity:.55;transform:translateX(-8px)}to{opacity:1;transform:none}}
 
