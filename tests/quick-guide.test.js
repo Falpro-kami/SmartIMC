@@ -87,6 +87,14 @@ test('跨页聚焦、返回、完成、重看及跳过复用同一导览', async
   await view.refresh(); assert.equal(view.data.step.id,'inbox');
   view.move('next');
   await view.refresh(); assert.equal(view.data.step.id,'notice');
+  view.move('next'); assert.equal(view.data.step.id, 'presence');
+  let selection, preview;
+  const header = {createSelectorQuery: () => wx.createSelectorQuery(), previewPresence: async () => selection,
+    setData: patch => {preview = patch.practicePresence;}, clearPresencePreview: () => {preview = '';}};
+  page.selectComponent = () => header;
+  await view.enter(); assert.equal(view.currentStep().id, 'presence'); assert.equal(preview, undefined);
+  selection = '出差'; await view.enter(); assert.equal(preview, '出差'); assert.equal(view.data.presencePreview, '出差');
+  view.move('previous'); assert.equal(preview, ''); assert.equal(view.currentStep().id, 'notice');
   const remaining = stepsFor(result.member).slice(1,-1);
   for (const [i,step] of remaining.entries()) {
     if (view.data.tab !== step.tab) {

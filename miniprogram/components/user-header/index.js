@@ -91,12 +91,17 @@ Component({
         complete: () => { this._navigating = false; } });
     },
     editProfile() { wx.navigateTo({ url: '/pages/profile/edit' }); },
-    async choosePresence() {
-      if (this._choosingPresence || this.data.loading) return;
+    choosePresence() { return this.pickPresence(false); },
+    previewPresence() { return this.pickPresence(true); },
+    clearPresencePreview() { if (this.data.practicePresence) this.setData({practicePresence:''}); },
+    async pickPresence(practice) {
+      if (this._choosingPresence || (!practice && this.data.loading)) return;
       this._choosingPresence = true;
       const options = ['在位', '出差', '下班'];
       try {
-        const { tapIndex } = await wx.showActionSheet({ itemList: options.map(s => s === this.data.presence ? s + '（当前）' : s) });
+        const current = (practice && this.data.practicePresence) || this.data.presence;
+        const { tapIndex } = await wx.showActionSheet({ itemList: options.map(s => s === current ? s + '（当前）' : s) });
+        if (practice) return options[tapIndex];
         if (options[tapIndex] && options[tapIndex] !== this.data.presence) await profiles.setPresence(options[tapIndex]);
       } catch (error) {
         if (!/cancel/i.test(error.errMsg || '')) wx.showToast({ title: error.message || '状态保存失败，请重试', icon: 'none' });

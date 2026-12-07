@@ -28,11 +28,16 @@ const manager = memberAccess.present({
 });
 test('所有导览进入实际业务页，与真实模块使用同一个页面或组件模板', () => {
   const flows = available(manager);
-  assert.equal(flows.length, 25);
+  assert.equal(flows.length, 26);
   for (const flow of flows) {
     const [route, query] = flow.url.slice(1).split('?');
     assert.ok(routeMatches(flow.id, route, Object.fromEntries(new URLSearchParams(query))));
     const wxml = fs.readFileSync(require.resolve('../miniprogram/' + route + '.wxml'), 'utf8');
+    if (flow.id === 'presence') {
+      assert.equal(route, 'pages/index/index');
+      assert.match(wxml, /<user-header id="guide-header"/);
+      continue;
+    }
     assert.match(wxml, /wx:if="{{membershipAllowed && \(!practiceFlow \|\| practiceReady\)}}"/);
     assert.doesNotMatch(wxml, /wx:elif="{{membershipAllowed}}"/);
     if (flow.id === 'inbox') continue;

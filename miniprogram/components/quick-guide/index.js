@@ -16,9 +16,14 @@ Component({
     ready() { this._ready = true; this.refresh(); },
     detached() { this._ready = false; this._epoch++; clearTimeout(this._timer); }
   },
-  pageLifetimes: { resize() { this.align(); } },
+  pageLifetimes: { hide() { this.clearPresencePreview(); }, resize() { this.align(); } },
   methods: {
     noop() {},
+    clearPresencePreview() {
+      this._previewHeader?.clearPresencePreview();
+      this._previewHeader = null;
+      if (this.data.presencePreview) this.setData({presencePreview:''});
+    },
     visible() { return this._ready && this.data.active && currentPage()?.route === routeFor(this.data.tab); },
     async refresh(replay = false) {
       const epoch = this._epoch = (this._epoch || 0) + 1;
@@ -58,6 +63,9 @@ Component({
     go(index) {
       if (!tour || this._switching || !this.visible()) return;
       const previous = tour.index, tab = tour.steps[index].tab;
+      if (tour.steps[previous].id === 'presence' && previous !== index) {
+        this.clearPresencePreview();
+      }
       tour.index = index;
       if (tab === this.data.tab) { this.showStep(); return; }
       this._switching = true;
@@ -78,7 +86,7 @@ Component({
     },
     measure(step, epoch, attempt) {
       if (epoch !== this._epoch || !this.visible()) return;
-      const page = currentPage(), header = step.target === 'messages', bubble = step.target === 'assistant';
+      const page = currentPage(), header = ['messages', 'presence'].includes(step.target), bubble = step.target === 'assistant';
       const owner = header ? page.selectComponent('#guide-header') : bubble ? page.selectComponent('#assistant-bubble') : page;
       const retry = () => {
         if (attempt < 8) this._timer = setTimeout(() => this.measure(step, epoch, attempt + 1), 90);
@@ -86,7 +94,7 @@ Component({
       };
       if (!owner) { retry(); return; }
       const q = header || bubble ? owner.createSelectorQuery() : wx.createSelectorQuery();
-      q.select(header ? '.notification-button' : bubble ? '.assistant-bubble' : '#guide-' + step.target).boundingClientRect();
+      q.select(step.target === 'presence' ? '.presence-toggle' : header ? '.notification-button' : bubble ? '.assistant-bubble' : '#guide-' + step.target).boundingClientRect();
       if (!header) q.select('#guide-header').boundingClientRect();
       q.selectViewport().scrollOffset();
       q.exec(values => {
@@ -110,10 +118,21 @@ Component({
           position: top - 64 > height - bottom ? 'upper' : 'lower' });
       });
     },
-    enter() {
+    async enter() {
       if (!tour || this._switching || this._opening || !this.visible()) return;
       const session = tour, step = session.steps[session.index];
       if (step.id === 'finish') return this.finish();
+      if (step.id === 'presence') {
+        const header = currentPage().selectComponent('#guide-header');
+        if (!header) return;
+        const selected = await header.previewPresence();
+        if (selected && tour === session && this.currentStep()?.id === 'presence' && this.visible()) {
+          this._previewHeader = header;
+          header.setData({practicePresence:selected});
+          this.setData({presencePreview:selected});
+        }
+        return;
+      }
       if (step.id === 'chat') {
         const bubble = currentPage().selectComponent('#assistant-bubble');
         if (bubble?.openPractice) {

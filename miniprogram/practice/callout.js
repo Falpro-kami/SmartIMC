@@ -17,7 +17,7 @@ const actions = {
   downloadBackup:'下载备份', exportBackup:'导出备份'
 };
 const entries = {
-  messages:'点这里看消息', announcement:'查看团队公告', weekly:'进入周报', leave:'进入请假',
+  presence:'点头像换状态', messages:'点这里看消息', announcement:'查看团队公告', weekly:'进入周报', leave:'进入请假',
   approvals:'查看申请与审批', finance:'进入报销', knowledge:'进入知识库',
   'weekly-sharing':'进入每周分享', 'ai-challenge':'进入挑战赛', 'lab-equipment':'查看设备台账',
   assistant:'打开助手', profile:'查看个人资料', directory:'查看成员名录', settings:'进入设置',

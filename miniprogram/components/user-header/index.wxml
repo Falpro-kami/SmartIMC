@@ -1,10 +1,10 @@
 <view class="user-header imc-theme" style="padding-top: {{statusBarHeight}}px;">
   <view class="header-nav" style="height: {{navHeight}}px;"><text wx:if="{{title}}" class="page-title" style="max-width: {{titleWidth}}px;">{{title}}</text></view>
   <view class="header-main">
-  <button class="presence-toggle" bindtap="choosePresence" hover-class="portrait-pressed" aria-label="我的工作状态：{{presence || '未设置'}}，点击切换">
+  <button class="presence-toggle" bindtap="choosePresence" hover-class="portrait-pressed" aria-label="我的工作状态：{{practicePresence || presence || '未设置'}}，点击切换">
     <view class="portrait-stack">
-      <view class="avatar portrait {{presence === '在位' ? 'at-desk' : presence === '出差' ? 'on-trip' : presence === '下班' ? 'off-duty' : ''}}"><image wx:if="{{avatar}}" src="{{avatar}}" data-src="{{avatar}}" mode="aspectFill" binderror="avatarFailed" /><text wx:else>{{initials}}</text></view>
-      <view class="portrait-person"><presence-person status="{{presence}}" compact /></view>
+      <view class="avatar portrait {{(practicePresence || presence) === '在位' ? 'at-desk' : (practicePresence || presence) === '出差' ? 'on-trip' : (practicePresence || presence) === '下班' ? 'off-duty' : ''}}"><image wx:if="{{avatar}}" src="{{avatar}}" data-src="{{avatar}}" mode="aspectFill" binderror="avatarFailed" /><text wx:else>{{initials}}</text></view>
+      <view class="portrait-person"><presence-person status="{{practicePresence || presence}}" compact /></view>
     </view>
   </button>
   <button class="identity flat-identity" bindtap="openDrawer" hover-class="identity-pressed" aria-label="打开团队侧边栏">
