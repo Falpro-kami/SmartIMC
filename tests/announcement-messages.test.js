@@ -7,6 +7,25 @@ const home = require('../cloudfunctions/memberAccess/home');
 const delivery = require('../cloudfunctions/messageMail/delivery');
 const post = { id: 'ann_' + 'a'.repeat(32), revision: 0, title: '实验室开放安排', body: '本周三开放。', pinned: false };
 
+test('云端生成只消费一次有效发布回执，普通调用和过期回执无法调用模型', async t => {
+  const service = require('../cloudfunctions/imcAssistant/release-text');
+  const db = database();
+  const job = 'releaseJob_frontend', ticket = 'a'.repeat(64);
+  assert.equal((await service(db, {})).ok, false);
+  db.put('teamSecurity',job,{input:'更新说明',ticket,expires:Date.now()-1});
+  assert.equal((await service(db,{job,ticket})).ok,false);
+  db.put('teamSecurity',job,{input:'更新说明',ticket,expires:Date.now()+20000});
+  assert.equal((await service(db,{job,ticket:'b'.repeat(64)})).ok,false);
+  const oldKey = process.env.DEEPSEEK_API_KEY;
+  process.env.DEEPSEEK_API_KEY = 'fixture';
+  t.after(() => { if (oldKey === undefined) delete process.env.DEEPSEEK_API_KEY; else process.env.DEEPSEEK_API_KEY = oldKey; });
+  const provider = t.mock.method(global,'fetch',async () => ({ok:true,json:async () => ({
+    choices:[{finish_reason:'stop',message:{content:'{"title":"更新","body":"说明"}'}}]})}));
+  assert.equal((await service(db,{job,ticket})).draft.title,'更新');
+  assert.equal((await service(db,{job,ticket})).ok,false);
+  assert.equal(provider.mock.callCount(),1);
+});
+
 function setup() {
   const active = { teamId: 'IMC', status: 'active', roles: [] };
   const db = database({ teamSync: { IMC: {} }, teamMembers: {

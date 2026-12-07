@@ -11,7 +11,7 @@
 
 ### 发布与更新公告
 
-先提交要部署的源码，再用 `scripts/publish.ps1` 上传微信开发版本或部署单个云函数。发布机使用已登录的微信开发者工具和 CloudBase CLI，配置 `WECHAT_DEVTOOLS_CLI` 和 `DEEPSEEK_API_KEY`；可用 `TCB_CLI_PATH` 指向 CloudBase 的 cli.js。按实际版本和成员可见的变化填写参数：
+先提交要部署的源码，再用 `scripts/publish.ps1` 上传微信开发版本或部署单个云函数。发布机使用已登录的微信开发者工具和 CloudBase CLI，配置 `WECHAT_DEVTOOLS_CLI`，可用 `TCB_CLI_PATH` 指向 CloudBase 的 cli.js。模型生成在 IMC 助手云端执行，使用该函数已有的 DeepSeek 配置。按实际版本和成员可见的变化填写参数：
 
 ```powershell
 .\scripts\publish.ps1 -Scope frontend -Version 1.2.0 -Description '首页优先显示团队公告'

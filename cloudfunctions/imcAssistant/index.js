@@ -67,6 +67,7 @@ exports.main = async (event = {}) => {
   if (!OPENID && event.Type === 'Timer' && /^imc-due-\d+$/.test(event.TriggerName)) return index();
   if (!OPENID && event.action === 'resumeIndex') return index();
   if ((await db.collection('teamSecurity').where({ _id: 'business-reset' }).limit(1).get()).data.length) return { ok: false, code: 'RESET_ACTIVE', message: '系统正在重置，请稍后再试。' };
+  if (!OPENID && event.action === 'releaseDraftText') return require('./release-text')(db, event);
   // Operator recovery is limited to an existing upload explicitly approved for publication.
   if (!OPENID && event.action === 'recoverDriveUpload') {
     const data = require('./knowledge-data');
