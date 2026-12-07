@@ -57,7 +57,7 @@ function cue(flow, d, kind) {
         : ['startForm', '点「提交报销」打开申请单。'];
     case 'library':
     case 'drive':
-      if (mode === 'detail' && flow === 'drive') return ['', '这里可以核对刚上传的示例文件。'];
+      if (mode === 'detail' && flow === 'drive') return ['', '点附件右侧的下载按钮，可以查看已下载大小、速度和保存状态。'];
       if (mode === 'detail')
         return d.fileTitle ? ['', '这里是示例附件的内容。'] : ['previewFile', '点附件名称查看校准说明。'];
       if (flow === 'library') return ['open', '试试搜索「天平」，再点开资料卡片。'];

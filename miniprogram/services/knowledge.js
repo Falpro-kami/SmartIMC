@@ -52,22 +52,43 @@ async function driveURL(id, file) {
   return url;
 }
 
-async function download(id, file) {
-  if (file.drive) {
-    const url = await driveURL(id, file);
-    // Let WeChat allocate a temporary download. Persistent USER_DATA_PATH shares
-    // a quota with other saved files and can fill up after just a few archives.
-    const result = await api('downloadFile', {url, timeout: 600000});
-    const path = result.tempFilePath;
-    try {
-      if (result.statusCode !== 200) throw new Error('云存储返回 HTTP ' + result.statusCode);
-      if (!path || (await fs('stat', {path})).stats.size !== file.size) throw new Error('文件下载不完整，请重试。');
-      return path;
-    } catch (error) {
-      if (path) await fs('unlink', {filePath: path}).catch(() => {});
-      throw error;
-    }
+async function download(id, file, transfer = {}) {
+  const { update = () => {}, active = () => true } = transfer;
+  function checkActive() {
+    if (!active()) throw new Error('下载已取消');
   }
+  const params = {id, fileId: file.id};
+  let first = await call('download', {...params, offset: 0});
+  checkActive();
+  if (first.total !== file.size) throw new Error('文件信息已变化，请刷新后重试。');
+  const direct = !!first.url;
+  if (direct) {
+    if (!/^https:\/\//.test(first.url)) throw new Error('云存储地址无效。');
+    let temp;
+    try {
+      update('正在下载', 0);
+      const result = await new Promise((resolve, reject) => {
+        const task = wx.downloadFile({url: first.url, timeout: 600000, success: resolve, fail: reject});
+        transfer.abort = () => task?.abort?.();
+        task?.onProgressUpdate?.(event => {
+          if (active() && Number.isFinite(event.totalBytesWritten)) update('正在下载', event.totalBytesWritten);
+        });
+      });
+      temp = result.tempFilePath;
+      checkActive();
+      if (result.statusCode !== 200 || !temp || (await fs('stat', {path: temp})).stats.size !== file.size)
+        throw new Error('下载不完整');
+      return temp;
+    } catch (error) {
+      if (temp) await fs('unlink', {filePath: temp}).catch(() => {});
+      checkActive();
+      // Cloud-function chunks also work when the client blocks the COS download URL.
+      first = null;
+      transfer.restart?.();
+    } finally { delete transfer.abort; }
+  }
+  const phase = direct ? '分块下载中' : '正在下载';
+  update(phase, 0);
   const suffix = Math.random().toString(36).slice(2, 10).padEnd(8, '0');
   const path = `${wx.env.USER_DATA_PATH}/knowledge-${file.id}-${suffix}.${file.ext}`;
   return localCache.withFile(path, async () => {
@@ -75,11 +96,17 @@ async function download(id, file) {
     try {
       await fs('writeFile', { filePath: path, data: '' });
       while (offset < file.size) {
-        const part = await call('download', { id, fileId: file.id, offset });
+        checkActive();
+        const part = first || await call('download', { ...params, offset, ...(direct ? { chunk: true } : {}) });
+        first = null;
+        checkActive();
+        if (part.total !== file.size || !Number.isSafeInteger(part.nextOffset) || part.nextOffset <= offset ||
+            part.nextOffset > file.size || typeof part.data !== 'string') throw new Error('附件读取校验失败。');
         const bytes = wx.base64ToArrayBuffer(part.data);
-        if (part.total !== file.size || part.nextOffset <= offset || part.nextOffset > file.size || bytes.byteLength !== part.nextOffset - offset) throw new Error('附件读取校验失败。');
+        if (bytes.byteLength !== part.nextOffset - offset) throw new Error('附件读取校验失败。');
         await fs('appendFile', { filePath: path, data: bytes });
         offset = part.nextOffset;
+        update(phase, offset);
       }
       return path;
     } catch (error) {

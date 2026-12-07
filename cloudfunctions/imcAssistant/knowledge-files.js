@@ -154,7 +154,19 @@ module.exports = function files(db, cloud) {
     }
     if (file.drive) {
       await k.member(db, actor._id);
-      return { url: await signedURL(file.fileID), total: file.size };
+      const url = await signedURL(file.fileID);
+      if (event.chunk !== true) return { url, total: file.size };
+      const nextOffset = Math.min(file.size, event.offset + 512 * 1024);
+      const range = event.offset + '-' + (nextOffset - 1);
+      const response = await fetch(url, { headers: { Range: 'bytes=' + range }, redirect: 'error', signal: AbortSignal.timeout(20000) });
+      if (response.status !== 206 || response.headers.get('content-range') !== 'bytes ' + range + '/' + file.size ||
+          Number(response.headers.get('content-length')) !== nextOffset - event.offset) {
+        await response.body?.cancel();
+        k.reject('FILE_UNAVAILABLE', '云存储未返回完整的文件分块，请重试。');
+      }
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length !== nextOffset - event.offset) k.reject('FILE_UNAVAILABLE', '文件分块不完整，请重试。');
+      return { data: bytes.toString('base64'), nextOffset, total: file.size };
     }
     const { fileContent } = await cloud.downloadFile({ fileID: file.fileID });
     const current = await k.read(db, k.TABLE.entries, event.id);

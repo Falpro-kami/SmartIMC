@@ -48,10 +48,21 @@ Page(require('../../utils/member-page')({
     if (this.data.mode === 'create' || (this.data.mode === 'edit' && this.data.entry)) return;
     return this.load();
   },
-  onHide() { clearTimeout(this._indexTimer); this._token = (this._token || 0) + 1; },
+  onHide() {
+    clearTimeout(this._indexTimer); this._token = (this._token || 0) + 1;
+    if (this._transfer) { this._transfer.cancelled = true; this._transfer.abort?.(); }
+    if (!this.data.membershipAllowed && this._pendingSave) {
+      knowledge.fs('unlink', {filePath:this._pendingSave.path}).catch(() => {});
+      this._pendingSave = null;
+      this.setData({saveLabel:'', downloadProgress:null});
+    }
+  },
   onUnload() {
     clearTimeout(this._indexTimer);
     clearInterval(this._uploadTimer);
+    clearInterval(this._downloadTimer);
+    if (this._transfer) { this._transfer.cancelled = true; this._transfer.abort?.(); }
+    if (this._pendingSave) knowledge.fs('unlink', {filePath: this._pendingSave.path}).catch(() => {});
     this._unloaded = true;
     for (const path of this._downloads || []) knowledge.fs('unlink', { filePath: path }).catch(() => {});
   },
@@ -341,27 +352,82 @@ Page(require('../../utils/member-page')({
     const file = this.data.driveFiles.find(item => item.key === event.currentTarget.dataset.key);
     if (file) return this.openFile(file.id, true, file, file.entryId);
   },
+  async saveDownloaded() {
+    const pending = this._pendingSave;
+    if (!pending || this.data.downloading || !this._memberActive) return;
+    const {method, options, file, entryId} = pending;
+    this.setData({downloading:file.id});
+    try {
+      await knowledge.api(method, options);
+      this._pendingSave = null;
+      if (!this._unloaded) this.setData({'downloadProgress.phase': method === 'saveFileToDisk' ? '已保存到电脑' : '已转发文件', saveLabel:''});
+      await knowledge.fs('unlink', {filePath:pending.path}).catch(() => {});
+    } catch (error) {
+      if (!this._unloaded && this._memberActive && !/cancel|取消/i.test(errorText(error))) await this.offerDownloadLink(entryId, file, '保存文件', error);
+    } finally { if (!this._unloaded) this.setData({downloading:''}); }
+  },
+  async offerDownloadLink(entryId, file, stage, error) {
+    try {
+      const answer = await knowledge.api('showModal', {title: stage + '失败', confirmText: '复制链接',
+        content: errorText(error).slice(0,150) + '\n可复制临时下载链接，在浏览器中保存文件。'});
+      if (answer.confirm && !this._unloaded && this._memberActive) {
+        const url = await knowledge.driveURL(entryId, file);
+        if (!this._unloaded && this._memberActive) await knowledge.api('setClipboardData', {data: url});
+      }
+    } catch (fallbackError) { if (!this._unloaded) showError(fallbackError); }
+  },
   async openFile(id, download, file = this.data.entry?.files.find(item => item.id === id), entryId = this._id) {
     if (this.data.downloading) return;
     if (!file) return;
-    this.setData({ downloading: file.id });
+    const drive = file.drive || this.data.category === '团队云盘' || this.data.entry?.category === '团队云盘';
+    if (this._pendingSave?.file.id === id) return this.saveDownloaded();
+    if (this._pendingSave) {
+      knowledge.fs('unlink', {filePath:this._pendingSave.path}).catch(() => {});
+      this._pendingSave = null;
+    }
+    this.setData({ downloading: file.id, saveLabel:'' });
+    const transfer = this._transfer = {};
+    transfer.active = () => !transfer.cancelled && !this._unloaded && this._memberActive;
+    const meter = require('../../services/upload-progress')([file], progress => {
+      if (transfer.active()) this.setData({downloadProgress:progress});
+    });
+    meter.start(0, false, '准备下载');
+    transfer.update = meter.update;
+    transfer.restart = () => meter.start(0, false, '分块下载中');
+    this._downloadTimer = setInterval(() => { if (transfer.active()) meter.draw(); }, 350);
     let stage = '下载文件', drivePath;
     try {
-      if (file.drive) {
+      if (drive) {
         const device = wx.getDeviceInfo?.().platform;
         const host = wx.getSystemInfoSync?.().platform;
         const desktop = [device, host].some(value => ['devtools', 'windows', 'mac', 'linux'].includes(String(value).toLowerCase()));
         const method = desktop ? 'saveFileToDisk' : 'shareFileMessage';
-        if (typeof wx[method] !== 'function' || wx.canIUse?.(method) === false) throw new Error('当前微信环境未提供' + (desktop ? '磁盘保存' : '文件转发') + '功能。');
-        drivePath = await knowledge.download(entryId, file);
-        if (this._unloaded || !this._memberActive) return;
+        if (typeof wx[method] !== 'function') throw new Error('当前微信环境未提供' + (desktop ? '磁盘保存' : '文件转发') + '功能。');
+        drivePath = await knowledge.download(entryId, file, transfer);
+        if (!transfer.active()) return;
+        this._transfer = null;
         stage = desktop ? '保存到电脑' : '导出文件';
-        await knowledge.api(method, {filePath: drivePath, ...(desktop ? {} : {fileName: file.name})});
+        clearInterval(this._downloadTimer);
+        meter.update(desktop ? '等待保存' : '等待转发',file.size);
+        const options = {filePath: drivePath, ...(desktop ? {} : {fileName: file.name})};
+        try { await knowledge.api(method, options); }
+        catch (error) {
+          if (this._unloaded || !this.data.membershipAllowed && !this._memberActive) throw error;
+          // Some clients require a fresh user tap after the network transfer.
+          this._pendingSave = {file, entryId, path:drivePath, method, options};
+          drivePath = '';
+          this.setData({saveLabel:desktop ? '保存到电脑' : '转发文件'});
+          return;
+        }
+        if (!this._unloaded) this.setData({'downloadProgress.phase':desktop ? '已保存到电脑' : '已转发文件'});
         if (desktop) wx.showToast({title:'文件已保存', icon:'success'});
         return;
       }
-      const path = await knowledge.download(entryId, file);
-      if (this._unloaded || !this._memberActive) { await knowledge.fs('unlink', { filePath: path }); return; }
+      const path = await knowledge.download(entryId, file, transfer);
+      if (!transfer.active()) { await knowledge.fs('unlink', { filePath: path }); return; }
+      this._transfer = null;
+      clearInterval(this._downloadTimer);
+      meter.update('下载完成', file.size);
       (this._downloads ||= new Set()).add(path);
       if (download) {
         if (typeof wx.saveFileToDisk === 'function' && ['windows', 'mac'].includes(wx.getDeviceInfo?.().platform)) {
@@ -378,19 +444,15 @@ Page(require('../../utils/member-page')({
         this.setData({ fileText: result.data.slice(0, 60000), fileTitle: file.name });
       } else await knowledge.api('openDocument', { filePath: path, fileType: file.ext, showMenu: true });
     } catch (error) {
+      if (!this._unloaded) this.setData({'downloadProgress.phase':transfer.cancelled || /cancel|取消/i.test(errorText(error)) ? '已取消' : stage + '失败', 'downloadProgress.speed':''});
       if (this._unloaded || !this._memberActive || /cancel|取消/i.test(errorText(error))) return;
-      if (!file.drive) return showError(error);
-      try {
-        const answer = await knowledge.api('showModal', {title: stage + '失败', confirmText: '复制链接',
-          content: errorText(error).slice(0,150) + '\n可复制临时下载链接，在电脑浏览器中保存文件。'});
-        if (answer.confirm && !this._unloaded && this._memberActive) {
-          const url = await knowledge.driveURL(entryId, file);
-          if (!this._unloaded && this._memberActive) await knowledge.api('setClipboardData', {data: url});
-        }
-      } catch (fallbackError) { if (!this._unloaded) showError(fallbackError); }
+      if (!drive) return showError(error);
+      await this.offerDownloadLink(entryId, file, stage, error);
     } finally {
+      clearInterval(this._downloadTimer);
+      this._transfer = null;
       if (drivePath) await knowledge.fs('unlink', {filePath: drivePath}).catch(() => {});
-      if (!this._unloaded) this.setData({ downloading: '' });
+      if (!this._unloaded) this.setData({ downloading: '', ...(transfer.cancelled && stage === '下载文件' ? {'downloadProgress.phase':'已取消','downloadProgress.speed':''} : {}) });
     }
   },
   closeFile() { this.setData({ fileTitle: '', fileText: '' }); }

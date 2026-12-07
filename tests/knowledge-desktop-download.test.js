@@ -41,3 +41,55 @@ test('快速上传也能看到进度卡，入库后保留完成状态',async()=>
   assert.deepEqual(views,['准备上传','正在上传','正在校验文件','正在加入云盘','上传完成']);
   assert.equal(p.data.transferProgress.percent,100);
 });
+
+test('云盘直连下载报告实际字节，微信拦截直连时改走逐块下载', async t => {
+  const service = require('../miniprogram/services/knowledge');
+  const original = global.wx;
+  t.after(() => { global.wx = original; });
+  for (const blocked of [false,true]) {
+    const calls = [], received = [], chunks = [];
+    global.wx = {
+      env:{USER_DATA_PATH:'/cache'}, base64ToArrayBuffer:s=>Uint8Array.from(Buffer.from(s,'base64')).buffer,
+      cloud:{callFunction:async ({data})=>{
+        calls.push([data.offset, !!data.chunk]);
+        if (!data.chunk) return {result:{ok:true, url:'https://example.invalid/signed', total:4}};
+        const bytes = data.offset ? 'cd' : 'ab';
+        return {result:{ok:true,total:4,nextOffset:data.offset+2,data:Buffer.from(bytes).toString('base64')}};
+      }},
+      downloadFile(options) {
+        return {onProgressUpdate(handler) {
+          if (blocked) return options.fail({errMsg:'url not in domain list'});
+          handler({totalBytesWritten:2}); options.success({statusCode:200,tempFilePath:'/tmp/archive'});
+        }};
+      },
+      getFileSystemManager:()=>({stat:o=>o.success({stats:{size:4}}),writeFile:o=>o.success({}),
+        appendFile:o=>{chunks.push(Buffer.from(o.data).toString());o.success({});}})
+    };
+    const path = await service.download('entry',{...file,size:4,ext:'rar'}, {update:(phase,n)=>received.push([phase,n])});
+    if (blocked) {
+      assert.match(path,/\.rar$/);
+      assert.deepEqual(calls,[[0,false],[0,true],[2,true]]);
+      assert.equal(chunks.join(''),'abcd');
+      assert.deepEqual(received.slice(-2),[['分块下载中',2],['分块下载中',4]]);
+    } else {
+      assert.equal(path,'/tmp/archive');
+      assert.deepEqual(calls,[[0,false]]);
+      assert.ok(received.some(([phase,n])=>phase==='正在下载' && n===2));
+    }
+  }
+});
+
+test('下载完后原生保存要求重新点击，可复用已下载文件', async()=>{
+  let saves=0, downloads=0, cleaned=0;
+  const p=page({getDeviceInfo:()=>({platform:'windows'}),saveFileToDisk(){},showToast(){}},
+    {download:async()=>{downloads++;return '/tmp/file';},api:async()=>{
+      if (++saves===1) throw Error('requires user gesture');
+    },fs:async()=>{cleaned++;}});
+  await p.openFile(file.id,true,file,'entry');
+  assert.equal(p.data.saveLabel,'保存到电脑');
+  assert.equal(cleaned,0);
+  await p.saveDownloaded();
+  assert.equal(downloads,1);
+  assert.equal(cleaned,1);
+  assert.equal(p.data.saveLabel,'');
+});

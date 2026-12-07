@@ -8,6 +8,15 @@
     <view wx:if="{{failed}}" class="upload-failure">{{failed}}<button class="text-action imc-touch" bindtap="retryUpload">重试</button></view>
   </view>
 </template>
+<template name="knowledgeDownload">
+  <view wx:if="{{progress}}" class="upload-meter" aria-live="polite">
+    <view class="upload-caption"><text>{{progress.phase}}</text><text>{{progress.percent}}%</text></view>
+    <text class="upload-filename">{{progress.name}}</text>
+    <progress percent="{{progress.percent}}" stroke-width="4" activeColor="#3976d6" backgroundColor="#e6ecf4" border-radius="3" />
+    <view class="upload-details"><text>已下载 {{progress.sent}} / {{progress.total}}</text><text>{{progress.speed}}</text></view>
+    <button wx:if="{{saveLabel}}" class="text-action imc-touch" bindtap="saveDownloaded">{{saveLabel}}</button>
+  </view>
+</template>
 <flow-practice id="flow-practice" wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" highlight-next="{{practiceHighlightNext}}" nested="{{practiceNested}}" />
 <view wx:if="{{membershipAllowed && (!practiceFlow || practiceReady)}}" class="knowledge-page {{mode === 'list' ? 'library-page' : ''}}">
   <block wx:if="{{mode === 'list'}}">
@@ -29,6 +38,7 @@
         </view>
         <block wx:if="{{category === '团队云盘'}}">
           <template is="knowledgeUpload" data="{{progress: transferProgress, failed: uploadError}}" />
+          <template is="knowledgeDownload" data="{{progress: downloadProgress, saveLabel: saveLabel}}" />
           <view class="article-file" wx:for="{{driveFiles}}" wx:key="key">
             <button class="{{practiceFocus === 'open' ? 'guide-target' : ''}} file-preview imc-touch" data-id="{{item.entryId}}" bindtap="open">
               <image src="/assets/ui/file-muted.png" mode="aspectFit" />
@@ -84,6 +94,7 @@
       </view>
       <view wx:if="{{entry.status === 'published'}}" class="article-section">
         <text class="section-title">附件</text>
+        <template is="knowledgeDownload" data="{{progress: downloadProgress, saveLabel: saveLabel}}" />
         <text wx:if="{{!entry.files.length}}" class="entry-meta">暂无附件</text>
         <view wx:for="{{entry.files}}" wx:key="id" class="article-file">
           <button class="{{practiceFocus === 'previewFile' ? 'guide-target' : ''}} file-preview imc-touch" data-id="{{item.id}}" bindtap="previewFile" disabled="{{!!downloading}}" aria-label="预览 {{item.name}}">

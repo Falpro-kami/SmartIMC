@@ -17,14 +17,14 @@ module.exports = function progress(files, render, now = Date.now) {
     const bytes = Math.min(total, offset + sent);
     render({name: files[index].name, position: (index + 1) + '/' + files.length, phase,
       percent: Math.floor(100 * bytes / total), size: formatBytes(files[index].size), sent: formatBytes(bytes),
-      total: formatBytes(total), speed: phase === '正在上传' && speed != null ? formatBytes(speed) + '/s' : ''});
+      total: formatBytes(total), speed: ['正在上传','正在下载','分块下载中'].includes(phase) && speed != null ? formatBytes(speed) + '/s' : ''});
   }
   return {
-    start(i, alreadySent) {
+    start(i, alreadySent, initialPhase = '准备上传') {
       index = i;
       offset = files.slice(0,i).reduce((sum, f) => sum + f.size, 0);
       sent = sampled = alreadySent ? files[i].size : 0;
-      lastTime = now(); speed = null; phase = '准备上传'; draw();
+      lastTime = now(); speed = null; phase = initialPhase; draw();
     },
     update(stage, bytes) {
       const changed = phase !== stage;

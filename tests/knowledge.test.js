@@ -35,6 +35,17 @@ test('云盘接收超出普通附件限制的任意格式，移动分区保留�
   const download = { id: entry.id, fileId: file.id, offset: 0 };
   assert.equal((await service.dispatch('editor', 'download', download)).total, size);
   await assert.rejects(service.dispatch('removed', 'download', download), { businessCode: 'ACCESS_DENIED' });
+  let failRange = false;
+  t.mock.method(global, 'fetch', async (_url, options) => {
+    assert.equal(options.headers.Range, 'bytes=' + (size-3) + '-' + (size-1));
+    return new Response('end', {status:206, headers:{'content-length':'3',
+      'content-range':failRange ? 'bytes 0-2/3' : 'bytes ' + (size-3) + '-' + (size-1) + '/' + size}});
+  });
+  const last = {...download, offset:size-3, chunk:true};
+  assert.deepEqual(await service.dispatch('editor','download',last), {ok:true,data:'ZW5k',nextOffset:size,total:size});
+  failRange = true;
+  await assert.rejects(service.dispatch('editor','download',last), {businessCode:'FILE_UNAVAILABLE'});
+  await assert.rejects(service.dispatch('removed','download',last), {businessCode:'ACCESS_DENIED'});
 });
 const seed = () => ({ teamMembers: { owner: active, editor: active, leader: { ...active, roles: ['leader'] }, removed: { ...active, status: 'removed' } },
   userProfiles: { owner: { name: '资料作者' }, editor: { name: '协作成员' } } });
