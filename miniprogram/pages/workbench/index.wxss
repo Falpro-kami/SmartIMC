@@ -2,12 +2,13 @@
 .app-section { padding: 16px 10px 22px; border: 1px solid #e9edf5; border-radius: 14px; background: #fff; }
 .app-section + .app-section { margin-top: 14px; }
 .section-title { display: block; padding: 0 6px; color: #101b2b; font-size: 18px; font-weight: 600; line-height: 27px; }
-.tools-grid { display: flex; flex-wrap: wrap; align-items: flex-start; width: 100%; row-gap: 22px; margin-top: 20px; }
-.tool-entry { display: flex; box-sizing: border-box; flex: 0 0 25%; flex-direction: column; align-items: center; justify-content: flex-start; width: 25%; min-width: 0; min-height: 81px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: transparent; color: #101b2b; font-weight: 400; line-height: 1.5; text-align: center; }
+.tools-grid { display: flex; flex-wrap: wrap; align-items: flex-start; width: 100%; row-gap: 6px; margin-top: 4px; }
+/* The bounce rises 13px above the resting icon. Reserve headroom inside the native button. */
+.tool-entry { display: flex; overflow: visible; box-sizing: border-box; flex: 0 0 25%; flex-direction: column; align-items: center; justify-content: flex-start; width: 25%; min-width: 0; min-height: 97px; margin: 0; padding: 16px 0 0; border: 0; border-radius: 10px; background: transparent; color: #101b2b; font-weight: 400; line-height: 1.5; text-align: center; }
 .tool-entry::after { border: 0; }
 .tool-entry--pressed { background: #f4f6fb; }
 .tool-face { position:relative; display:flex; width:100%; flex-direction:column; align-items:center; transform-origin:50% 80%; }
-.landing-ring { position:absolute; left:50%; top:25px; margin:-21px 0 0 -21px; width:42px; height:42px; border-radius:50%; box-sizing:border-box; pointer-events:none; opacity:0; border:2px solid #82aaff; background:rgba(101,151,255,.14); }
+.landing-ring { position:absolute; left:50%; top:41px; margin:-21px 0 0 -21px; width:42px; height:42px; border-radius:50%; box-sizing:border-box; pointer-events:none; opacity:0; border:2px solid #82aaff; background:rgba(101,151,255,.14); }
 .tab-arrive .landing-ring { animation:tool-landing 480ms ease-out backwards; }
 @keyframes tool-landing {
   0% { opacity:0; transform:scale(.72); }
@@ -27,7 +28,7 @@
 @media (max-width: 350px) { .workbench-page { padding-left: 12px; padding-right: 12px; } .app-section { padding-left: 8px; padding-right: 8px; } .tool-label { font-size: 13px; } }
 
 .tool-entry { position:relative; }
-.tool-entry::before { content:""; position:absolute; inset:4px; pointer-events:none; border-radius:14px; background:rgba(59,116,221,.1); opacity:0; transform:scale(.64); transition:transform 440ms ease-out,opacity 410ms ease-out; }
+.tool-entry::before { content:""; position:absolute; inset:20px 4px 4px; pointer-events:none; border-radius:14px; background:rgba(59,116,221,.1); opacity:0; transform:scale(.64); transition:transform 440ms ease-out,opacity 410ms ease-out; }
 .tool-entry--pressed::before { opacity:1; transform:scale(1); transition-duration:110ms; }
 .tool-icon { transition:transform 460ms cubic-bezier(.17,.88,.22,1.35); }
 .tool-entry--pressed .tool-icon { transform:translateY(-3px) scale(.88) rotate(-4deg); }
