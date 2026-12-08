@@ -30,7 +30,7 @@ const processingPending = entry => ['extracting', 'vectorizing'].includes(entry.
 Page(require('../../utils/member-page')({
   data: { mode: 'list', scope: 'all', query: '', searched: '', category: '', categories: articleCategories, filters, driveFiles: [],
     entries: [], entry: null, form: emptyForm(), attachmentFormats: knowledge.EXTENSIONS.join('、').toUpperCase(),
-    loading: false, saving: false, uploading: false, downloading: '', error: '', more: false,
+    loading: false, saving: false, uploading: false, downloading: '', localFiles:{}, error: '', more: false,
     months, month: months[0], ranking: [], points: 0, own: [], versions: [], selectedVersion: null, suggestions: [], fileText: '', fileTitle: '', sourceFields: [] },
   onLoad(options = {}) {
     const requested = options.mode;
@@ -46,15 +46,23 @@ Page(require('../../utils/member-page')({
   },
   onShow() {
     if (this.data.mode === 'create' || (this.data.mode === 'edit' && this.data.entry)) return;
+    this.refreshLocalFiles();
     return this.load();
+  },
+  async refreshLocalFiles() {
+    const seq = this._localSeq = (this._localSeq || 0) + 1;
+    try {
+      const localFiles = await knowledge.localFiles();
+      if (seq === this._localSeq && this._memberActive && !this._unloaded) this.setData({localFiles});
+    } catch (_) { /* The file itself is checked again when tapped. */ }
   },
   onHide() {
     clearTimeout(this._indexTimer); this._token = (this._token || 0) + 1;
     if (this._transfer) { this._transfer.cancelled = true; this._transfer.abort?.(); }
-    if (!this.data.membershipAllowed && this._pendingSave) {
-      knowledge.fs('unlink', {filePath:this._pendingSave.path}).catch(() => {});
-      this._pendingSave = null;
-      this.setData({saveLabel:'', downloadProgress:null});
+    this._pendingSave = null;
+    if (this.data.saveLabel) this.setData({saveLabel:''});
+    if (!this.data.membershipAllowed) {
+      this.setData({saveLabel:'', downloadProgress:null, localFiles:{}, fileText:'', fileTitle:''});
     }
   },
   onUnload() {
@@ -62,7 +70,6 @@ Page(require('../../utils/member-page')({
     clearInterval(this._uploadTimer);
     clearInterval(this._downloadTimer);
     if (this._transfer) { this._transfer.cancelled = true; this._transfer.abort?.(); }
-    if (this._pendingSave) knowledge.fs('unlink', {filePath: this._pendingSave.path}).catch(() => {});
     this._unloaded = true;
     for (const path of this._downloads || []) knowledge.fs('unlink', { filePath: path }).catch(() => {});
   },
@@ -216,6 +223,10 @@ Page(require('../../utils/member-page')({
     wx.navigateTo({ url: '/pages/assistant/index?prompt=' + encodeURIComponent('请总结《' + this.data.entry.title + '》') });
   },
   open(event) {
+    if (event.currentTarget.dataset.key) {
+      const file = this.data.driveFiles.find(item => item.key === event.currentTarget.dataset.key);
+      if (file && this.data.localFiles[file.id]) return this.openFile(file.id, false, file, file.entryId);
+    }
     const { id, mode } = event.currentTarget.dataset;
     const params = [id ? `id=${id}` : '', mode ? `mode=${mode}` : '', mode === 'create' && this.data.category ? 'category=' + encodeURIComponent(this.data.category) : ''].filter(Boolean).join('&');
     wx.navigateTo({ url: `${root}${params ? '?' + params : ''}` });
@@ -355,15 +366,17 @@ Page(require('../../utils/member-page')({
   async saveDownloaded() {
     const pending = this._pendingSave;
     if (!pending || this.data.downloading || !this._memberActive) return;
-    const {method, options, file, entryId} = pending;
-    this.setData({downloading:file.id});
+    if (Date.now() > pending.until) return this.openFile(pending.file.id, true, pending.file, pending.entryId);
+    this.setData({downloading:pending.file.id});
     try {
-      await knowledge.api(method, options);
+      await knowledge.api(pending.method, pending.options);
       this._pendingSave = null;
-      if (!this._unloaded) this.setData({'downloadProgress.phase': method === 'saveFileToDisk' ? '已保存到电脑' : '已转发文件', saveLabel:''});
-      await knowledge.fs('unlink', {filePath:pending.path}).catch(() => {});
+      if (!this._unloaded) this.setData({saveLabel:'', 'downloadProgress.phase':pending.saved ? '已下载到本机' : '导出完成'});
     } catch (error) {
-      if (!this._unloaded && this._memberActive && !/cancel|取消/i.test(errorText(error))) await this.offerDownloadLink(entryId, file, '保存文件', error);
+      if (!this._unloaded && this._memberActive && !/cancel|取消/i.test(errorText(error))) {
+        if (pending.file.drive) await this.offerDownloadLink(pending.entryId, pending.file, '导出文件', error);
+        else showError(error);
+      }
     } finally { if (!this._unloaded) this.setData({downloading:''}); }
   },
   async offerDownloadLink(entryId, file, stage, error) {
@@ -377,82 +390,80 @@ Page(require('../../utils/member-page')({
     } catch (fallbackError) { if (!this._unloaded) showError(fallbackError); }
   },
   async openFile(id, download, file = this.data.entry?.files.find(item => item.id === id), entryId = this._id) {
-    if (this.data.downloading) return;
-    if (!file) return;
+    if (!file || this.data.downloading || !this._memberActive) return;
     const drive = file.drive || this.data.category === '团队云盘' || this.data.entry?.category === '团队云盘';
-    if (this._pendingSave?.file.id === id) return this.saveDownloaded();
-    if (this._pendingSave) {
-      knowledge.fs('unlink', {filePath:this._pendingSave.path}).catch(() => {});
-      this._pendingSave = null;
-    }
-    this.setData({ downloading: file.id, saveLabel:'' });
+    const platforms = [wx.getDeviceInfo?.().platform, wx.getSystemInfoSync?.().platform];
+    const desktop = platforms.some(value => ['devtools','windows','mac','linux'].includes(String(value).toLowerCase()));
+    const image = ['png','jpg','jpeg','gif','webp'].includes(file.ext);
+    const textFile = ['txt','md','csv'].includes(file.ext);
+    const document = ['pdf','doc','docx','xls','xlsx','ppt','pptx'].includes(file.ext);
+    const exportFile = download || !(image || textFile || document);
+    const method = desktop ? 'saveFileToDisk' : image && !drive ? 'saveImageToPhotosAlbum' : 'shareFileMessage';
+    const label = desktop ? '保存到电脑' : method === 'saveImageToPhotosAlbum' ? '保存到相册' : '发送到聊天';
+    this._pendingSave = null;
+    this.setData({downloading:id, saveLabel:'', downloadProgress:null});
     const transfer = this._transfer = {};
     transfer.active = () => !transfer.cancelled && !this._unloaded && this._memberActive;
     const meter = require('../../services/upload-progress')([file], progress => {
       if (transfer.active()) this.setData({downloadProgress:progress});
     });
-    meter.start(0, false, '准备下载');
-    transfer.update = meter.update;
+    let started = false;
+    transfer.update = (phase, bytes) => {
+      if (!started) {
+        started = true;
+        meter.start(0, false, phase);
+        this._downloadTimer = setInterval(() => { if (transfer.active()) meter.draw(); }, 350);
+      }
+      meter.update(phase, bytes);
+    };
     transfer.restart = () => meter.start(0, false, '分块下载中');
-    this._downloadTimer = setInterval(() => { if (transfer.active()) meter.draw(); }, 350);
-    let stage = '下载文件', drivePath;
+    let stage = '下载文件';
     try {
-      if (drive) {
-        const device = wx.getDeviceInfo?.().platform;
-        const host = wx.getSystemInfoSync?.().platform;
-        const desktop = [device, host].some(value => ['devtools', 'windows', 'mac', 'linux'].includes(String(value).toLowerCase()));
-        const method = desktop ? 'saveFileToDisk' : 'shareFileMessage';
-        if (typeof wx[method] !== 'function') throw new Error('当前微信环境未提供' + (desktop ? '磁盘保存' : '文件转发') + '功能。');
-        drivePath = await knowledge.download(entryId, file, transfer);
-        if (!transfer.active()) return;
-        this._transfer = null;
-        stage = desktop ? '保存到电脑' : '导出文件';
-        clearInterval(this._downloadTimer);
-        meter.update(desktop ? '等待保存' : '等待转发',file.size);
-        const options = {filePath: drivePath, ...(desktop ? {} : {fileName: file.name})};
-        try { await knowledge.api(method, options); }
-        catch (error) {
-          if (this._unloaded || !this.data.membershipAllowed && !this._memberActive) throw error;
-          // Some clients require a fresh user tap after the network transfer.
-          this._pendingSave = {file, entryId, path:drivePath, method, options};
-          drivePath = '';
-          this.setData({saveLabel:desktop ? '保存到电脑' : '转发文件'});
-          return;
-        }
-        if (!this._unloaded) this.setData({'downloadProgress.phase':desktop ? '已保存到电脑' : '已转发文件'});
-        if (desktop) wx.showToast({title:'文件已保存', icon:'success'});
+      if (exportFile && typeof wx[method] !== 'function') throw new Error('当前微信环境暂不支持' + label + '。');
+      const {path, saved} = await knowledge.localDownload(entryId, file, transfer);
+      if (!saved) (this._downloads ||= new Set()).add(path);
+      if (!transfer.active()) {
+        if (!saved) await knowledge.fs('unlink', {filePath:path}).catch(() => {});
         return;
       }
-      const path = await knowledge.download(entryId, file, transfer);
-      if (!transfer.active()) { await knowledge.fs('unlink', { filePath: path }); return; }
+      this._localSeq = (this._localSeq || 0) + 1;
+      this.setData({['localFiles.' + id]:saved});
       this._transfer = null;
       clearInterval(this._downloadTimer);
-      meter.update('下载完成', file.size);
-      (this._downloads ||= new Set()).add(path);
-      if (download) {
-        if (typeof wx.saveFileToDisk === 'function' && ['windows', 'mac'].includes(wx.getDeviceInfo?.().platform)) {
-          await knowledge.api('saveFileToDisk', { filePath: path });
-        } else if (!file.drive && ['png', 'jpg', 'jpeg'].includes(file.ext)) {
-          await knowledge.api('saveImageToPhotosAlbum', { filePath: path });
-          wx.showToast({ title: '已保存到相册', icon: 'success' });
-        } else if (typeof wx.shareFileMessage === 'function') {
-          await knowledge.api('shareFileMessage', { filePath: path, fileName: file.name });
-        } else throw new Error('请使用支持文件导出的微信版本。');
-      } else if (['png', 'jpg', 'jpeg'].includes(file.ext)) await knowledge.api('previewImage', { urls: [path] });
-      else if (['txt', 'md', 'csv'].includes(file.ext)) {
-        const result = await knowledge.fs('readFile', { filePath: path, encoding: 'utf8' });
-        this.setData({ fileText: result.data.slice(0, 60000), fileTitle: file.name });
-      } else await knowledge.api('openDocument', { filePath: path, fileType: file.ext, showMenu: true });
+      meter.start(0, true, saved ? '已下载到本机 · 可在此再次打开或导出' : '仅本次可用 · 请导出保存或清理本机空间');
+      if (exportFile) {
+        stage = label;
+        const options = {filePath:path, ...(method === 'shareFileMessage' ? {fileName:file.name} : {})};
+        const pending = {method, options, file, entryId, saved, until:Date.now() + 60000};
+        this._pendingSave = pending;
+        try { await knowledge.api(method, options); }
+        catch (error) {
+          if (!this._unloaded && this._memberActive && this.data.membershipAllowed !== false) {
+            this._pendingSave = pending;
+            this.setData({saveLabel:label});
+          }
+          return;
+        }
+        this._pendingSave = null;
+        if (!this._unloaded && desktop) wx.showToast({title:'文件已保存到电脑',icon:'success'});
+      } else if (image) await knowledge.api('previewImage', {urls:[path]});
+      else if (textFile) {
+        stage = '读取文本';
+        const result = await knowledge.fs('readFile', {filePath:path, encoding:'utf8', position:0, length:Math.min(file.size, 240000)});
+        if (!this._unloaded && this._memberActive) this.setData({fileText:result.data.slice(0,60000), fileTitle:file.name});
+      } else {
+        stage = '打开文档';
+        await knowledge.api('openDocument', {filePath:path, fileType:file.ext, showMenu:true});
+      }
     } catch (error) {
-      if (!this._unloaded) this.setData({'downloadProgress.phase':transfer.cancelled || /cancel|取消/i.test(errorText(error)) ? '已取消' : stage + '失败', 'downloadProgress.speed':''});
-      if (this._unloaded || !this._memberActive || /cancel|取消/i.test(errorText(error))) return;
-      if (!drive) return showError(error);
-      await this.offerDownloadLink(entryId, file, stage, error);
+      if (this._unloaded || !this._memberActive || transfer.cancelled || /cancel|取消/i.test(errorText(error))) return;
+      if (started) this.setData({'downloadProgress.phase':stage + '失败','downloadProgress.speed':''});
+      if (drive && !error.code && stage === '下载文件') await this.offerDownloadLink(entryId, file, stage, error);
+      else showError(error);
     } finally {
       clearInterval(this._downloadTimer);
       this._transfer = null;
-      if (drivePath) await knowledge.fs('unlink', {filePath: drivePath}).catch(() => {});
-      if (!this._unloaded) this.setData({ downloading: '', ...(transfer.cancelled && stage === '下载文件' ? {'downloadProgress.phase':'已取消','downloadProgress.speed':''} : {}) });
+      if (!this._unloaded) this.setData({downloading:'', ...(transfer.cancelled ? {downloadProgress:null} : {})});
     }
   },
   closeFile() { this.setData({ fileTitle: '', fileText: '' }); }

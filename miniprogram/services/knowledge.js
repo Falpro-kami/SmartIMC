@@ -120,4 +120,47 @@ const fileView = file => ({ ...file, sizeLabel: file.size >= 1048576 ? `${(file.
   indexLabel: { indexed: '正文可检索', partial: '部分内容可检索', failed: '正文提取失败', pending: '等待提取',
     attachment: file.fileInfoIndexed ? '仅文件信息可检索' : file.drive ? '云盘文件' : '仅附件预览' }[file.indexState] || '' });
 
-module.exports = { ROOT, CATEGORIES, EXTENSIONS, call, peekList, date, selectFiles, upload, download, driveURL, fileView, fs, api };
+async function localFiles() {
+  const {accountCode} = await require('./access').get();
+  if (!/^user_[a-f0-9]{32}$/.test(accountCode)) return {};
+  const prefix = 'knowledge-copy-' + accountCode + '-';
+  const {files} = await fs('readdir', {dirPath:wx.env.USER_DATA_PATH});
+  const ids = {};
+  for (const name of files) {
+    if (!name.startsWith(prefix)) continue;
+    const match = /^(kf_[a-f0-9]{32})-[a-f0-9]{32}\.[a-z0-9]{1,16}$/.exec(name.slice(prefix.length));
+    if (match) ids[match[1]] = true;
+  }
+  return ids;
+}
+
+async function localDownload(entryId, file, transfer) {
+  const grant = await call('download', {id:entryId, fileId:file.id, offset:0, localCopy:true});
+  if (grant.total !== file.size || !/^user_[a-f0-9]{32}$/.test(grant.memberId) ||
+      !/^kf_[a-f0-9]{32}$/.test(file.id) || !/^[a-f0-9]{32}$/.test(grant.version) || !/^[a-z0-9]{1,16}$/.test(file.ext))
+    throw new Error('文件信息已变化，请刷新后重试。');
+  const root = wx.env.USER_DATA_PATH;
+  const path = root + '/knowledge-copy-' + grant.memberId + '-' + file.id + '-' + grant.version + '.' + file.ext;
+  return localCache.withFile(path, async () => {
+    if (!transfer.active()) throw new Error('已取消');
+    let existing;
+    try { existing = (await fs('stat', {path})).stats; } catch (_) { /* First use or local storage was cleared. */ }
+    if (existing?.size === file.size) return {path, saved:true};
+    if (existing) await fs('unlink', {filePath:path});
+    const source = await download(entryId, file, transfer);
+    if (!transfer.active()) {
+      await fs('unlink', {filePath:source}).catch(() => {});
+      throw new Error('已取消');
+    }
+    try {
+      if (source.startsWith(root + '/')) await fs('rename', {oldPath:source, newPath:path});
+      else await fs('saveFile', {tempFilePath:source, filePath:path});
+      return {path, saved:true};
+    } catch (_) {
+      // A full user directory must still allow exporting a completed temporary download.
+      return {path:source, saved:false};
+    }
+  });
+}
+
+module.exports = { ROOT, CATEGORIES, EXTENSIONS, call, peekList, date, selectFiles, upload, download, localDownload, localFiles, driveURL, fileView, fs, api };

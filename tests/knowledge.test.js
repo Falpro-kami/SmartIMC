@@ -50,6 +50,11 @@ test('云盘接收超出普通附件限制的任意格式，移动分区保留�
   assert.equal(moved.files[0].id, file.id);
   await assert.rejects(service.dispatch('owner', 'save', move), { businessCode: 'CONFLICT' });
   const download = { id: entry.id, fileId: file.id, offset: 0 };
+  const metadata = await service.dispatch('editor', 'download', {...download,localCopy:true});
+  assert.deepEqual(Object.keys(metadata).sort(), ['memberId','ok','total','version']);
+  assert.equal(metadata.memberId,'editor');
+  assert.match(metadata.version,/^[a-f0-9]{32}$/);
+  await assert.rejects(service.dispatch('removed','download',{...download,localCopy:true}),{businessCode:'ACCESS_DENIED'});
   assert.equal((await service.dispatch('editor', 'download', download)).total, size);
   await assert.rejects(service.dispatch('removed', 'download', download), { businessCode: 'ACCESS_DENIED' });
   let failRange = false;

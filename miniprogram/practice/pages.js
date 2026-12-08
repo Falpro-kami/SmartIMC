@@ -261,8 +261,8 @@ module.exports = {
     },
     previewFile: ({ set }) => set({ fileTitle: file.name, fileText: entry.summary }),
     closeFile: ({ set }) => set({ fileTitle: '' }),
-    downloadFile: ({ set }) => set({downloadProgress:{name:file.name, phase:'示例下载完成', percent:100, sent:file.sizeLabel, total:file.sizeLabel}}),
-    downloadDriveFile: ({ set }) => set({downloadProgress:{name:driveFile.name, phase:'示例下载完成', percent:100, sent:driveFile.sizeLabel, total:driveFile.sizeLabel}})
+    downloadFile: ({ set }) => set({localFiles:{[file.id]:true},downloadProgress:{name:file.name, phase:'示例已下载到本机', percent:100, sent:file.sizeLabel, total:file.sizeLabel}}),
+    downloadDriveFile: ({ set }) => set({localFiles:{[driveFile.id]:true},downloadProgress:{name:driveFile.name, phase:'示例已下载到本机', percent:100, sent:driveFile.sizeLabel, total:driveFile.sizeLabel}})
   },
   'pages/profile/edit': {
     start: () => ({ name: '', initials: '我', teamName: 'IMC', phone: '', email: '', showEmailGuide: true })

@@ -19,7 +19,11 @@
 </template>
 <flow-practice id="flow-practice" wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" highlight-next="{{practiceHighlightNext}}" nested="{{practiceNested}}" />
 <view wx:if="{{membershipAllowed && (!practiceFlow || practiceReady)}}" class="knowledge-page {{mode === 'list' ? 'library-page' : ''}}">
-  <block wx:if="{{mode === 'list'}}">
+  <view wx:if="{{fileTitle}}" class="content-card">
+    <view class="title-row"><text class="section-title">{{fileTitle}}</text><button class="text-action imc-touch" bindtap="closeFile">关闭</button></view>
+    <text class="file-text" user-select>{{fileText}}</text>
+  </view>
+  <block wx:elif="{{mode === 'list'}}">
     <view class="library-layout">
       <view class="library-rail" aria-label="资料分类">
         <button wx:for="{{filters}}" wx:key="value" class="{{practiceFocus === 'chooseFilter' && item.value === '团队云盘' ? 'guide-target' : ''}} category-tab {{scope === 'all' && category === item.value ? 'current' : ''}} imc-touch"
@@ -40,11 +44,11 @@
           <template is="knowledgeUpload" data="{{progress: transferProgress, failed: uploadError}}" />
           <template is="knowledgeDownload" data="{{progress: downloadProgress, saveLabel: saveLabel}}" />
           <view class="article-file" wx:for="{{driveFiles}}" wx:key="key">
-            <button class="{{practiceFocus === 'open' ? 'guide-target' : ''}} file-preview imc-touch" data-id="{{item.entryId}}" bindtap="open">
+            <button class="{{practiceFocus === 'open' ? 'guide-target' : ''}} file-preview imc-touch" data-id="{{item.entryId}}" data-key="{{item.key}}" bindtap="open">
               <image src="/assets/ui/file-muted.png" mode="aspectFit" />
-              <view class="file-copy"><text class="file-name">{{item.name}}</text><text class="entry-meta">{{item.sizeLabel}}</text></view>
+              <view class="file-copy"><text class="file-name">{{item.name}}</text><text class="entry-meta">{{item.sizeLabel}}{{localFiles[item.id] ? ' · 已下载到本机' : ''}}</text></view>
             </button>
-            <button class="file-download imc-touch" disabled="{{!!downloading}}" data-key="{{item.key}}" bindtap="downloadDriveFile" aria-label="下载 {{item.name}}"><view class="download-symbol" /></button>
+            <button class="file-download imc-touch" disabled="{{!!downloading}}" data-key="{{item.key}}" bindtap="downloadDriveFile" aria-label="{{localFiles[item.id] ? '导出' : '下载'}} {{item.name}}"><text wx:if="{{localFiles[item.id]}}">导出</text><view wx:else class="download-symbol" /></button>
           </view>
         </block>
         <block wx:else>
@@ -81,11 +85,7 @@
   </block>
 
   <block wx:elif="{{mode === 'detail' && entry}}">
-    <view wx:if="{{fileTitle}}" class="content-card">
-      <view class="title-row"><text class="section-title">{{fileTitle}}</text><button class="text-action imc-touch" bindtap="closeFile">关闭</button></view>
-      <text class="file-text" user-select>{{fileText}}</text>
-    </view>
-    <block wx:else>
+    <block>
       <view class="article">
         <text class="article-title">{{entry.title}}</text>
         <text class="entry-meta">{{entry.category}} · {{entry.author}} · {{entryUpdated}}</text>
@@ -99,10 +99,10 @@
         <view wx:for="{{entry.files}}" wx:key="id" class="article-file">
           <button class="{{practiceFocus === 'previewFile' ? 'guide-target' : ''}} file-preview imc-touch" data-id="{{item.id}}" bindtap="previewFile" disabled="{{!!downloading}}" aria-label="预览 {{item.name}}">
             <image src="/assets/ui/file-muted.png" mode="aspectFit" />
-            <view class="file-copy"><text class="file-name">{{item.name}}</text><text wx:if="{{item.indexLabel}}" class="entry-meta">{{item.indexLabel}}</text></view>
+            <view class="file-copy"><text class="file-name">{{item.name}}</text><text class="entry-meta">{{item.indexLabel}}{{localFiles[item.id] ? ' · 已下载到本机' : ''}}</text></view>
           </button>
-          <button class="file-download imc-touch" data-id="{{item.id}}" bindtap="downloadFile" disabled="{{!!downloading}}" aria-label="下载 {{item.name}}">
-            <view wx:if="{{downloading !== item.id}}" class="download-symbol" /><text wx:else>…</text>
+          <button class="file-download imc-touch" data-id="{{item.id}}" bindtap="downloadFile" disabled="{{!!downloading}}" aria-label="{{localFiles[item.id] ? '导出' : '下载'}} {{item.name}}">
+            <text wx:if="{{downloading === item.id}}">…</text><text wx:elif="{{localFiles[item.id]}}">导出</text><view wx:else class="download-symbol" />
           </button>
         </view>
       </view>

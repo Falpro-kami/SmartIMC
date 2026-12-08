@@ -152,6 +152,12 @@ module.exports = function files(db, cloud) {
     if (!file || file.status !== 'ready' || !file.fileID || !Number.isSafeInteger(event.offset) || event.offset < 0 || event.offset >= file.size) {
       k.reject('NOT_FOUND', '附件不可用。');
     }
+    if (event.localCopy === true) {
+      await k.member(db, actor._id);
+      return { total:file.size, memberId:actor._id, version:k.hash(JSON.stringify([
+        file._id, file.fileID, file.size, file.sha256 || file.contentFingerprint || file.createdMs
+      ])) };
+    }
     if (file.drive) {
       await k.member(db, actor._id);
       const url = await signedURL(file.fileID);

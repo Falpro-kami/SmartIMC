@@ -10,15 +10,15 @@ function page(wx, service) {
     if (name.includes('member-page')) return x=>x;
     if (name.includes('upload-progress')) return require('../miniprogram/services/upload-progress');
     return {...service, CATEGORIES:['团队云盘'], EXTENSIONS:[]};
-  },setInterval,clearInterval});
+  },setInterval,clearInterval,clearTimeout});
   return {...definition,_memberActive:true,data:{...definition.data},setData(p){Object.assign(this.data,p);}};
 }
 test('模拟器优先使用磁盘保存，即便模拟设备标识是 iOS', async()=>{
   const calls=[];
   const p=page({getDeviceInfo:()=>({platform:'ios'}),getSystemInfoSync:()=>({platform:'devtools'}),saveFileToDisk(){},showToast(){}},
-    {download:async()=>'/temp/archive.rar',api:async name=>calls.push(name),fs:async name=>calls.push(name)});
+    {localDownload:async()=>({path:'/saved/archive.rar',saved:true}),api:async name=>calls.push(name),fs:async name=>calls.push(name)});
   await p.openFile(file.id,true,file,'entry');
-  assert.deepEqual(calls,['saveFileToDisk','unlink']);
+  assert.deepEqual(calls,['saveFileToDisk']);
 });
 test('模拟器不支持保存时，确认后获取新授权链接；取消时不写剪贴板', async()=>{
   for(const confirm of [false,true]){
@@ -82,7 +82,7 @@ test('云盘直连下载报告实际字节，微信拦截直连时改走逐块�
 test('下载完后原生保存要求重新点击，可复用已下载文件', async()=>{
   let saves=0, downloads=0, cleaned=0;
   const p=page({getDeviceInfo:()=>({platform:'windows'}),saveFileToDisk(){},showToast(){}},
-    {download:async()=>{downloads++;return '/tmp/file';},api:async()=>{
+    {localDownload:async()=>{downloads++;return {path:'/saved/file',saved:true};},api:async()=>{
       if (++saves===1) throw Error('requires user gesture');
     },fs:async()=>{cleaned++;}});
   await p.openFile(file.id,true,file,'entry');
@@ -90,6 +90,95 @@ test('下载完后原生保存要求重新点击，可复用已下载文件', as
   assert.equal(cleaned,0);
   await p.saveDownloaded();
   assert.equal(downloads,1);
-  assert.equal(cleaned,1);
+  assert.equal(cleaned,0);
   assert.equal(p.data.saveLabel,'');
+});
+
+test('关闭页面并重新加载服务后，附件和云盘使用落盘副本，撤权后拒绝打开', async t => {
+  const tmp = require('node:os').tmpdir(), path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(tmp,'imc-knowledge-cache-'));
+  const original = global.wx;
+  t.after(() => { global.wx = original; fs.rmSync(dir,{recursive:true,force:true}); });
+  const api = fn => options => {
+    try { options.success(fn(options)); } catch (error) { options.fail(error); }
+  };
+  const system = {
+    stat:api(o=>({stats:fs.statSync(o.path)})),
+    writeFile:api(o=>fs.writeFileSync(o.filePath,o.data)),
+    appendFile:api(o=>fs.appendFileSync(o.filePath,Buffer.from(o.data))),
+    rename:api(o=>fs.renameSync(o.oldPath,o.newPath)),
+    saveFile:api(o=>fs.renameSync(o.tempFilePath,o.filePath)),
+    unlink:api(o=>fs.unlinkSync(o.filePath)),
+    readdir:api(o=>({files:fs.readdirSync(o.dirPath)}))
+  };
+  const memberId = 'user_'+'c'.repeat(32);
+  let bytes = 0, allowed = true, version = 'a'.repeat(32), drive;
+  global.wx = { env:{USER_DATA_PATH:dir}, getFileSystemManager:()=>system,
+    base64ToArrayBuffer:()=>Uint8Array.of(97,98,99).buffer,
+    cloud:{callFunction:async ({data})=>{
+      if (!allowed) return {result:{ok:false,code:'ACCESS_DENIED',message:'已离组'}};
+      if (data.localCopy) return {result:{ok:true,memberId,total:3,version}};
+      if (drive) return {result:{ok:true,url:'https://example.invalid/item',total:3}};
+      bytes += 3;
+      return {result:{ok:true,total:3,nextOffset:3,data:'YWJj'}};
+    }},
+    downloadFile(options) {
+      // The direct transfer returns a temporary path outside USER_DATA_PATH.
+      const temp = fs.mkdtempSync(path.join(tmp,'imc-download-'));
+      t.after(()=>fs.rmSync(temp,{recursive:true,force:true}));
+      const name = path.join(temp,'wx-temp');
+      fs.writeFileSync(name,'abc'); bytes+=3;
+      options.success({statusCode:200,tempFilePath:name});
+      return {};
+    }
+  };
+  const modulePath = require.resolve('../miniprogram/services/knowledge');
+  const fresh = () => { delete require.cache[modulePath]; return require(modulePath); };
+  for (drive of [false,true]) {
+    allowed = true;
+    const item = {id:'kf_'+(drive?'1':'2').repeat(32),size:3,ext:drive?'rar':'txt',drive};
+    const get = () => fresh().localDownload('entry',item,{active:()=>true});
+    const before = bytes;
+    const copy = await get();
+    assert.equal(copy.saved,true);
+    assert.equal(fs.readFileSync(copy.path,'utf8'),'abc');
+    assert.equal((await get()).path,copy.path);
+    assert.equal(bytes,before+3);
+    allowed=false;
+    await assert.rejects(get(),{code:'ACCESS_DENIED'});
+    allowed=true;
+    fs.truncateSync(copy.path,1);
+    await get();
+    assert.equal(bytes,before+6);
+    version = version === 'a'.repeat(32) ? 'b'.repeat(32) : 'a'.repeat(32);
+    assert.notEqual((await get()).path,copy.path);
+    assert.equal(bytes,before+9);
+  }
+  const cache = require('../miniprogram/services/local-cache');
+  assert.equal((await cache.snapshot()).count,4);
+  await cache.clear();
+  assert.deepEqual(fs.readdirSync(dir),[]);
+});
+
+test('手机关闭文档并退出页面后可重新预览，取消转发也能从原云盘行再次导出', async()=>{
+  const doc = {...file,ext:'pdf',name:'说明.pdf'}, calls=[];
+  const wx={getDeviceInfo:()=>({platform:'ios'}),shareFileMessage(){},showToast(){}};
+  let cancel=true;
+  const service={localDownload:async()=>({path:'/persistent/doc.pdf',saved:true}),api:async(name,options)=>{
+    calls.push([name, options.filePath]);
+    if(name==='shareFileMessage' && cancel) {cancel=false;throw Error('cancel');}
+  },fs:async()=>assert.fail('关闭页面不应删除已保存的副本')};
+  const first=page(wx,service);
+  await first.openFile(doc.id,false,doc,'entry');
+  first.onHide(); first.onUnload();
+  const next=page(wx,service);
+  next.data.driveFiles=[{...doc,key:'entry/doc',entryId:'entry'}];
+  next.data.localFiles={[doc.id]:true};
+  const evt={currentTarget:{dataset:{key:'entry/doc',id:'entry'}}};
+  await next.open(evt);
+  await next.downloadDriveFile(evt);
+  assert.equal(next.data.saveLabel,'发送到聊天');
+  await next.saveDownloaded();
+  assert.deepEqual(calls.map(row=>row[0]),['openDocument','openDocument','shareFileMessage','shareFileMessage']);
+  assert.ok(calls.every(row=>row[1]==='/persistent/doc.pdf'));
 });
