@@ -1,0 +1,18 @@
+<view class="workbench-page imc-theme">
+  <view class="intro">
+    <text class="heading">体验智慧 IMC</text>
+    <text class="description">选择一项功能试用。这里使用示例数据，填写和提交的内容仅用于本次演示。</text>
+  </view>
+  <view class="app-section" wx:for="{{groups}}" wx:for-item="group" wx:key="title">
+    <text class="section-title">{{group.title}}</text>
+    <view class="tools-grid">
+      <button class="tool-entry" wx:for="{{group.items}}" wx:key="id" data-id="{{item.id}}" bindtap="choose" hover-class="tool-entry--pressed">
+        <view class="tool-face">
+          <view class="tool-icon {{item.smallIcon ? 'small-icon' : ''}}"><image mode="aspectFit" src="{{item.icon}}" /></view>
+          <text class="tool-label">{{item.name}}</text>
+        </view>
+      </button>
+    </view>
+  </view>
+  <button class="exit imc-touch" bindtap="exit">退出演示</button>
+</view>

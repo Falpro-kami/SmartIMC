@@ -26,3 +26,6 @@ button::after { border: 0; }
 .gate-title { font-size: 21px; line-height: 32px; }
 .name-input { border-color: #e4e8ef; border-radius: 9px; background: #fafbfd; }
 .gate-primary, .gate-secondary { border-radius: 10px; min-height: 46px; }
+.gate-demo { margin: 10px auto -10px; padding: 0 24px; background: transparent; color: #2860cf; font-size: 15px; font-weight: 500; line-height: 44px; }
+.privacy-info { display:flex; align-items:center; margin-top:8px; color:#526173; font-size:12px; }
+.privacy-link { padding:0; margin:0; background:transparent; color:#2860cf; font-size:12px; font-weight:400; line-height:30px; }

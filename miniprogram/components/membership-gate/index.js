@@ -5,6 +5,11 @@ Component({
   lifetimes: {
     attached() {
       this.setData({ top: (wx.getWindowInfo().statusBarHeight || 20) + 64 });
+      if (typeof wx.openPrivacyContract === 'function') wx.getPrivacySetting?.({
+        success:result => {
+          if (!this._detached && result.privacyContractName) this.setData({privacyAvailable:true});
+        }
+      });
       this._unsubscribe = membership.subscribe(state => {
         if (this._detached) return;
         this.setData({ phase: state.phase, error: state.error || '' });
@@ -14,6 +19,15 @@ Component({
     detached() { this._detached = true; if (this._unsubscribe) this._unsubscribe(); }
   },
   methods: {
+    showPrivacy() {
+      wx.openPrivacyContract({fail:() => wx.showToast({title:'隐私保护指引暂时无法打开',icon:'none'})});
+    },
+    openDemo() {
+      if (this.data.saving || this._openingDemo) return;
+      this._openingDemo = true;
+      wx.navigateTo({url:'/pages/demo/index', complete:() => { this._openingDemo = false; },
+        fail:() => wx.showToast({title:'演示打开失败，请重试',icon:'none'})});
+    },
     async loadProfile() {
       this._profileRequested = true;
       try {

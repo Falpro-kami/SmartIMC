@@ -8,6 +8,7 @@
         <view class="avatar-caption"><text>{{draftAvatar || avatar ? '更换头像' : '选择头像'}}</text><text class="avatar-note">选填，也可入组后在个人资料中设置</text></view>
       </button>
       <text class="field-label">姓名</text><input class="name-input imc-field" value="{{name}}" maxlength="32" bindinput="changeName" disabled="{{saving}}" placeholder="请输入真实姓名" />
+      <view wx:if="{{privacyAvailable}}" class="privacy-info">姓名用于入组审核。<button class="privacy-link" bindtap="showPrivacy">查看隐私保护指引</button></view>
       <text wx:if="{{error}}" class="gate-error">{{error}}</text>
       <button class="gate-primary imc-touch" bindtap="submitApplication" loading="{{saving}}" disabled="{{saving}}">提交加入申请</button>
     </block>
@@ -15,5 +16,6 @@
     <block wx:elif="{{phase === 'disabled'}}"><text class="gate-title">账号未获准访问</text><text class="gate-state">请联系管理员</text><button class="gate-secondary imc-touch" bindtap="checkStatus">查询成员状态</button></block>
     <block wx:elif="{{phase === 'error'}}"><text class="gate-title">身份验证失败</text><text class="gate-error">{{error}}</text><button class="gate-secondary imc-touch" bindtap="checkStatus">重试</button></block>
     <content-skeleton wx:else layout="people" label="正在验证成员身份" />
+    <button wx:if="{{phase === 'apply' || phase === 'removed' || phase === 'pending' || phase === 'error'}}" class="gate-demo imc-touch" disabled="{{saving}}" bindtap="openDemo">体验演示</button>
   </view>
 </view>

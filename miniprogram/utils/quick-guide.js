@@ -53,4 +53,27 @@ function routeMatches(id, route, options) {
   if (options.nested === '1' && ((id === 'device' && route === 'pages/equipment/detail') || (['track','approve'].includes(id) && route === 'pages/leave/index'))) return true;
   return !!item && item.url === '/' + route + (route === 'pages/module/index' ? '?id=' + options.id : '');
 }
-module.exports = { stepsFor, available, routeMatches };
+// Public rehearsal can only mount these member exercises, never a privileged flow.
+const publicGroups = [
+  {title:'日常协作', items:[['notice','团队公告'],['inbox','消息'],['report','周报'],['leave','请假'],['track','我的申请'],['expense','财务报销']]},
+  {title:'资料与学习', items:[['library','团队知识库'],['drive','团队云盘'],['share','每周分享'],['contest','AI 挑战赛'],['device','实验室设备'],['chat','IMC 助手']]}
+];
+const demoGroups = publicGroups.map(group => ({
+  title:group.title,
+  items:group.items.map(([id,name]) => {
+    const flow = flows.find(item => item.id === id && !item.allowed);
+    const icon = {notice:'ui/file-primary', inbox:'ui/mail-neutral', drive:'ui/folder-primary', chat:'ui/chat-primary'}[id];
+    return {id, name, text:flow.text, url:flow.url, icon:'/assets/' + (icon || 'workbench/' + flow.target) + '.png', smallIcon:!!icon};
+  })
+}));
+const demos = demoGroups.flatMap(group => group.items);
+function demoFlow(origin, route, options) {
+  const id = options.practice;
+  if (!demos.some(item => item.id === origin) || !routeMatches(id, route, options)) return;
+  if (options.nested === '1') {
+    const links = {inbox:['notice','report'], track:['track'], device:['device'], chat:['device']};
+    if (!links[origin]?.includes(id)) return;
+  } else if (id !== origin) return;
+  return demos.find(item => item.id === id);
+}
+module.exports = { stepsFor, available, routeMatches, demoGroups, demos, demoFlow };

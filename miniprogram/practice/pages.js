@@ -49,11 +49,19 @@ const entry = {
   fileTypes: [{ position: 0, label: 'PDF' }]
 };
 const driveFile = {
+  id: 'demo-drive-file',
   key: 'demo-drive-file',
   entryId: 'demo-drive',
   name: '设备校准记录.pdf',
   sizeLabel: '248 KB'
 };
+function demoDownload({ data, set, toast }, record) {
+  if (data.localFiles?.[record.id]) return toast('演示文件仅供预览，不会实际导出');
+  set({
+    localFiles: { ...data.localFiles, [record.id]: true },
+    downloadProgress: {name:record.name, phase:'模拟下载完成', percent:100, sent:record.sizeLabel, total:record.sizeLabel}
+  });
+}
 const setField =
   (field) =>
   ({ set, value }) =>
@@ -251,7 +259,7 @@ module.exports = {
       return set({
         mode: 'detail',
         entry:
-          key.id === driveFile.entryId ? { ...entry, title: driveFile.name, category: '团队云盘' } : entry,
+          key.id === driveFile.entryId ? { ...entry, title: driveFile.name, category: '团队云盘', files: [driveFile] } : entry,
         entryUpdated: '2026-12-07'
       });
     },
@@ -259,10 +267,10 @@ module.exports = {
       set({ driveFiles: [driveFile] });
       toast('示例文件已上传');
     },
-    previewFile: ({ set }) => set({ fileTitle: file.name, fileText: entry.summary }),
+    previewFile: ({ data, set }) => set({ fileTitle: data.entry.files[0].name, fileText: entry.summary }),
     closeFile: ({ set }) => set({ fileTitle: '' }),
-    downloadFile: ({ set }) => set({localFiles:{[file.id]:true},downloadProgress:{name:file.name, phase:'示例已下载到本机', percent:100, sent:file.sizeLabel, total:file.sizeLabel}}),
-    downloadDriveFile: ({ set }) => set({localFiles:{[driveFile.id]:true},downloadProgress:{name:driveFile.name, phase:'示例已下载到本机', percent:100, sent:driveFile.sizeLabel, total:driveFile.sizeLabel}})
+    downloadFile: context => demoDownload(context, context.data.entry.files[0]),
+    downloadDriveFile: context => demoDownload(context, driveFile)
   },
   'pages/profile/edit': {
     start: () => ({ name: '', initials: '我', teamName: 'IMC', phone: '', email: '', showEmailGuide: true })

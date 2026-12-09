@@ -3,6 +3,7 @@
     "pages/index/index",
     "pages/workbench/index",
     "pages/profile/index",
+    "pages/demo/index",
     "pages/equipment/index",
     "pages/equipment/detail",
     "pages/module/index",

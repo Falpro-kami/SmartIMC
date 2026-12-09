@@ -31,6 +31,18 @@ function wrap(definition, service = membership) {
     this._memberVisible = true;
     syncMotion(this, motion.current());
     this._memberActive = false;
+    if (this.data.practiceFlow && typeof getCurrentPages === 'function') {
+      const step = require('./guide-navigation').controller()?.currentStep();
+      if (step?.demo) {
+        const flow = require('./quick-guide').demoFlow(step.id, this.route, this._memberOptions);
+        if (flow) {
+          // Only this page's rehearsal template is visible. Never activate membership or live hooks.
+          this._memberActive = true;
+          this.setData({membershipAllowed:true});
+          return require('../practice/page').activate(this, definition, flow);
+        }
+      }
+    }
     this._memberChecking = !service.current().approved;
     this.setData({ membershipAllowed: service.current().approved });
     if (!this._memberUnsubscribe) this._memberUnsubscribe = service.subscribe(state => {
@@ -77,7 +89,7 @@ function wrap(definition, service = membership) {
   };
   wrapped.onPageScroll = function(event) {
     this._practiceCallout?.schedule();
-    return definition.onPageScroll?.call(this, event);
+    if (!this.data.practiceFlow) return definition.onPageScroll?.call(this, event);
   };
   return wrapped;
 }

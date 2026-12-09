@@ -1,6 +1,6 @@
 <view class="controls">
   <button class="imc-touch" disabled="{{(number || position) <= 1}}" id="guide-previous" data-direction="previous" bindtap="move">上一流程</button>
-  <button class="next {{highlightNext ? 'reading-next' : ''}} imc-touch" id="guide-next" data-direction="next" bindtap="move">下一流程</button>
-  <button class="imc-touch" id="guide-end" data-direction="end" bindtap="move">跳过全部</button>
+  <button class="next {{highlightNext ? 'reading-next' : ''}} imc-touch" id="guide-next" data-direction="next" bindtap="move">{{demo && last ? '完成体验' : '下一流程'}}</button>
+  <button class="imc-touch" id="guide-end" data-direction="end" bindtap="move">{{demo ? '返回目录' : '跳过全部'}}</button>
 </view>
 <view wx:if="{{highlightNext}}" class="reading-tip" aria-hidden="true"><text>点这里继续</text></view>
