@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>手机文件 · 智慧 IMC</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#17263d;font:16px/1.6 system-ui,sans-serif}
+main{max-width:480px;margin:6vh auto;padding:24px}header{font-size:14px;font-weight:600;color:#47658f}
+h1{margin:20px 0 6px;font-size:26px}p,small{color:#536781;font-size:14px}section{padding:20px;background:white;border:1px solid #e1e7ef;border-radius:18px;margin:22px 0}
+button{font:inherit;color:white;background:#3066ce;border:0;width:100%;padding:12px;border-radius:10px}
+button:disabled{opacity:.5}#pick{color:#305392;background:#ebf1fa}li{font-size:14px;overflow-wrap:anywhere;margin:10px 0}ul{list-style:none;padding:0}
+progress{width:100%;accent-color:#3066ce}#error{color:#a73326}#done{color:#16704b}small{display:block;margin-top:8px}
+</style>
+</head>
+<body><main><header>智慧 IMC　/　手机文件</header>
+<h1 id="title">选择手机上的文件</h1><p id="hint">正在验证上传链接…</p>
+<section id="panel" hidden><input id="input" type="file" hidden>
+<button id="pick">选择文件</button><ul id="list"></ul>
+<progress id="progress" max="100" value="0" hidden></progress><p id="stats" role="status"></p>
+<button id="send" disabled>上传到小程序</button></section>
+<p id="error" role="alert"></p><p id="done"></p>
+<small>仅上传你本人发起的文件。请勿转发链接。文件将暂存于团队云存储，提交和发布仍在小程序内完成。</small></main>
+<script>
+'use strict';
+const el = id=>document.getElementById(id);
+const token=location.hash.slice(1);
+const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+history.replaceState(null,'',location.pathname);
+let limits, files=[], urls, sent=0, index=0;
+const size=n=>n>=1048576?(n/1048576).toFixed(2)+' MB':n>=1024?(n/1024).toFixed(1)+' KB':n+' B';
+async function api(action,extra={}) {
+  const res=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,token,nonce,...extra})});
+  if (!res.ok) throw Error('暂时无法连接服务，请重试。');
+  const result=await res.json();
+  if(!result.ok) throw Error(result.message||'链接无法使用，请回到小程序重试。');
+  return result;
+}
+function error(e){el('error').textContent=e.message||'操作未完成，请重试。'}
+async function init(){
+  if(!/^[a-f0-9]{64}$/.test(token)) throw Error('请在小程序内选择「手机文件」，将复制的完整链接粘贴到浏览器。');
+  limits=await api('info');
+  el('input').multiple=limits.count>1;
+  el('hint').textContent='最多 '+limits.count+' 个文件 · '+(limits.extensions.length?limits.extensions.join('、').toUpperCase():'不限格式')+(limits.maxBytes?' · 单个文件不超过 '+size(limits.maxBytes):'')+'。请在 '+new Date(limits.expires).toLocaleTimeString()+' 前上传。';
+  el('panel').hidden=false;
+}
+el('pick').onclick=()=>el('input').click();
+el('input').onchange=()=>{
+  files=Array.from(el('input').files);
+  el('send').disabled=true; el('error').textContent=''; el('list').textContent='';
+  if(files.length>limits.count) return error(Error('最多选择 '+limits.count+' 个文件。'));
+  for(const file of files){
+    if(!file.size || limits.maxBytes && file.size>limits.maxBytes) return error(Error(file.name+' 为空或超过大小限制。'));
+    if(limits.extensions.length && (!file.name.includes('.') || !limits.extensions.includes(file.name.split('.').pop().toLowerCase()))) return error(Error(file.name+' 格式不符合要求。'));
+    const li=document.createElement('li');li.textContent=file.name+' · '+size(file.size);el('list').appendChild(li);
+  }
+  el('send').disabled=!files.length;
+};
+function upload(file,url,total){
+  return new Promise((resolve,reject)=>{
+    const xhr=new XMLHttpRequest(),start=Date.now();
+    xhr.open('PUT',url);xhr.setRequestHeader('x-cos-forbid-overwrite','true');
+    xhr.upload.onprogress=e=>{
+      const percent=Math.floor((sent+e.loaded)/total*100);
+      el('progress').value=percent;
+      el('stats').textContent=percent+'% · '+size(sent+e.loaded)+' / '+size(total)+' · '+size(Math.round(e.loaded*1000/Math.max(1,Date.now()-start)))+'/s';
+    };
+    xhr.onerror=xhr.onabort=()=>reject(Error('网络中断，请保持页面打开并重试。'));
+    xhr.onload=()=>xhr.status>=200&&xhr.status<300 || xhr.status===409?resolve():reject(Error('上传失败（'+xhr.status+'），请重试或重新获取链接。'));
+    xhr.send(file.slice(0,file.size,'application/octet-stream'));
+  });
+}
+el('send').onclick=async()=>{
+  el('error').textContent=''; el('send').disabled=el('pick').disabled=true;el('send').textContent='正在上传…';
+  const total=files.reduce((n,f)=>n+f.size,0);
+  try{
+    if(!urls) urls=(await api('start',{files:files.map(({name,size})=>({name,size}))})).urls;
+    el('progress').hidden=false;
+    while(index<files.length){ await upload(files[index],urls[index],total); sent+=files[index++].size; }
+    el('stats').textContent='正在核对文件…';await api('finish');
+    el('panel').hidden=true;el('title').textContent='上传完成';
+    el('hint').textContent=files.length+' 个文件 · '+size(total);
+    el('done').textContent='请切回微信小程序，在原页面确认文件。';
+  }catch(e){error(e);el('send').disabled=false;el('pick').disabled=!!urls;el('send').textContent='重试';}
+};
+init().catch(e=>{el('hint').textContent='';error(e);});
+</script></body></html>

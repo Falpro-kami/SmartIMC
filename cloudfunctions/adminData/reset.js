@@ -8,7 +8,7 @@ const TABLES = [
   'sharingFiles', 'sharingAudit', 'challengeTeams', 'challengeFiles', 'challengeClaims', 'challengeSettings', 'challengeAudit',
   'leaveRequests', 'leaveLocks', 'leaveAudit', 'financeClaims', 'financeFiles', 'financeWeeks', 'financeArchives', 'financeAudit',
   'assistantThreads', 'assistantTurns', 'assistantQuota', 'knowledgeEntries', 'knowledgeVersions', 'knowledgeChunks',
-  'knowledgeFiles', 'knowledgeCredits', 'knowledgeSuggestions', 'workbenchUsage', 'teamMessages', 'adminBackups'
+  'knowledgeFiles', 'knowledgeCredits', 'knowledgeSuggestions', 'workbenchUsage', 'teamMessages', 'mobileUploads', 'adminBackups'
 ];
 const FOLDERS = ['weekly/', 'weekly-files/', 'sharing-uploads/', 'sharing-files/', 'challenge-uploads/', 'challenge-files/',
   'finance-uploads/', 'finance-files/', 'assistant-images/', 'assistant-files/', 'assistant-uploads/',

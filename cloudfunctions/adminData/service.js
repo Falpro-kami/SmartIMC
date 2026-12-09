@@ -4,7 +4,7 @@ const TABLE = 'adminBackups';
 const PREFIX = 'admin-backups/';
 const CHUNK = 128 * 1024;
 const LIMIT = 32 * 1024 * 1024;
-const PRIVATE_TABLES = new Set(['sharingTasks', 'sharingFiles', 'sharingAudit', 'challengeEvents', 'challengeTeams', 'challengeFiles', 'challengeClaims', 'challengeSettings', 'challengeAudit', 'leaveRequests', 'leaveAudit', 'leaveLocks', 'assistantThreads', 'assistantTurns', 'assistantQuota']);
+const PRIVATE_TABLES = new Set(['mobileUploads', 'sharingTasks', 'sharingFiles', 'sharingAudit', 'challengeEvents', 'challengeTeams', 'challengeFiles', 'challengeClaims', 'challengeSettings', 'challengeAudit', 'leaveRequests', 'leaveAudit', 'leaveLocks', 'assistantThreads', 'assistantTurns', 'assistantQuota']);
 for (const name of ['knowledgeEntries', 'knowledgeVersions', 'knowledgeFiles', 'knowledgeChunks', 'knowledgeCredits', 'knowledgeSuggestions']) PRIVATE_TABLES.add(name);
 for (const name of ['financeClaims', 'financeFiles', 'financeWeeks', 'financeArchives', 'financeAudit']) PRIVATE_TABLES.add(name);
 const PRIVATE_PREFIXES = ['sharing', 'challenge', 'knowledge', 'finance', 'assistant'].flatMap(name => [name + '-files/', name + '-uploads/']).concat('assistant-images/');

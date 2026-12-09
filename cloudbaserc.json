@@ -3,6 +3,15 @@
   "functionRoot": "./cloudfunctions",
   "functions": [
     {
+      "name": "mobileUpload",
+      "runtime": "Nodejs20.19",
+      "handler": "index.main",
+      "memorySize": 256,
+      "timeout": 60,
+      "installDependency": true,
+      "triggers": [{ "name": "imc-upload-cleanup", "type": "timer", "config": "0 25 4 * * * *" }]
+    },
+    {
       "name": "messageMail",
       "runtime": "Nodejs20.19",
       "handler": "index.main",

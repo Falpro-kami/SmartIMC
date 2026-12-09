@@ -3,7 +3,7 @@ const frame = require('./archive-frame');
 const format = require('./export-format');
 const { revive, folder } = require('./restore');
 const { fail } = frame;
-const excluded = new Set(['adminBackups', 'teamSecurity', 'teamSync', 'teamSyncAccess']);
+const excluded = new Set(['mobileUploads', 'adminBackups', 'teamSecurity', 'teamSync', 'teamSyncAccess']);
 const doc = (result) => (Array.isArray(result.data) ? result.data[0] : result.data);
 const archivePath = (id) => 'admin-backups/' + id + '.imcbak';
 const planPath = (id) => 'admin-backups/' + id + '.plan';
