@@ -27,7 +27,7 @@
     <view wx:if="{{phone}}" class="contact-line" aria-label="电话 {{phone}}"><image src="/assets/ui/phone-neutral.png" aria-hidden="true" /><text>{{phone}}</text></view>
     <view wx:if="{{email}}" class="contact-line" aria-label="邮箱 {{email}}"><image src="/assets/ui/mail-neutral.png" aria-hidden="true" /><text>{{email}}</text></view>
   </view>
-  <button wx:if="{{!loading && !error && missingFields}}" class="contact-prompt imc-touch" bindtap="editProfile"><text>{{email ? '可设置' + missingFields : '建议填写 QQ 邮箱，方便接收消息提醒'}}</text><text>完善资料 ›</text></button>
+  <button wx:if="{{!loading && !error && missingFields}}" class="contact-prompt imc-touch" bindtap="editProfile"><text>{{!grade ? '请补充' + missingFields : email ? '可设置' + missingFields : '建议填写 QQ 邮箱，方便接收消息提醒'}}</text><text>完善资料 ›</text></button>
   <text wx:if="{{error}}" class="profile-error imc-inline-touch" bindtap="retryProfile">{{error}}</text>
 </view>
 

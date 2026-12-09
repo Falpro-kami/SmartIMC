@@ -32,7 +32,7 @@ const flows = [
   flow('device','workbench','lab-equipment',direct('equipment/index'),'查询设备位置和状态','从示例台账选择设备，核对位置与使用状态。'),
   flow('chat','profile','assistant',direct('assistant/index'),'用助手查询资料','打开助手，输入一个设备问题，再查看示例回答的引用。'),
   flow('contact','profile','profile',direct('profile/edit'),'个人资料在哪里填写','点开个人资料，看看年级、电话和通知邮箱的填写位置。'),
-  flow('directory','profile','directory',direct('team-members/index'),'查找成员联系方式','进入团队名录，核对成员状态、电话或邮箱。'),
+  flow('directory','profile','directory',direct('team-members/index'),'查找成员联系方式','进入团队名录，查看成员年级、工作状态、电话和邮箱。'),
   flow('settings','profile','settings',direct('settings/index'),'调整个人偏好','进入通用设置，试用助手气泡和界面动效两个开关。'),
   flow('members','profile','members',direct('members/index'),'审核新成员入组','核对申请人，按岗位授予角色，再确认入组。',permission('members.manage')),
   flow('backup','profile','backup',moduleUrl('data-backup'),'查看与导出备份','从备份记录核对范围，体验导出流程。',permission('members.manage')),

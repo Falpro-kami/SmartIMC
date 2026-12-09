@@ -28,14 +28,47 @@ test('头像提示取决于本人保存的头像，下载期间保持隐藏', ()
   const view = { data: {}, setData(patch) { Object.assign(this.data, patch); }, loadAvatar() {} };
   const profile = { name: '测试', phone: '12345678', email: 'a@example.com' };
   header.methods.renderProfile.call(view, { profile });
-  assert.equal(view.data.missingFields, '头像');
+  assert.equal(view.data.missingFields, '年级、头像');
   assert.equal(view.data.grade, '');
   header.methods.renderProfile.call(view, { profile: {...profile,grade:'研零'} });
   assert.equal(view.data.grade, '研零');
+  assert.equal(view.data.missingFields, '头像');
   header.methods.renderProfile.call(view, { profile: { ...profile, avatarFileId: 'cloud://saved' } });
   assert.equal(view.data.grade, '');
   assert.equal(view.data.avatar, '');
+  assert.equal(view.data.missingFields, '年级');
+  header.methods.renderProfile.call(view, { profile: { ...profile, avatarFileId:'cloud://saved', grade:'研二' } });
   assert.equal(view.data.missingFields, '');
+  header.methods.renderProfile.call(view, { profile: { ...profile, avatarFileId:'cloud://saved', email:'' } });
+  assert.equal(view.data.missingFields, '年级、邮箱');
+});
+
+test('名录展示已填年级，兼容旧资料，仅管理员可查看管理列表，未入组不可查名录', async () => {
+  const filename = require.resolve('../cloudfunctions/memberAccess/index');
+  const load = require('node:module').createRequire(filename);
+  const access = load('./access');
+  const ctx = { APPID:access.APP_ID, OPENID:'admin' };
+  const admin = access.identity(ctx), student = access.identity({...ctx,OPENID:'student'});
+  const db = database({teamMembers:{
+    [admin]:{teamId:'IMC', status:'active', roles:['super_admin']},
+    [student]:{teamId:'IMC', status:'active', roles:[]}
+  },userProfiles:{[admin]:{name:'旧成员'},[student]:{name:'同学',grade:'研零',privateNote:'hidden'}}});
+  const cloud = {init(){}, database:()=>db, getWXContext:()=>ctx};
+  const entry = {};
+  vm.runInNewContext(fs.readFileSync(filename,'utf8'),{exports:entry,require:n=>n==='wx-server-sdk'?cloud:load(n),console});
+  for (const action of ['directory','list']) {
+    const {members} = await entry.main({action});
+    assert.equal(members.find(m=>m.id===admin).grade,'');
+    const row = members.find(m=>m.id===student);
+    assert.equal(row.grade,'研零');
+    assert.equal(row.privateNote,undefined);
+  }
+  assert.equal((await entry.main({action:'member',id:student})).member.grade,'研零');
+  ctx.OPENID='student';
+  assert.equal((await entry.main({action:'list'})).code,'FORBIDDEN');
+  assert.equal((await entry.main({action:'directory'})).ok,true);
+  ctx.OPENID='visitor';
+  assert.equal((await entry.main({action:'directory'})).code,'MEMBERSHIP_REQUIRED');
 });
 
 test('联系方式、状态和旧客户端更新可以共存，写入仅作用于本人', async () => {

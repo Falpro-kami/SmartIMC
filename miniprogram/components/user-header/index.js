@@ -119,7 +119,7 @@ Component({
       const avatar = fileId ? profiles.cachedAvatar(fileId) : '';
       const phone = profile?.phone || '', email = profile?.email || '';
       const patch = { name: profile ? profile.name : '-', grade: profile?.grade || '', phone, email, presence: profile?.presence || '',
-        missingFields: [!fileId && '头像', !phone && '电话', !email && '邮箱'].filter(Boolean).join('、'),
+        missingFields: [!profile?.grade && '年级', !fileId && '头像', !phone && '电话', !email && '邮箱'].filter(Boolean).join('、'),
         initials: profile ? Array.from(profile.name).slice(-2).join('') : '人',
         loading: false, error: '' };
       if (changed || (avatar && this.data.avatar !== avatar)) patch.avatar = avatar;

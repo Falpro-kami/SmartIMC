@@ -13,6 +13,9 @@ const home = require('./home')(db, access, approvals, leave, messages);
 
 function reject(code, message) { const error = new Error(message); error.businessCode = code; throw error; }
 function document(result) { return Array.isArray(result.data) ? result.data[0] : result.data; }
+function profileLabel(profile) {
+  return { name: profile?.name || '-', grade: ['研零', '研一', '研二', '研三'].includes(profile?.grade) ? profile.grade : '' };
+}
 async function self(id) {
   const member = await access.readMember(db, id);
   const active = access.allowed(member, 'equipment.read');
@@ -86,7 +89,7 @@ const main = async (event = {}, context = {}) => {
       if (!access.allowed(await access.readMember(db, id), 'equipment.read')) reject('MEMBERSHIP_REQUIRED', '通过 IMC 成员审核后才能查看团队成员。');
       return { ok: true, members: rows.map(row => {
         const profile = profileMap.get(row._id) || {};
-        return { id: row._id, name: profile.name || '-', roleLabels: access.present(row).roleLabels,
+        return { id: row._id, ...profileLabel(profile), roleLabels: access.present(row).roleLabels,
           avatarUrl: urls.get(profile.avatarFileId) || '', presence: profile.presence || '',
           phone: profile.phone || '', email: profile.email || '' };
       }), nextOffset: offset + rows.length, hasMore: result.data.length > 50 };
@@ -123,7 +126,7 @@ const main = async (event = {}, context = {}) => {
       const member = await access.readMember(db, event.id);
       if (!member || member.teamId !== access.TEAM_ID || member.status === 'removed') reject('NOT_FOUND', '成员不存在。');
       const profile = await db.collection('userProfiles').where({ _id: event.id }).limit(1).get();
-      return { ok: true, member: { ...access.present(member), name: profile.data[0] && profile.data[0].name || '-' } };
+      return { ok: true, member: { ...access.present(member), ...profileLabel(profile.data[0]) } };
     }
     if (event.action === 'list') {
       const offset = event.offset === undefined ? 0 : event.offset;
@@ -132,8 +135,8 @@ const main = async (event = {}, context = {}) => {
         .orderBy('_id', 'asc').skip(offset).limit(51).get();
       const rows = result.data.slice(0, 50);
       const profiles = rows.length ? (await db.collection('userProfiles').where({ _id: db.command.in(rows.map(row => row._id)) }).limit(50).get()).data : [];
-      const names = new Map(profiles.map(profile => [profile._id, profile.name]));
-      return { ok: true, members: rows.map(row => ({ ...access.present(row), name: names.get(row._id) || '-' })),
+      const profileMap = new Map(profiles.map(profile => [profile._id, profile]));
+      return { ok: true, members: rows.map(row => ({ ...access.present(row), ...profileLabel(profileMap.get(row._id)) })),
         nextOffset: offset + rows.length, hasMore: result.data.length > 50 };
     }
     if (event.action !== 'set') reject('INVALID_ACTION', '不支持的成员操作。');

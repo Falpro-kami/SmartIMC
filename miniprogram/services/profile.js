@@ -75,6 +75,9 @@ async function save({ name, avatarPath = '', phone, email, grade }) {
       ...(phone !== undefined ? { phone } : {}), ...(email !== undefined ? { email } : {}),
       ...(grade !== undefined ? { grade } : {}) });
     committed = true;
+    const cache = require('./session-cache');
+    cache.invalidate('access:directory:');
+    cache.invalidate('access:list:');
     if (uploaded && result.profile?.avatarFileId === uploaded) avatarCache = { fileId: uploaded, path: avatarPath };
     publish(result);
     return result;

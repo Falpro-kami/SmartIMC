@@ -112,7 +112,7 @@ function cue(flow, d, kind) {
     case 'contact':
       return ['contactFields', '在「我的 → 个人资料」选择年级、填写电话和通知邮箱，再点保存。'];
     case 'directory':
-      return ['', '在姓名下查看联系方式，右侧是成员设置的状态。点击首页姓名打开「实验室一角」，点小人可看姓名和工作状态。'];
+      return ['', '姓名旁是年级，下方是联系方式，右侧是工作状态。未填写年级的成员只显示姓名。'];
     case 'settings':
       return d.bubbleTried
         ? ['changeMotion', '试着切换「界面动效」。平时可以在这里关闭页面切换和图标弹入效果。']

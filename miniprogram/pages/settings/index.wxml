@@ -40,7 +40,7 @@
   <block wx:elif="{{view === 'privacy'}}">
     <view class="settings-card content-card">
       <text class="card-title">信息使用说明</text>
-      <view class="content-section"><text class="content-title">身份与资料</text><text class="body-text">通过微信身份识别本人，姓名和头像用于个人展示与团队成员目录。</text></view>
+      <view class="content-section"><text class="content-title">身份与资料</text><text class="body-text">通过微信身份识别本人。团队成员可在名录中查看你的姓名、头像、年级、工作状态和已填写的联系方式。</text></view>
       <view class="content-section"><text class="content-title">业务内容与附件</text><text class="body-text">周报、申请和附件用于对应业务办理与查阅，访问范围按团队角色和业务权限校验。</text></view>
       <view class="content-section"><text class="content-title">IMC助手</text><text class="body-text">对话保存在个人历史中，小程序内仅当前账号可查看自己的记录。当前对话的近期消息会发送给 DeepSeek 生成回复。</text></view>
       <view class="content-section"><text class="content-title">数据与备份</text><text class="body-text">业务数据存储在云端。系统管理员可在“我的 → 数据与服务”创建并导出加密备份。</text></view>

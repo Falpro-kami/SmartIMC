@@ -278,7 +278,7 @@ module.exports = {
   'pages/team-members/index': {
     start: () => ({
       members: [
-        person,
+        { ...person, grade: '研一' },
         {
           ...person,
           id: 'demo-leader',

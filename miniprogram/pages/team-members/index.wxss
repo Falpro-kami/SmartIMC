@@ -23,3 +23,6 @@
 .invite-avatar { background: #edf2ff; color: #2860cf; }
 .directory-contact { display:block; font-size:13px; line-height:1.5; margin-top:3px; color:#51647a; word-break:break-all; }
 .directory-status { flex:none; font-size:12px; text-align:center; color:#52647a; }
+.member-heading { display:flex; align-items:center; gap:8px; min-width:0; }
+.member-heading .name { min-width:0; }
+.member-grade { flex:none; border-left:1px solid #d7dce3; padding-left:8px; color:#617084; font-size:13px; line-height:16px; font-weight:400; }

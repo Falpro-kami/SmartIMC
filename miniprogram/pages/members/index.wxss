@@ -35,3 +35,6 @@
 .sheet { border-radius: 20px 20px 0 0; padding-left: 20px; padding-right: 20px; }
 .role-option, .status-option { border-bottom-color: #edf0f4; font-size: 15px; }
 .save, .remove-member { border-radius: 10px; min-height: 46px; line-height: 46px; }
+.member-heading { display:flex; align-items:center; gap:8px; min-width:0; }
+.member-heading .member-name { min-width:0; }
+.member-grade { flex:none; border-left:1px solid #d7dce3; padding-left:8px; color:#617084; font-size:13px; line-height:16px; font-weight:400; }
