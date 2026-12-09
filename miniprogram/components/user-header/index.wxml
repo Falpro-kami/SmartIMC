@@ -9,7 +9,13 @@
     </view>
   </button>
   <button class="identity flat-identity" bindtap="openDrawer" hover-class="identity-pressed" aria-label="打开团队侧边栏">
-    <view class="identity-text"><view class="identity-line"><text class="user-name">{{name}}</text><text class="team-name">{{teamName}}</text></view><view wx:if="{{roleTags.length}}" class="role-tags"><text wx:for="{{roleTags}}" wx:key="value" class="role-tag role-{{item.value}}">{{item.label}}</text></view>
+    <view class="identity-text">
+      <view class="identity-line">
+        <text class="user-name">{{name}}</text>
+        <text class="team-name">{{teamName}}</text>
+        <text wx:if="{{grade}}" class="team-name">{{grade}}</text>
+      </view>
+      <view wx:if="{{roleTags.length}}" class="role-tags"><text wx:for="{{roleTags}}" wx:key="value" class="role-tag role-{{item.value}}">{{item.label}}</text></view>
     </view>
   </button>
   <button class="notification-button" bindtap="openMessages" hover-class="identity-pressed" aria-label="{{hasUnread ? '消息通知，' + unreadLabel + '条未读' : '消息通知'}}">

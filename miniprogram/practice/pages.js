@@ -273,7 +273,7 @@ module.exports = {
     downloadDriveFile: context => demoDownload(context, driveFile)
   },
   'pages/profile/edit': {
-    start: () => ({ name: '', initials: '我', teamName: 'IMC', phone: '', email: '', showEmailGuide: true })
+    start: () => ({ name: '', initials: '我', teamName: 'IMC', grade: '', phone: '', email: '', showEmailGuide: true })
   },
   'pages/team-members/index': {
     start: () => ({

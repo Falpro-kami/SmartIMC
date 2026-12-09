@@ -1,7 +1,8 @@
 const profiles = require('../../services/profile');
 const team = require('../../config/team');
 Page(require('../../utils/member-page')({
-  data: { loading: true, error: '', name: '', avatar: '', draftAvatar: '', initials: '人', teamName: team.name, saving: false },
+  data: { loading: true, error: '', name: '', avatar: '', draftAvatar: '', initials: '人', teamName: team.name, saving: false,
+    grades: ['研零', '研一', '研二', '研三'], grade: '' },
   onLoad() {
     this.setData({phoneFiles:!require('../../services/uploads').desktop()});
     this.loadProfile();
@@ -25,12 +26,17 @@ Page(require('../../utils/member-page')({
       const result = await profiles.load(true);
       if (this._unloaded) return;
       const profile = result.profile;
-      this.setData({ name: profile ? profile.name : '', phone: profile?.phone || '', email: profile?.email || '', showEmailGuide: !profile?.email, avatar: profile && profile.avatarFileId || '',
+      this.setData({ name: profile ? profile.name : '', grade: profile?.grade || '', phone: profile?.phone || '', email: profile?.email || '', showEmailGuide: !profile?.email, avatar: profile && profile.avatarFileId || '',
         initials: profile ? Array.from(profile.name).slice(-2).join('') : '人' });
     } catch (error) { if (!this._unloaded) this.setData({ error: error.message || '个人资料读取失败，请重试' }); }
     finally { if (!this._unloaded) this.setData({ loading: false }); }
   },
   onNameInput(event) { this.setData({ name: event.detail.value, error: '' }); },
+  chooseGrade(event) {
+    const grade = event.currentTarget.dataset.grade;
+    if (this.data.practiceFlow || this.data.loading || this.data.saving || !this.data.grades.includes(grade)) return;
+    this.setData({ grade: this.data.grade === grade ? '' : grade, error: '' });
+  },
   onContactInput(event) { this.setData({ [event.currentTarget.dataset.key]: event.detail.value, error: '' }); },
   onChooseAvatar(event) {
     if (!this.data.saving && event.detail.avatarUrl) this.setData({ draftAvatar: event.detail.avatarUrl, error: '' });
@@ -42,7 +48,7 @@ Page(require('../../utils/member-page')({
     if (!name) { this.setData({ error: '请先填写姓名' }); return; }
     this.setData({ saving: true, error: '' });
     try {
-      const result = await profiles.save({ name, avatarPath: this.data.draftAvatar, phone: this.data.phone, email: this.data.email });
+      const result = await profiles.save({ name, avatarPath: this.data.draftAvatar, phone: this.data.phone, email: this.data.email, grade: this.data.grade });
       if (this._unloaded) return;
       this.setData({ name: result.profile.name, avatar: result.profile.avatarFileId || '', draftAvatar: '', showEmailGuide: !result.profile.email,
         initials: Array.from(result.profile.name).slice(-2).join('') });

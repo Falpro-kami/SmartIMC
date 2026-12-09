@@ -4,10 +4,12 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database({ throwOnNotFound: false });
 const APP_ID = 'wx875c04f31134c779';
 const ENV_ID = 'well-leopon-d5glrufc6e4fd4413';
+const GRADES = ['研零', '研一', '研二', '研三'];
 
 function present(record) {
   return record ? { name: record.name, avatarFileId: record.avatarFileId || '',
-    phone: record.phone || '', email: record.email || '', presence: record.presence || '' } : null;
+    phone: record.phone || '', email: record.email || '', grade: GRADES.includes(record.grade) ? record.grade : '',
+    presence: record.presence || '' } : null;
 }
 
 exports.main = async (event = {}) => {
@@ -44,6 +46,12 @@ exports.main = async (event = {}) => {
       return await write({ presence: event.presence });
     }
     const contacts = {};
+    if (Object.prototype.hasOwnProperty.call(event, 'grade')) {
+      if (event.grade !== '' && !GRADES.includes(event.grade)) {
+        return { ok: false, code: 'INVALID_GRADE', message: '请选择有效的年级。' };
+      }
+      contacts.grade = event.grade;
+    }
     for (const key of ['phone', 'email']) {
       if (!Object.prototype.hasOwnProperty.call(event, key)) continue;
       const value = typeof event[key] === 'string' ? event[key].trim() : null;

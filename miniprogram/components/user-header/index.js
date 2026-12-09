@@ -11,7 +11,7 @@ Component({
   data: {
     top: 32, statusBarHeight: 24, navHeight: 44, titleWidth: 120,
     identityWidth: 230, loading: true, error: '', name: '正在识别',
-    avatar: '', initials: '人', teamName: team.name, presence: '', phone: '', email: '', missingFields: '',
+    avatar: '', initials: '人', teamName: team.name, grade: '', presence: '', phone: '', email: '', missingFields: '',
     drawerOpen: false, roleTags: [], hasUnread: false, unreadCount: 0, unreadLabel: ''
   },
   lifetimes: {
@@ -118,7 +118,7 @@ Component({
       this._avatarFileId = fileId;
       const avatar = fileId ? profiles.cachedAvatar(fileId) : '';
       const phone = profile?.phone || '', email = profile?.email || '';
-      const patch = { name: profile ? profile.name : '-', phone, email, presence: profile?.presence || '',
+      const patch = { name: profile ? profile.name : '-', grade: profile?.grade || '', phone, email, presence: profile?.presence || '',
         missingFields: [!fileId && '头像', !phone && '电话', !email && '邮箱'].filter(Boolean).join('、'),
         initials: profile ? Array.from(profile.name).slice(-2).join('') : '人',
         loading: false, error: '' };

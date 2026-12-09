@@ -7,6 +7,14 @@
     <button wx:if="{{phoneFiles && !practiceFlow}}" class="avatar-file imc-touch" bindtap="chooseAvatarFile" disabled="{{loading || saving}}">从手机文件选择头像</button>
     <view class="field name-field"><text class="field-label">姓名</text><input class="imc-field" value="{{name}}" placeholder="请输入姓名" placeholder-class="field-placeholder" maxlength="32" disabled="{{practiceFlow || loading || saving}}" bindinput="onNameInput" /></view>
     <view class="field"><text class="field-label">团队</text><text>{{teamName}}</text></view>
+    <view class="field {{practiceFocus === 'contactFields' ? 'guide-target' : ''}}">
+      <text class="field-label">年级</text>
+      <view class="grade-options">
+        <button wx:for="{{grades}}" wx:key="*this" class="grade-option imc-touch {{grade === item ? 'selected' : ''}}"
+          data-grade="{{item}}" bindtap="chooseGrade" disabled="{{practiceFlow || loading || saving}}"
+          aria-label="{{item}}{{grade === item ? '，已选中，再次点击取消' : ''}}">{{item}}</button>
+      </view>
+    </view>
     <view class="field {{practiceFocus === 'contactFields' ? 'guide-target' : ''}}"><text class="field-label">电话</text><input class="imc-field" value="{{phone}}" maxlength="25" data-key="phone" placeholder="填写联系电话" bindinput="onContactInput" disabled="{{practiceFlow || loading || saving}}" /></view>
     <view class="field {{practiceFocus === 'contactFields' ? 'guide-target' : ''}}"><text class="field-label">邮箱</text><input class="imc-field" value="{{email}}" maxlength="254" data-key="email" placeholder="填写常用邮箱" bindinput="onContactInput" disabled="{{practiceFlow || loading || saving}}" /></view>
     <view wx:if="{{showEmailGuide}}" class="contact-note">
