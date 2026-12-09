@@ -101,7 +101,8 @@ test('每周重复按北京时间跨年顺延，重试只发布一次，可修�
   const config = { id: period, title: '2026-12-28 至 2027-01-03 周报', revision: 0,
     startDate: '2026-12-28', endDate: '2027-01-03', publishAt: '2026-12-28T09:00',
     deadline: '2027-01-03T18:00', missingAt: '2027-01-04T08:30', status: 'scheduled',
-    allowLateEdit: true, allowLateSubmit: true, roster: [{ id: admin, exempt: '' }], repeatWeekly: true };
+    allowLateEdit: true, allowLateSubmit: true, roster: [{ id: admin, exempt: '' }], repeatWeekly: true,
+    templateId: id('wt', 5), templateName: '实验进展', schema: require('../miniprogram/utils/weekly-form').defaults() };
   await save(config);
   now = stamp(config.publishAt) + 90000;
   db.failNextWrite('weeklyAudit');
@@ -113,6 +114,7 @@ test('每周重复按北京时间跨年顺延，重试只发布一次，可修�
   assert.equal(periods().length, 2);
   assert.equal(db.rows('teamMessages').length, 1);
   assert.equal(next.rootPeriodId, next._id);
+  assert.equal(next.templateId, config.templateId);
   assert.equal(next.hasActivity, false);
   assert.equal(next.title, '2027年1月第1周周报');
   assert.deepEqual([next.publishAtMs, next.deadlineMs, next.missingAtMs],

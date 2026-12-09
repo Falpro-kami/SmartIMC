@@ -36,7 +36,7 @@ function hexColor(value) {
   return rgb && rgb.slice(1).every(n => Number(n) <= 255) ? '#' + rgb.slice(1).map(n => Number(n).toString(16).padStart(2, '0')).join('') : null;
 }
 Component({
-  properties: { value: { type: Object, value: null }, imageUrls: { type: Object, value: {} }, readonly: Boolean, disabled: Boolean,
+  properties: { inherited: Boolean, value: { type: Object, value: null }, imageUrls: { type: Object, value: {} }, readonly: Boolean, disabled: Boolean,
     periodId: String, fieldId: String, formKey: String, maxLength: { type: Number, value: 5000 } },
   data: { formats: {}, error: '', uploading: false, panel: '', tip: '', tools, extras, colors,
     textColor: '#000000', highlightColor: '#f1c232',
@@ -51,7 +51,8 @@ Component({
       const value = this.properties.value || empty(), stamp = JSON.stringify(value);
       const urls = { ...this._localURLs, ...this.properties.imageUrls };
       this._urlHistory = { ...this._urlHistory, ...Object.fromEntries(Object.entries(urls).map(([id, url]) => [url, 'imc-image:' + id])) };
-      if (stamp === this._stamp && !this.properties.readonly) return;
+      if (stamp === this._stamp && !this.properties.readonly && !this._missingImages) return;
+      this._missingImages = (value.ops || []).some(op => op.insert?.image && !urls[op.insert.image.slice(10)]);
       this._stamp = stamp;
       const delta = { ops: (value.ops || []).map(op => typeof op.insert === 'object' && op.insert.image ? { ...op, attributes: { ...op.attributes, width: '100%' }, insert: { image: urls[op.insert.image.slice(10)] || '' } } : op) };
       this._editor.setContents({ delta, fail: () => { if (!this._detached) this.setData({ error: '正文加载失败，请重新打开。' }); } });
@@ -141,6 +142,7 @@ Component({
     },
     async image() {
       if (!this._editor || this.data.uploading || this.properties.disabled || this.properties.readonly) return;
+      if (this.properties.periodId === 'demo-period') return wx.showToast({ title: '导览中不上传真实图片', icon: 'none' });
       const images = (this.properties.value && this.properties.value.ops || []).filter(op => typeof op.insert === 'object');
       if (images.length >= 10) { this.setData({ error: '每个文本框最多插入10张图片。' }); return; }
       this.triggerEvent('uploading', { value: true });

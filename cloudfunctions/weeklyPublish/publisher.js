@@ -15,7 +15,7 @@ function nextWeeklyPeriod(p, now) {
     startDate, endDate, publishAtMs: p.publishAtMs + shift, deadlineMs: p.deadlineMs + shift,
     missingAtMs: p.missingAtMs ? p.missingAtMs + shift : 0,
     repeatWeekly: true, status: 'scheduled', publishError: '', publishedMs: 0,
-    roster: p.roster, schema: p.schema || null, templateName: p.templateName || '',
+    roster: p.roster, schema: p.schema || null, templateName: p.templateName || '', templateId: p.templateId || '',
     allowLateSubmit: p.allowLateSubmit, allowLateEdit: p.allowLateEdit,
     edition: 1, rootPeriodId: id, previousPeriodId: '', hasActivity: false, schemaRevision: 1,
     revision: 1, createdMs: now, updatedMs: now, updatedBy: p.updatedBy

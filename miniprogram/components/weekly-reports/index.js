@@ -26,7 +26,7 @@ Component(require('../../practice/component')('weekly-reports', {
   properties: { initialPeriod: { type: String, value: '' }, initialView: { type: String, value: 'detail' }, initialOwner: { type: String, value: '' }, initialTemplate: String, chooseTemplate: Boolean },
   data: { mode: 'list', loading: true, busy: false, previewing: false, error: '', actionError: '', saveState: '', periods: [], listGroups: [], hasMore: false,
     isLeader: false, canManage: false, canReadTeam: false, canRemind: false, canExport: false, selected: null, report: null, own: true,
-    files: [], answers: {}, selectedFields: [], imageURLs: {}, templatesOpen: false, choosingTemplate: false, periodTemplate: null, preview: null, previewMode: 'outline', previewKind: 'template', formUploading: false, versions: [], rows: [], filteredRows: [], filter: 'all', total: 0, submitted: 0, form: null, members: [], memberQuery: '', shownMembers: [] },
+    files: [], answers: {}, selectedFields: [], inheritedFields: [], sourcePeriodId: '', memoryWarning: '', imageURLs: {}, templatesOpen: false, choosingTemplate: false, periodTemplate: null, preview: null, previewMode: 'outline', previewKind: 'template', formUploading: false, versions: [], rows: [], filteredRows: [], filter: 'all', total: 0, submitted: 0, form: null, members: [], memberQuery: '', shownMembers: [] },
   lifetimes: { attached() { this.startLive(); this.initialize(); }, detached() { clearTimeout(this._draftTimer); this.flushForm(); this._detached = true; this.stopLive(); if (this._previewChannel && this._previewChannel.off) this._previewChannel.off(this._previewEvent, this._previewListener); this._epoch = (this._epoch || 0) + 1; } },
   pageLifetimes: {
     show() { this.startLive(); if (!this._initializing && !this.data.busy && !this._choosing && !this._nativeFile && !this._unsaved && !this._formDirty && !this._formPending && !this._formSave && this.data.mode !== 'form') {
@@ -75,7 +75,7 @@ Component(require('../../practice/component')('weekly-reports', {
         this._initialized = true;
         if (this.properties.initialView !== 'team') return await this.openPeriod(periodId, this.properties.initialOwner || '', force);
         this.update({ mode: 'team', loading: true, error: '' });
-        const result = await weekly.call('get', { periodId }, force);
+        const result = await weekly.call('get', { periodId, skipPrefill: true }, force);
         if (this._detached || epoch !== this._epoch) return;
         this.update({ ...this.rights(result), selected: weekly.periodView(result.period) });
         if (!this.data.canReadTeam) throw new Error('没有查看团队周报的权限。');
@@ -206,11 +206,12 @@ Component(require('../../practice/component')('weekly-reports', {
       this._ownerId = ownerId;
       this._unsaved = null;
       const query = { periodId, ...(ownerId ? { ownerId } : {}) }, cached = weekly.peek && weekly.peek('get', query);
-      if (cached) this.accept(cached);
+      if (cached && !quiet) this.accept(cached);
       if (!quiet) this.update({ mode: 'detail', loading: !cached, error: '', actionError: '', ...(cached ? {} : { selected: null, report: null, files: [], versions: [] }), saveState: '' });
       try {
         const result = await weekly.call('get', query, force);
         if (epoch === this._epoch && !this._detached) {
+          if (cached && (this._formDirty || this._formPending || this._formSave || this._formUploading || this.data.busy)) return;
           if (quiet && (this.data.busy || this._choosing || this._nativeFile || this._unsaved || this._formDirty || this._formPending || this._formSave || this.data.mode !== 'detail')) { this._livePending = true; return; }
           this.accept(result);
         }
@@ -220,10 +221,14 @@ Component(require('../../practice/component')('weekly-reports', {
     accept(result) {
       if (typeof wx.setNavigationBarTitle === 'function') wx.setNavigationBarTitle({ title: result.own && !result.isLeader && !(result.member && result.member.roles || []).includes('leader') && result.period.canEdit ? '填写周报' : '周报详情' });
       this._draftRevision = result.report ? result.report.revision : 0;
+      const previous = result.own && result.period.canEdit && !result.report ? result.prefill : null;
+      const values = result.report || previous || {};
+      const sourcePeriodId = previous?.sourcePeriodId || (result.report?.status === 'draft' && this.data.selected?.id === result.period.id ? this.data.sourcePeriodId : '');
       this.update({ ...this.rights(result), selected: weekly.periodView(result.period), report: result.report, own: result.own, ownerName: result.ownerName,
-        answers: result.report && result.report.answers || {}, imageURLs: result.imageURLs || {},
-        selectedFields: formModel.selected(result.period.schema, result.report && result.report.answers || {}, result.report && result.report.selectedFields),
-        files: (result.report ? result.report.files : []).map(weekly.fileView), submittedLabel: weekly.dateLabel(result.report && result.report.submittedMs),
+        inheritedFields: result.inheritedFields || [], sourcePeriodId, memoryWarning: result.memoryWarning || '',
+        answers: values.answers || {}, imageURLs: { ...(sourcePeriodId && result.report ? this.data.imageURLs : {}), ...result.imageURLs },
+        selectedFields: formModel.selected(result.period.schema, values.answers || {}, values.selectedFields),
+        files: (values.files || []).map(weekly.fileView), submittedLabel: weekly.dateLabel(result.report && result.report.submittedMs),
         versions: result.versions.map(v => ({ ...v, dateLabel: weekly.dateLabel(v.submittedMs), files: v.files.map(weekly.fileView) })) });
     },
     async addFiles() {
@@ -280,7 +285,7 @@ Component(require('../../practice/component')('weekly-reports', {
       try {
         const revision = this.data.report ? this.data.report.revision : 0;
         if (!this._submitToken || this._submitRevision !== revision) { this._submitToken = weekly.newId('ws'); this._submitRevision = revision; }
-        const result = await weekly.call('submit', { periodId: this.data.selected.id, revision, formKey: this.data.selected.formKey, fileIds: this.data.files.map(f => f.id), ...(this.data.selected.schema ? { answers: this.data.answers, selectedFields: this.data.selectedFields } : {}), requestId: this._submitToken });
+        const result = await weekly.call('submit', { periodId: this.data.selected.id, revision, formKey: this.data.selected.formKey, fileIds: this.data.files.map(f => f.id), ...(this.data.selected.schema ? { answers: this.data.answers, selectedFields: this.data.selectedFields, sourcePeriodId: this.data.sourcePeriodId } : {}), requestId: this._submitToken });
         this.accept(result);
         this.update({ saveState: '' });
         if (!this._detached) wx.showToast({ title: '周报已提交', icon: 'success' });
@@ -290,7 +295,8 @@ Component(require('../../practice/component')('weekly-reports', {
     answersChange(e) {
       if (this.data.busy || !this.data.own || !this.data.selected.canEdit) return;
       this._formDirty = true; this._formGeneration = (this._formGeneration || 0) + 1;
-      this.update({ answers: e.detail.answers, selectedFields: formModel.selected(this.data.selected.schema, e.detail.answers, e.detail.selectedFields), saveState: '正在自动保存…', actionError: '' });
+      const inheritedFields = this.data.inheritedFields.filter(id => JSON.stringify(e.detail.answers[id]) === JSON.stringify(this.data.answers[id]));
+      this.update({ inheritedFields, answers: e.detail.answers, selectedFields: formModel.selected(this.data.selected.schema, e.detail.answers, e.detail.selectedFields), saveState: '正在自动保存…', actionError: '' });
       clearTimeout(this._draftTimer);
       this._draftTimer = setTimeout(() => this.flushForm(), 700);
     },
@@ -299,7 +305,7 @@ Component(require('../../practice/component')('weekly-reports', {
       if (this._formSave) return this._formSave;
       if (!this.data.selected || !this.data.selected.schema || !this.data.own || this._formUploading || this.data.busy || (!this._formDirty && !this._formPending)) return Promise.resolve(true);
       if (!this._formPending) {
-        this._formPending = { periodId: this.data.selected.id, revision: this._draftRevision || 0, formKey: this.data.selected.formKey, answers: JSON.parse(JSON.stringify(this.data.answers)), selectedFields: this.data.selectedFields.slice(), requestId: weekly.newId('wd') };
+        this._formPending = { periodId: this.data.selected.id, revision: this._draftRevision || 0, formKey: this.data.selected.formKey, answers: JSON.parse(JSON.stringify(this.data.answers)), selectedFields: this.data.selectedFields.slice(), inheritedFields: this.data.inheritedFields.slice(), sourcePeriodId: this.data.sourcePeriodId, requestId: weekly.newId('wd') };
         this._savingGeneration = this._formGeneration; this._formDirty = false;
       }
       this.update({ saveState: '正在自动保存…', actionError: '' });
@@ -358,11 +364,11 @@ Component(require('../../practice/component')('weekly-reports', {
       const url = '/pages/module/index?id=weekly&view=' + view + (periodId ? '&period=' + periodId : '') + (templateId ? '&template=' + templateId : '') + (choose ? '&choose=1' : '');
       this._navigating = true;
       return wx.navigateTo({ url, success: result => { if (preview && result.eventChannel) result.eventChannel.emit(view === 'period-form' ? 'weeklyPeriodForm' : 'weeklyTemplatePreview', preview); }, events: { weeklyTemplateSelected: template => {
-        if (!this._detached && this.data.form && this.data.canManage) this.update({ 'form.schema': template.schema, 'form.templateName': template.name });
+        if (!this._detached && this.data.form && this.data.canManage) this.update({ 'form.schema': template.schema, 'form.templateName': template.name, 'form.templateId': template.id || '' });
       } }, fail: () => this.update({ actionError: '页面打开失败，请重试。' }), complete: () => { this._navigating = false; } });
     },
     manageTemplates() { return this.navigateEditor('templates'); },
-    editPeriodForm() { if (this.data.form) return this.navigateEditor('period-form', '', { name: this.data.form.templateName || '本期表单', schema: this.data.form.schema || formModel.defaults() }); },
+    editPeriodForm() { if (this.data.form) return this.navigateEditor('period-form', '', { id: this.data.form.templateId || '', name: this.data.form.templateName || '本期表单', schema: this.data.form.schema || formModel.defaults() }); },
     openEdition(e) { if (this.data.selected && [this.data.selected.previousPeriodId, this.data.selected.supersededBy].includes(e.currentTarget.dataset.id)) return this.navigateWeekly(e.currentTarget.dataset.id); },
     editTemplate(e) { return this.navigateEditor('template-edit', e.detail.id); },
     async previewTemplate(e) {
@@ -555,7 +561,7 @@ Component(require('../../practice/component')('weekly-reports', {
           deadline: f.deadlineDate + 'T' + f.deadlineTime, status: override === 'cancelled' ? 'cancelled' : f.status, allowLateSubmit: f.allowLateSubmit, allowLateEdit: f.allowLateEdit,
           publishAt: f.scheduled ? f.publishDate + 'T' + f.publishTime : '',
           repeatWeekly: f.scheduled && override !== 'cancelled' && !!f.repeatWeekly,
-          schema: f.schema || null, templateName: f.templateName || '',
+          schema: f.schema || null, templateId: f.templateId || '', templateName: f.templateName || '',
           roster: this.data.members.filter(m => m.selected).map(m => ({ id: m.id, exempt: m.exempt })) };
         let result;
         try { result = await weekly.call('savePeriod', payload); }

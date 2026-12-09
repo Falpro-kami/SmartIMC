@@ -29,6 +29,6 @@
       <view class="history-tools"><button wx:for="{{history}}" wx:key="name" class="tool imc-touch" data-name="{{item.name}}" data-label="{{item.label}}" catchtouchend="format" bindlongpress="showTip" aria-label="{{item.label}}" disabled="{{disabled}}"><image class="tool-icon" src="/assets/editor/{{item.icon}}.png" /></button></view>
     </view>
   </block>
-  <editor id="body" class="editor-body imc-field" read-only="{{readonly || disabled}}" placeholder="请输入" show-img-size="{{false}}" show-img-toolbar="{{!readonly}}" show-img-resize="{{!readonly}}" bindready="ready" bindinput="input" bindstatuschange="status" bindfocus="closePanel" />
+  <editor id="body" class="editor-body imc-field {{inherited && !readonly ? 'inherited' : ''}}" read-only="{{readonly || disabled}}" placeholder="请输入" show-img-size="{{false}}" show-img-toolbar="{{!readonly}}" show-img-resize="{{!readonly}}" bindready="ready" bindinput="input" bindstatuschange="status" bindfocus="closePanel" />
   <text wx:if="{{error}}" class="error">{{error}}</text>
 </view>

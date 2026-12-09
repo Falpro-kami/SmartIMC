@@ -46,4 +46,5 @@
 .active { color: #2860cf; background: #edf2ff; }
 
 .editor-body { min-height: 150px; }
+.editor-body.inherited { color: #778397; }
 .readonly .editor-body { min-height: 44px; }

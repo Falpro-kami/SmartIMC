@@ -2,6 +2,7 @@ const weeklyTitle = require('./weekly-title');
 const { createHash, randomUUID } = require('node:crypto');
 const sync = require('./sync');
 const form = require('./form');
+const memory = require('./memory');
 const { timing, timingLabel } = require('./weekly-timing');
 const TEAM = 'IMC';
 const PREFIX = 'cloud://well-leopon-d5glrufc6e4fd4413.7765-well-leopon-d5glrufc6e4fd4413-1516940081/';
@@ -94,7 +95,7 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
       missingAtMs: p.missingAtMs || 0, timing: bucket,
       timingLabel: p.missingAtMs ? timingLabel(bucket, report?.status === 'submitted') : '',
       publishAtMs: p.publishAtMs || 0, publishError: p.publishError || '', repeatWeekly: p.status === 'scheduled' && p.repeatWeekly === true,
-      schema: p.schema || null, templateName: p.templateName || '', formKey: formKey(p),
+      schema: p.schema || null, templateName: p.templateName || '', templateId: p.templateId || '', formKey: formKey(p),
       edition: p.edition || 1, previousPeriodId: p.previousPeriodId || '', supersededBy: p.supersededBy || '',
       required: !!person && !person.exempt, exemption: person && person.exempt || '', canEdit,
       ownStatus: person && person.exempt ? 'exempt' : !person ? 'outside' : report ? report.status : 'unsubmitted' };
@@ -133,6 +134,21 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
     }), ...rights(current),
       nextOffset: offset + rows.length, hasMore: periods.length > 20 };
   }
+  async function lastSubmission(p, id) {
+    for (let offset = 0; ; offset += 20) {
+      const rows = (await db.collection('weeklyPeriods').where({ teamId: TEAM, startDate: db.command.lt(p.startDate) })
+        .orderBy('startDate', 'desc').orderBy('_id', 'desc').skip(offset).limit(20)
+        .field({ _id: true, teamId: true, status: true, supersededBy: true, startDate: true, schema: true, templateId: true, templateName: true }).get()).data;
+      const candidates = rows.filter(row => memory.matches(p, row));
+      if (candidates.length) {
+        const submitted = (await db.collection('weeklyReports').where({ teamId: TEAM, ownerId: id, status: 'submitted',
+          _id: db.command.in(candidates.map(row => reportId(row._id, id))) }).field({ periodId: true }).limit(20).get()).data;
+        const prior = candidates.find(row => submitted.some(r => r.periodId === row._id));
+        if (prior) return memory.build(p, prior, await read(db, 'weeklyReports', reportId(prior._id, id)), id);
+      }
+      if (rows.length < 20) return null;
+    }
+  }
   async function get(id, event) {
     const p = await period(db, event.periodId);
     const ownerId = event.ownerId || id;
@@ -143,9 +159,28 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
     const versions = (await db.collection('weeklyVersions').where({ teamId: TEAM, reportId: reportId(p._id, ownerId) }).orderBy('version', 'desc').limit(100).get()).data;
     // Team readers can see submitted snapshots only, including when an owner has further draft changes.
     const visible = r && ownerId !== id ? { ...r, draftFiles: r.files, draftAnswers: r.answers || {}, draftSelectedFields: r.selectedFields || null, hasChanges: false } : r;
-    const imageURLs = await imageLinks(visible && (visible.draftFiles || visible.files) || []);
+    const view = periodView(p, ownerId, r);
+    let prefill = null, imageURLs = {}, memoryWarning = '';
+    if (!r && p.schema && ownerId === id && !event.skipPrefill && view.canEdit && access.allowed(viewer, 'weekly.submit.own')) {
+      try {
+        const previous = await lastSubmission(p, id);
+        if (previous) {
+          const { images, ...values } = previous;
+          const files = [...images.values()];
+          imageURLs = await imageLinks(files);
+          if (files.some(f => !imageURLs[f.id])) {
+            memoryWarning = '部分上期图片暂时无法显示，请重新打开核对。';
+          }
+          prefill = { ...values, files: files.map(fileView) };
+        }
+      } catch (error) {
+        console.warn('weekly prefill unavailable', error.businessCode || error.code || error.name);
+        memoryWarning = '暂时无法带入上期内容，可重新打开或直接填写。';
+      }
+    } else imageURLs = await imageLinks(visible && (visible.draftFiles || visible.files) || []);
     const actor = await authorize(id, ownerId === id ? 'weekly.read.own' : 'weekly.read.team');
-    return { ok: true, period: periodView(p, ownerId, r), report: reportView(visible), own: ownerId === id, ...rights(actor),
+    return { ok: true, period: view, report: reportView(visible), own: ownerId === id, ...rights(actor), prefill, memoryWarning,
+      inheritedFields: ownerId === id && view.canEdit ? (r?.inheritedFields || prefill?.inheritedFields || []) : [],
       imageURLs, ownerName: (target(p, ownerId) || {}).name || '-', versions: versions.map(v => ({ id: v._id, version: v.version, submittedMs: v.submittedMs, late: v.late, files: p.schema ? [] : v.files.map(fileView) })) };
   }
   async function imageLinks(files) {
@@ -272,6 +307,7 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
       }
       const p = { _id: e.id, teamId: TEAM, title, startDate: e.startDate, endDate: e.endDate, deadlineMs, status: e.status,
         schema, templateName: typeof e.templateName === 'string' ? e.templateName.slice(0, 60) : previous && previous.templateName || '',
+        templateId: validId(e.templateId, 'wt') ? e.templateId : e.templateId === '' ? '' : previous?.templateId || '',
         missingAtMs: missingMs, allowLateSubmit: missingMs ? true : e.allowLateSubmit, allowLateEdit: e.allowLateEdit, roster: selected,
         publishAtMs, repeatWeekly: e.status === 'scheduled' && (e.repeatWeekly ?? (previous?.repeatWeekly === true)),
         publishRetryAt: 0, publishError: '', publishedMs: ['scheduled', 'cancelled'].includes(e.status) ? 0 : previous && previous.publishedMs || clock(),
@@ -379,8 +415,21 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
       const fileIds = content ? content.fileIds : e.fileIds;
       if (!Array.isArray(fileIds) || fileIds.length > (content ? 50 : COUNT_LIMIT) || fileIds.some(f => !validId(f, 'wf')) || new Set(fileIds).size !== fileIds.length || (!content && submit && !fileIds.length)) reject('INVALID_INPUT', submit ? '请上传周报文件后提交。' : '最多上传5个文件。');
       const files = [];
+      let carried;
       for (const fileId of fileIds) {
-        const f = await read(tx, 'weeklyFiles', fileId);
+        let f = await read(tx, 'weeklyFiles', fileId);
+        if (!f && content?.imageFields[fileId] && validId(e.sourcePeriodId, 'wp')) {
+          if (!carried) {
+            const prior = await period(tx, e.sourcePeriodId);
+            carried = memory.build(p, prior, await read(tx, 'weeklyReports', reportId(prior._id, id)), id);
+          }
+          const image = carried?.images.get(fileId);
+          if (!image || image.fieldId !== content.imageFields[fileId]) reject('FORBIDDEN', '无法沿用这张图片，请重新打开周报。');
+          f = { teamId: TEAM, ownerId: id, periodId: p._id, fieldId: image.fieldId, kind: 'image',
+            name: image.name, ext: image.ext, size: image.size, sha256: image.sha256, fileID: image.fileID,
+            status: 'ready', createdMs: clock(), readyMs: clock() };
+          await tx.collection('weeklyFiles').doc(fileId).set({ data: f });
+        }
         if (!f || f.teamId !== TEAM || f.ownerId !== id || f.periodId !== p._id || f.status !== 'ready') reject('FORBIDDEN', '附件尚未完成上传或不属于本次周报。');
         if (content) {
           const field = form.fields(p.schema).find(field => field.type === 'text' ? content.imageFields[fileId] === field.id : field.type === 'attachment' && (content.values[field.id] || []).includes(fileId));
@@ -397,6 +446,8 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
         revision: e.revision + 1, version, draftFiles: files, files: submit ? files : r && r.files || [],
         draftAnswers: content ? content.values : {}, answers: submit && content ? content.values : r && r.answers || {},
         draftSelectedFields: content ? content.selectedFields : [], selectedFields: submit && content ? content.selectedFields : r && r.selectedFields || null,
+        inheritedFields: !submit && content && Array.isArray(e.inheritedFields)
+          ? Object.keys(content.values).filter(key => content.values[key]?.ops && e.inheritedFields.includes(key)) : [],
         hasChanges: !submit && !!(r && r.status === 'submitted') && changed,
         submittedMs: submit ? now : r && r.submittedMs || 0, firstSubmittedMs: r?.firstSubmittedMs || r?.submittedMs || (submit ? now : 0),
         late: submit ? (p.missingAtMs ? (r?.firstSubmittedMs || r?.submittedMs || now) >= p.deadlineMs : now > p.deadlineMs) : r?.late || false, createdMs: r ? r.createdMs : now, updatedMs: now,
