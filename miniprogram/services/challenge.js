@@ -74,9 +74,9 @@ async function downloadIntro(eventId, file, progress) {
 const activeIntroPaths = new Set();
 async function chooseFile(kind) {
   if (kind === 'cover') return sharing.chooseCover(2 * 1024 * 1024);
-  const [file] = await uploads.chooseDocuments({ extensions: extensionsFor(kind) });
-  if (!file) throw Object.assign(new Error('未选择文件。'), { errMsg: 'cancel' });
   const max = kind === 'scores' ? 256 * 1024 : 20 * 1024 * 1024;
+  const [file] = await uploads.chooseDocuments({ extensions: extensionsFor(kind), maxBytes:max });
+  if (!file) throw Object.assign(new Error('未选择文件。'), { errMsg: 'cancel' });
   if (file.size > max) throw new Error(kind === 'scores' ? 'CSV大小不超过256KB。' : '文件大小不超过20MB。');
   return file;
 }

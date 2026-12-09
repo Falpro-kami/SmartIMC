@@ -2,7 +2,22 @@ const profiles = require('../../services/profile');
 const team = require('../../config/team');
 Page(require('../../utils/member-page')({
   data: { loading: true, error: '', name: '', avatar: '', draftAvatar: '', initials: '人', teamName: team.name, saving: false },
-  onLoad() { this.loadProfile(); },
+  onLoad() {
+    this.setData({phoneFiles:!require('../../services/uploads').desktop()});
+    this.loadProfile();
+  },
+  async chooseAvatarFile() {
+    if (this.data.loading || this.data.saving || this.data.practiceFlow) return;
+    this.setData({loading:true,error:''});
+    try {
+      const [file] = await require('../../services/uploads').diskImages();
+      const info = await wx.getImageInfo({src:file.path});
+      if (!['png','jpg','jpeg'].includes(info.type)) throw new Error('请选择 JPG 或 PNG 图片。');
+      if (!this._unloaded) this.setData({draftAvatar:file.path});
+    } catch (error) {
+      if (!this._unloaded && !/cancel/i.test(error.errMsg || '')) this.setData({error:error.message || '图片读取失败，请重试。'});
+    } finally { if (!this._unloaded) this.setData({loading:false}); }
+  },
   onUnload() { this._unloaded = true; },
   async loadProfile() {
     this.setData({ loading: true, error: '' });

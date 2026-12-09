@@ -7,13 +7,18 @@ function desktop() {
   const platform = wx.getDeviceInfo?.().platform || wx.getSystemInfoSync?.().platform || '';
   return ['windows', 'mac', 'linux', 'devtools'].includes(platform.toLowerCase());
 }
-async function chooseDocuments({ count = 1, extensions } = {}) {
-  const external = typeof wx.chooseExternalFile === 'function' && (!wx.canIUse || wx.canIUse('chooseExternalFile'));
+function nativeDisk() {
+  return typeof wx.chooseExternalFile === 'function' && (!wx.canIUse || wx.canIUse('chooseExternalFile'));
+}
+async function chooseDocuments({ count = 1, extensions, maxBytes, diskOnly = false } = {}) {
+  const external = nativeDisk();
   const images = !extensions || extensions.some(ext => imageExtensions.includes(ext));
   let source = external ? 'disk' : 'chat';
   if (!desktop()) {
-    const sources = [['chat', '微信聊天'], ...(images ? [['album', '手机相册']] : []), ...(external ? [['disk', '手机文件']] : [])];
-    source = sources.length === 1 ? sources[0][0] : sources[(await invoke('showActionSheet', { itemList: sources.map(item => item[1]) })).tapIndex][0];
+    const disk = external ? 'disk' : 'browser';
+    const sources = [['chat', '微信聊天'], ...(images ? [['album', '手机相册']] : []), [disk, '手机文件']];
+    source = diskOnly ? disk : sources[(await invoke('showActionSheet', { itemList: sources.map(item => item[1]) })).tapIndex][0];
+    if (source === 'browser') return require('./mobile-upload').choose({count,extensions,maxBytes});
   }
   let tempFiles;
   if (source === 'album') {
@@ -40,7 +45,19 @@ async function chooseDocuments({ count = 1, extensions } = {}) {
   }));
 }
 
-async function chooseImages({ count = 1, sourceType = ['album', 'camera'], sizeType = ['compressed'] } = {}) {
+async function diskImages(count = 1,maxBytes) {
+  const files = await chooseDocuments({count,extensions:['jpg','jpeg','png'],maxBytes,diskOnly:true});
+  return Promise.all(files.map(localImage));
+}
+function localImage(file) {
+  return file.path.startsWith('imc-mobile://') ? require('./mobile-upload').localImage(file) : file;
+}
+async function chooseImages({ count = 1, sourceType = ['album', 'camera'], sizeType = ['compressed'], maxBytes } = {}) {
+  if (sourceType.length > 1 && !desktop()) {
+    const {tapIndex} = await invoke('showActionSheet',{itemList:['手机相册','拍照','手机文件']});
+    if (tapIndex === 2) return diskImages(count,maxBytes);
+    sourceType = [tapIndex === 1 ? 'camera' : 'album'];
+  }
   const { tempFiles = [] } = await invoke('chooseMedia', { count, mediaType: ['image'], sourceType, sizeType });
   return tempFiles.map(file => ({ path: file.tempFilePath, size: file.size }));
 }
@@ -50,12 +67,14 @@ async function upload(cloudPath, filePath, onProgress) {
   const businessFile = !cloudPath.startsWith('avatars/');
   const generation = async () => (await require('./access').sync('syncState')).state.businessGeneration || '';
   const before = businessFile ? await generation() : '';
-  const { fileID } = onProgress ? await new Promise((resolve, reject) => {
+  const mobile = filePath.startsWith('imc-mobile://');
+  const { fileID } = mobile ? {fileID:await require('./mobile-upload').transfer(filePath,cloudPath)} : onProgress ? await new Promise((resolve, reject) => {
     const task = wx.cloud.uploadFile({ cloudPath, filePath, success: resolve, fail: reject });
     task?.onProgressUpdate?.(onProgress);
     task?.then?.(resolve, reject);
   }) : await wx.cloud.uploadFile({ cloudPath, filePath });
   if (!fileID) throw new Error('文件上传失败，请重试。');
+  if (mobile) onProgress?.({progress:100});
   if (businessFile) {
     try {
       if (await generation() !== before) throw new Error('上传期间系统已重置，请重新选择文件。');
@@ -73,4 +92,4 @@ async function exportFile(filePath, fileName) {
   throw new Error('当前微信版本不支持导出文件，请更新微信后重试。');
 }
 
-module.exports = { chooseDocuments, chooseImages, upload, exportFile };
+module.exports = { chooseDocuments, chooseImages, diskImages, localImage, desktop, upload, exportFile };

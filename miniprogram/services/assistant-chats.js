@@ -161,21 +161,26 @@ async function pickAttachment(select) {
 function chooseImage(source = 'album') {
   return pickAttachment(async () => {
     const [file] = await uploads.chooseImages({ sourceType: [source] });
-    if (!file?.path) return null;
-    if (file.size <= IMAGE_LIMIT) return { imagePath: file.path };
-    if (!wx.compressImage) throw new Error('图片超过 2 MB，请选择更小的图片。');
-    const { tempFilePath } = await wx.compressImage({ src: file.path, quality: 65 });
-    const { stats } = await new Promise((resolve, reject) => wx.getFileSystemManager().stat({ path: tempFilePath, success: resolve, fail: reject }));
-    if (stats.size > IMAGE_LIMIT) throw new Error('图片超过 2 MB，请选择更小的图片。');
-    return { imagePath: tempFilePath };
+    return prepareImage(file);
   });
+}
+
+async function prepareImage(file) {
+  if (!file?.path) return null;
+  if (file.size <= IMAGE_LIMIT) return { imagePath: file.path };
+  if (!wx.compressImage) throw new Error('图片超过 2 MB，请选择更小的图片。');
+  const { tempFilePath } = await wx.compressImage({ src: file.path, quality: 65 });
+  const { stats } = await new Promise((resolve, reject) => wx.getFileSystemManager().stat({ path: tempFilePath, success: resolve, fail: reject }));
+  if (stats.size > IMAGE_LIMIT) throw new Error('图片超过 2 MB，请选择更小的图片。');
+  return { imagePath: tempFilePath };
 }
 
 function chooseFile() {
   return pickAttachment(async () => {
-    const [file] = await uploads.chooseDocuments({ extensions: FILE_TYPES });
+    const [file] = await uploads.chooseDocuments({ extensions: FILE_TYPES.concat('jpg','jpeg','png'), maxBytes:FILE_LIMIT });
     if (!file) return null;
     if (file.size > FILE_LIMIT) throw new Error('文件不能超过 12 MB。');
+    if (/\.(jpg|jpeg|png)$/i.test(file.name)) return prepareImage(await uploads.localImage(file));
     return { file };
   });
 }

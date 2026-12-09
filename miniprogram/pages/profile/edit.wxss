@@ -1,4 +1,6 @@
 @import "../../practice/focus.wxss";
+.avatar-file { margin:-22px auto 14px; padding:0 12px; background:transparent; font-size:14px; color:#2860cf; line-height:38px; }
+.avatar-file::after { border:0; }
 .profile-editor { padding: 20px 16px calc(24px + env(safe-area-inset-bottom)); }
 .editor-card { border: 1px solid #e5eaf2; border-radius: 10px; padding: 20px 16px 0; background: white; }
 .avatar-picker { padding: 0; margin: 0 auto 24px; background: transparent; display: flex; flex-direction: column; align-items: center; width: 160px; line-height: 1.5; }

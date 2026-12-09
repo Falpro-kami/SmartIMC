@@ -37,11 +37,11 @@ function fixture() {
     admin: { teamId: 'IMC', status: 'active', roles }, stale: { teamId: 'IMC', status: 'active', roles } },
     userProfiles: { admin: { avatarFileId: 'portrait' } }, teamSync: { IMC: {} },
     weeklyPeriods: Object.fromEntries(Array.from({ length: 205 }, (_, n) => ['p' + n, { scheduled: true }])),
-    adminBackups: { backup: { status: 'ready' } }, knowledgeChunks: { vector: {} },
+    adminBackups: { backup: { status: 'ready' } }, mobileUploads: { temporary: {state:'ready'} }, knowledgeChunks: { vector: {} },
     teamAnnouncements: { post: {} }, challengeEvents: { contest: {} }, financeClaims: { claim: {} }, otherApp: { keep: {} } });
   const tables = ['teamSecurity', 'teamMembers', 'userProfiles', 'teamSync', 'weeklyPeriods', 'adminBackups',
-    'knowledgeChunks', 'teamAnnouncements', 'challengeEvents', 'financeClaims', 'otherApp'];
-  const keys = new Set(['avatars/picture', 'admin-backups/old.imcbak', 'weekly-files/a', 'otherApp/data',
+    'mobileUploads', 'knowledgeChunks', 'teamAnnouncements', 'challengeEvents', 'financeClaims', 'otherApp'];
+  const keys = new Set(['avatars/picture', 'admin-backups/mobile/example/0', 'admin-backups/old.imcbak', 'weekly-files/a', 'otherApp/data',
     ...Array.from({ length: 65 }, (_, i) => 'knowledge-files/' + i)]);
   const storage = { environment: { async lazyInit() {} }, getStorageConfig: () => ({ env: 'test', bucket: 'bucket', region: 'test', basePath: '/shared/team/' }),
     getCos: () => ({ getBucket(options, callback) {
@@ -85,7 +85,7 @@ test('重置跨批次清除业务、备份和附件，部分失败后后台续�
   }
   assert.ok(done);
   assert.equal(failures, 1);
-  for (const name of ['weeklyPeriods', 'adminBackups', 'knowledgeChunks', 'teamAnnouncements', 'challengeEvents', 'financeClaims']) assert.equal(f.db.rows(name).length, 0);
+  for (const name of ['weeklyPeriods', 'adminBackups', 'mobileUploads', 'knowledgeChunks', 'teamAnnouncements', 'challengeEvents', 'financeClaims']) assert.equal(f.db.rows(name).length, 0);
   assert.deepEqual([...f.keys].sort(), ['avatars/picture', 'otherApp/data']);
   assert.equal(f.db.rows('teamMembers').length, 2);
   assert.deepEqual(f.db.rows('teamSecurity').map(row => row._id), ['IMC']);

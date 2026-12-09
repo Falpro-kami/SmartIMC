@@ -4,6 +4,7 @@
 <view class="profile-editor imc-theme">
   <view class="editor-card">
     <button class="avatar-picker imc-touch" open-type="{{practiceFlow ? '' : 'chooseAvatar'}}" bindchooseavatar="onChooseAvatar" disabled="{{practiceFlow || loading || saving}}" aria-label="选择微信头像"><view class="editor-avatar"><image wx:if="{{draftAvatar || avatar}}" src="{{draftAvatar || avatar}}" mode="aspectFill" binderror="avatarFailed" /><text wx:else>{{initials}}</text></view><text class="avatar-action">选择微信头像</text></button>
+    <button wx:if="{{phoneFiles && !practiceFlow}}" class="avatar-file imc-touch" bindtap="chooseAvatarFile" disabled="{{loading || saving}}">从手机文件选择头像</button>
     <view class="field name-field"><text class="field-label">姓名</text><input class="imc-field" value="{{name}}" placeholder="请输入姓名" placeholder-class="field-placeholder" maxlength="32" disabled="{{practiceFlow || loading || saving}}" bindinput="onNameInput" /></view>
     <view class="field"><text class="field-label">团队</text><text>{{teamName}}</text></view>
     <view class="field {{practiceFocus === 'contactFields' ? 'guide-target' : ''}}"><text class="field-label">电话</text><input class="imc-field" value="{{phone}}" maxlength="25" data-key="phone" placeholder="填写联系电话" bindinput="onContactInput" disabled="{{practiceFlow || loading || saving}}" /></view>

@@ -302,7 +302,7 @@ Component(require('../../practice/component')('finance-claims', {
       await this.perform(async active => {
         const extensions = this.data.studentOnly && kind === 'invoice' ? ['pdf'] :
           kind === 'photo' ? ['jpg', 'jpeg', 'png'] : ['pdf', 'jpg', 'jpeg', 'png'];
-        const [file] = await uploads.chooseDocuments({ extensions });
+        const [file] = await uploads.chooseDocuments({ extensions, maxBytes:8 * 1024 * 1024 });
         if (!file) return;
         if (!active()) return;
         if (this.data.studentOnly) {

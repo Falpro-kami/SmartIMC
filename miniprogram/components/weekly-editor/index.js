@@ -146,7 +146,7 @@ Component({
       this.triggerEvent('uploading', { value: true });
       this.setData({ uploading: true, error: '' });
       try {
-        const [file] = await uploads.chooseImages();
+        const [file] = await uploads.chooseImages({maxBytes:5 * 1024 * 1024});
         if (!file) return;
         const info = await wx.getImageInfo({ src: file.path });
         if (!['jpg', 'jpeg', 'png'].includes(info.type) || file.size > 5 * 1024 * 1024) throw new Error('请选择5MB以内的 JPG 或 PNG 图片。');

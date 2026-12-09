@@ -68,7 +68,7 @@ function cue(flow, d, kind) {
       if (d.category !== '团队云盘') return ['chooseFilter', '点左侧「团队云盘」。'];
       return d.driveFiles?.length
         ? ['open', '点刚上传的示例文件查看详情。']
-        : ['uploadDriveFiles', '点「上传」，用预置文件体验上传结果。'];
+        : ['uploadDriveFiles', '点「上传」体验示例。实际使用时，选「手机文件」可复制链接到浏览器上传，再切回微信接收。'];
     case 'share-schedule':
       return mode === 'detail' ? ['', '查看本周值班成员与投稿状态。'] : ['openTask','点开示例排班查看任务状态。'];
     case 'share':

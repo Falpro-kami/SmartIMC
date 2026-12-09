@@ -114,12 +114,21 @@ function service(db, access, storage, now = Date.now) {
     return {fileID:await storage.copy(id,index,file.size,e.path)};
   }
   async function clean() {
-    const rows = (await records.where({expires:db.command.lt(now()-3600000)}).limit(100).get()).data;
-    for (const row of rows) {
-      await storage.remove(row._id,row.files.length);
-      await records.doc(row._id).remove();
-    }
-    return {removed:rows.length};
+    const until = now()+45000;
+    let removed = 0;
+    do {
+      const rows = (await records.where({expires:db.command.lt(now()-3600000)}).limit(50).get()).data;
+      for (let i=0;i<rows.length;i+=5) {
+        await Promise.all(rows.slice(i,i+5).map(async row=>{
+          await storage.remove(row._id,row.files.length);
+          await records.doc(row._id).remove();
+          removed++;
+        }));
+        if (now()>=until) return {removed};
+      }
+      if (rows.length<50) break;
+    } while (now()<until);
+    return {removed};
   }
   return {run,clean};
 }

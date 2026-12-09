@@ -28,7 +28,7 @@ async function request(action, data) {
 }
 
 function selectFiles(count, drive = false) {
-  return uploads.chooseDocuments({ count, extensions: drive ? undefined : EXTENSIONS });
+  return uploads.chooseDocuments({ count, extensions: drive ? undefined : EXTENSIONS, maxBytes:drive ? 0 : 12 * 1024 * 1024 });
 }
 
 async function upload(file, drive = false, state = {}, update = () => {}) {

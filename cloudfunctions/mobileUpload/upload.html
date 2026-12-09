@@ -25,7 +25,8 @@ progress{width:100%;accent-color:#3066ce}#error{color:#a73326}#done{color:#16704
 <script>
 'use strict';
 const el = id=>document.getElementById(id);
-const token=location.hash.slice(1);
+// The CloudBase first-visit confirmation preserves the query but drops fragments.
+const token=new URLSearchParams(location.search).get('ticket') || location.hash.slice(1);
 const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
 history.replaceState(null,'',location.pathname);
 let limits, files=[], urls, sent=0, index=0;

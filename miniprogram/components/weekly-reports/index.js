@@ -231,7 +231,7 @@ Component(require('../../practice/component')('weekly-reports', {
       if (this.data.files.length >= 5) { this.update({ actionError: '最多上传5个文件。' }); return; }
       this._choosing = true;
       try {
-        const chosen = await uploads.chooseDocuments({ count: 5 - this.data.files.length, extensions: ['doc', 'docx', 'pdf'] });
+        const chosen = await uploads.chooseDocuments({ count: 5 - this.data.files.length, extensions: ['doc', 'docx', 'pdf'], maxBytes:5 * 1024 * 1024 });
         if (this._detached) return;
         this.update({ busy: true, actionError: '', saveState: '正在上传…' });
         for (const file of chosen) {

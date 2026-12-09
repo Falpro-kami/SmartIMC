@@ -41,7 +41,7 @@ Component({
       if (ids.length >= field.maxCount) return;
       this.setData({ uploading: true, error: '' }); this.triggerEvent('uploading', { value: true });
       try {
-        const files = await uploads.chooseDocuments({ count: field.maxCount - ids.length, extensions: ['doc', 'docx', 'pdf'] });
+        const files = await uploads.chooseDocuments({ count: field.maxCount - ids.length, extensions: ['doc', 'docx', 'pdf'], maxBytes:field.maxSizeMB * 1024 * 1024 });
         for (const file of files) {
           if (file.size > field.maxSizeMB * 1024 * 1024) throw new Error('文件不能超过' + field.maxSizeMB + 'MB。');
           const uploaded = await weekly.upload(file, this.properties.periodId, field.id, 'attachment', this.properties.formKey);
