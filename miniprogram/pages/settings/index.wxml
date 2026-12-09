@@ -51,7 +51,7 @@
       <text wx:if="{{privacyLoading}}" class="body-text">正在读取授权状态…</text>
       <text wx:elif="{{privacyError}}" class="body-text">{{privacyError}}</text>
       <block wx:elif="{{authRows.length}}"><view wx:for="{{authRows}}" wx:key="key" class="info-row"><text>{{item.label}}</text><text class="muted">{{item.value}}</text></view></block>
-      <text wx:else class="body-text">尚未使用需要单独授权的微信权限。</text>
+      <text wx:else class="body-text">暂无保存到相册的授权记录。其他授权可在微信设置中查看。</text>
       <button class="secondary imc-touch" bindtap="openPermissions">管理微信授权</button>
     </view>
   </block>

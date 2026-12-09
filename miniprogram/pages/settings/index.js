@@ -6,7 +6,6 @@ const assistantPreferences = require('../../services/assistant-preferences');
 const motion = require('../../services/motion-preference');
 const TITLES = { main: '设置与帮助', account: '账号信息', privacy: '隐私与授权', storage: '存储管理', help: '使用帮助', feedback: '意见反馈', about: '关于智慧IMC' };
 const UPDATE_LABELS = { checking: '正在获取更新状态', latest: '当前已是最新版本', downloading: '有新版本，正在下载', ready: '新版本已就绪', failed: '更新下载失败，请重新进入小程序', development: '开发版与体验版以编译或上传内容为准', unsupported: '当前环境暂不支持版本更新' };
-const AUTH_NAMES = { 'scope.camera': '相机', 'scope.record': '麦克风', 'scope.writePhotosAlbum': '保存到相册', 'scope.userLocation': '位置', 'scope.userFuzzyLocation': '大致位置', 'scope.userInfo': '个人信息', 'scope.address': '收货地址', 'scope.invoiceTitle': '发票抬头', 'scope.invoice': '发票', 'scope.bluetooth': '蓝牙', 'scope.addPhoneCalendar': '添加日历' };
 const FAQS = [
   { id: 'profile', title: '如何修改姓名和头像？', content: '进入“我的 → 个人资料”，修改后点击保存。姓名和头像会同步到个人页头与团队成员目录。' },
   { id: 'weekly', title: '填写周报后需要保存草稿吗？', content: '周报内容会自动保存草稿。请留意页面的保存状态；填写完成后仍需点击“提交”。提交前可以使用“效果预览”查看阅读效果。' },
@@ -23,7 +22,10 @@ function invoke(name, options = {}) {
   });
 }
 function authorizationRows(result) {
-  return Object.entries(result && result.authSetting || {}).filter(([key]) => AUTH_NAMES[key]).map(([key, allowed]) => ({ key, label: AUTH_NAMES[key], value: allowed ? '已允许' : '未允许' }));
+  // 拍照和选图通过微信媒体选择器完成，此处只展示知识库保存图片所用的独立授权。
+  const key = 'scope.writePhotosAlbum';
+  const allowed = result?.authSetting?.[key];
+  return typeof allowed === 'boolean' ? [{ key, label: '保存到相册', value: allowed ? '已允许' : '未允许' }] : [];
 }
 Page(require('../../utils/member-page')({
   data: { view: 'main', versionLabel: '', updateStatus: 'checking', updateLabel: UPDATE_LABELS.checking,
@@ -123,7 +125,7 @@ Page(require('../../utils/member-page')({
     this._loadingPrivacy = false;
   },
   openPermissions() {
-    invoke('openSetting').then(result => { if (!this._unloaded) this.setData({ authRows: authorizationRows(result), privacyError: '' }); })
+    return invoke('openSetting').then(result => { if (!this._unloaded) this.setData({ authRows: authorizationRows(result), privacyError: '' }); })
       .catch(error => { if (!/cancel/i.test(error.errMsg || '')) wx.showToast({ title: '请在微信小程序菜单中打开设置', icon: 'none' }); });
   },
   openPrivacyContract() { invoke('openPrivacyContract').catch(() => wx.showToast({ title: '隐私保护指引暂时无法打开', icon: 'none' })); },
