@@ -17,6 +17,8 @@ test('导览使用业务实际权限，多角色合并，未入组或停用无�
   assert.deepEqual(access.permissions(member(['weekly_admin', 'culture_sports_commissioner'])), access.permissions(member(['weekly_admin'])));
   for (const id of ['report','expense','leave','library','drive','chat','device']) assert.ok(ids(base).includes(id));
   assert.ok(ids(steps('leader')).includes('approve'));
+  assert.doesNotMatch(steps('leader','weekly_admin').find(s=>s.id==='contact').text,/年级/);
+  assert.match(base.find(s=>s.id==='contact').text,/年级/);
   assert.ok(ids(steps('weekly_admin')).includes('report-publish'));
   assert.ok(steps('five_s_admin').some(s => s.target === 'lab-equipment'));
   const combined = ids(steps('academic_admin','finance_admin','super_admin'));

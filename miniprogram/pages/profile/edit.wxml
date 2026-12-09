@@ -7,7 +7,7 @@
     <button wx:if="{{phoneFiles && !practiceFlow}}" class="avatar-file imc-touch" bindtap="chooseAvatarFile" disabled="{{loading || saving}}">从手机文件选择头像</button>
     <view class="field name-field"><text class="field-label">姓名</text><input class="imc-field" value="{{name}}" placeholder="请输入姓名" placeholder-class="field-placeholder" maxlength="32" disabled="{{practiceFlow || loading || saving}}" bindinput="onNameInput" /></view>
     <view class="field"><text class="field-label">团队</text><text>{{teamName}}</text></view>
-    <view class="field {{practiceFocus === 'contactFields' ? 'guide-target' : ''}}">
+    <view wx:if="{{!loading && !isLeader}}" class="field {{practiceFocus === 'contactFields' ? 'guide-target' : ''}}">
       <text class="field-label">年级</text>
       <view class="grade-options">
         <button wx:for="{{grades}}" wx:key="*this" class="grade-option imc-touch {{grade === item ? 'selected' : ''}}"
@@ -22,7 +22,7 @@
       <view>1. 在手机系统的通知设置中，允许「QQ 邮箱」发送通知。</view>
       <view>2. 在 QQ 邮箱 App 中，为这个邮箱开启「新邮件提醒」。</view>
     </view>
-    <text class="contact-note">团队成员可在名录中查看你的年级和联系方式。再次点击已选年级可取消选择。</text>
+    <text wx:if="{{!loading}}" class="contact-note">{{isLeader ? '团队成员可在名录中查看你的联系方式。' : '团队成员可在名录中查看你的年级和联系方式。再次点击已选年级可取消选择。'}}</text>
   </view>
   <text wx:if="{{error}}" class="error">{{error}}</text>
   <button class="save-button imc-touch" bindtap="saveProfile" loading="{{loading || saving}}" disabled="{{practiceFlow || loading || saving}}">保存</button>

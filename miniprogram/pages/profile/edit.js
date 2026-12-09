@@ -26,7 +26,7 @@ Page(require('../../utils/member-page')({
       const result = await profiles.load(true);
       if (this._unloaded) return;
       const profile = result.profile;
-      this.setData({ name: profile ? profile.name : '', grade: profile?.grade || '', phone: profile?.phone || '', email: profile?.email || '', showEmailGuide: !profile?.email, avatar: profile && profile.avatarFileId || '',
+      this.setData({ name: profile ? profile.name : '', isLeader: !!result.isLeader, grade: result.isLeader ? '' : profile?.grade || '', phone: profile?.phone || '', email: profile?.email || '', showEmailGuide: !profile?.email, avatar: profile && profile.avatarFileId || '',
         initials: profile ? Array.from(profile.name).slice(-2).join('') : '人' });
     } catch (error) { if (!this._unloaded) this.setData({ error: error.message || '个人资料读取失败，请重试' }); }
     finally { if (!this._unloaded) this.setData({ loading: false }); }
@@ -34,7 +34,7 @@ Page(require('../../utils/member-page')({
   onNameInput(event) { this.setData({ name: event.detail.value, error: '' }); },
   chooseGrade(event) {
     const grade = event.currentTarget.dataset.grade;
-    if (this.data.practiceFlow || this.data.loading || this.data.saving || !this.data.grades.includes(grade)) return;
+    if (this.data.isLeader || this.data.practiceFlow || this.data.loading || this.data.saving || !this.data.grades.includes(grade)) return;
     this.setData({ grade: this.data.grade === grade ? '' : grade, error: '' });
   },
   onContactInput(event) { this.setData({ [event.currentTarget.dataset.key]: event.detail.value, error: '' }); },
@@ -48,9 +48,9 @@ Page(require('../../utils/member-page')({
     if (!name) { this.setData({ error: '请先填写姓名' }); return; }
     this.setData({ saving: true, error: '' });
     try {
-      const result = await profiles.save({ name, avatarPath: this.data.draftAvatar, phone: this.data.phone, email: this.data.email, grade: this.data.grade });
+      const result = await profiles.save({ name, avatarPath: this.data.draftAvatar, phone: this.data.phone, email: this.data.email, ...(this.data.isLeader ? {} : { grade: this.data.grade }) });
       if (this._unloaded) return;
-      this.setData({ name: result.profile.name, avatar: result.profile.avatarFileId || '', draftAvatar: '', showEmailGuide: !result.profile.email,
+      this.setData({ name: result.profile.name, isLeader: !!result.isLeader, grade: result.profile.grade || '', avatar: result.profile.avatarFileId || '', draftAvatar: '', showEmailGuide: !result.profile.email,
         initials: Array.from(result.profile.name).slice(-2).join('') });
       wx.showToast({ title: '资料已保存', icon: 'success' });
     } catch (error) { if (!this._unloaded) this.setData({ error: error.message || '保存失败，请重试' }); }

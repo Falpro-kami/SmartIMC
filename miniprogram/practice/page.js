@@ -17,7 +17,8 @@ async function activate(page, definition, demoFlow) {
     if (!routeMatches(flow.id, page.route, page._memberOptions)) throw new Error('导览地址无效');
     const nested = page._memberOptions.nested === '1';
     if (!page._practiceMounted) {
-      page.setData({ practiceHint: flow.text, practiceNested: nested });
+      page.setData({ practiceHint: flow.text, practiceNested: nested,
+        ...(flow.id === 'contact' ? { isLeader: !!member?.roles?.includes('leader') } : {}) });
       if (flow.id === 'inbox') page._practiceInbox = inbox(member?.roles?.includes('leader'));
       else scenes.mount(page, page.route, flow.id, nested);
       if (demoFlow) wx.setNavigationBarTitle({title:flow.name + ' · 演示'});

@@ -110,7 +110,7 @@ function cue(flow, d, kind) {
         ? ['openSource', '点回答下方的来源，打开设备详情。']
         : d.canSend ? ['send', '发送问题，查看带引用的回答。'] : ['input', '输入「电子天平在哪里？」并发送，体验带引用的回答。'];
     case 'contact':
-      return ['contactFields', '在「我的 → 个人资料」选择年级、填写电话和通知邮箱，再点保存。'];
+      return ['contactFields', d.isLeader ? '在「我的 → 个人资料」填写电话和通知邮箱，再点保存。' : '在「我的 → 个人资料」选择年级、填写电话和通知邮箱，再点保存。'];
     case 'directory':
       return ['', '姓名旁是年级，下方是联系方式，右侧是工作状态。未填写年级的成员只显示姓名。'];
     case 'settings':

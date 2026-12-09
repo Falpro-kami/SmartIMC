@@ -41,6 +41,11 @@ test('头像提示取决于本人保存的头像，下载期间保持隐藏', ()
   assert.equal(view.data.missingFields, '');
   header.methods.renderProfile.call(view, { profile: { ...profile, avatarFileId:'cloud://saved', email:'' } });
   assert.equal(view.data.missingFields, '年级、邮箱');
+  header.methods.renderProfile.call(view, { isLeader: true, profile: { ...profile, avatarFileId:'cloud://saved', grade:'研二' } });
+  assert.equal(view.data.grade, '');
+  assert.equal(view.data.missingFields, '');
+  header.methods.renderProfile.call(view, { isLeader: true, profile });
+  assert.equal(view.data.missingFields, '头像');
 });
 
 test('名录展示已填年级，兼容旧资料，仅管理员可查看管理列表，未入组不可查名录', async () => {
@@ -49,21 +54,27 @@ test('名录展示已填年级，兼容旧资料，仅管理员可查看管理�
   const access = load('./access');
   const ctx = { APPID:access.APP_ID, OPENID:'admin' };
   const admin = access.identity(ctx), student = access.identity({...ctx,OPENID:'student'});
+  const leader = access.identity({...ctx,OPENID:'leader'});
   const db = database({teamMembers:{
+    [leader]:{teamId:'IMC',status:'active',roles:['weekly_admin','leader']},
     [admin]:{teamId:'IMC', status:'active', roles:['super_admin']},
     [student]:{teamId:'IMC', status:'active', roles:[]}
-  },userProfiles:{[admin]:{name:'旧成员'},[student]:{name:'同学',grade:'研零',privateNote:'hidden'}}});
+  },userProfiles:{[leader]:{name:'老师',grade:'研三'},[admin]:{name:'旧成员'},[student]:{name:'同学',grade:'研零',privateNote:'hidden'}}});
   const cloud = {init(){}, database:()=>db, getWXContext:()=>ctx};
   const entry = {};
   vm.runInNewContext(fs.readFileSync(filename,'utf8'),{exports:entry,require:n=>n==='wx-server-sdk'?cloud:load(n),console});
   for (const action of ['directory','list']) {
     const {members} = await entry.main({action});
     assert.equal(members.find(m=>m.id===admin).grade,'');
+    assert.equal(members.find(m=>m.id===leader).grade,'');
     const row = members.find(m=>m.id===student);
     assert.equal(row.grade,'研零');
     assert.equal(row.privateNote,undefined);
   }
   assert.equal((await entry.main({action:'member',id:student})).member.grade,'研零');
+  assert.equal((await entry.main({action:'member',id:leader})).member.grade,'');
+  ctx.OPENID='leader';
+  assert.equal((await entry.main({action:'directory'})).members.find(m=>m.id===student).grade,'研零');
   ctx.OPENID='student';
   assert.equal((await entry.main({action:'list'})).code,'FORBIDDEN');
   assert.equal((await entry.main({action:'directory'})).ok,true);
@@ -93,6 +104,16 @@ test('联系方式、状态和旧客户端更新可以共存，写入仅作用�
   const old = await save({ name: '改名' });
   assert.equal(old.profile.presence, '下班');
   assert.equal(old.profile.grade, '研三');
+  const owner = db.rows('userProfiles')[0]._id;
+  db.put('teamMembers',owner,{teamId:'IMC',status:'active',roles:['leader','super_admin']});
+  const leader = await entry.main({ action: 'get' });
+  assert.equal(leader.isLeader,true);
+  assert.equal(leader.profile.grade,'');
+  assert.equal((await save({grade:'研一',phone:'12345678'})).profile.grade,'');
+  assert.equal((await status('在位')).profile.grade,'');
+  assert.equal(db.rows('userProfiles')[0].grade,'研三');
+  assert.equal(db.rows('userProfiles')[0].phone,'12345678');
+  db.put('teamMembers',owner,{teamId:'IMC',status:'active',roles:[]});
   assert.equal((await save({grade:''})).profile.grade, '');
   assert.equal(old.profile.email, 'a@example.com');
   assert.equal((await save({ email: 'bad' })).code, 'INVALID_CONTACT');
@@ -124,4 +145,12 @@ test('个人资料年级单选、取消和再次打开回显，导览不能写�
   page.data.practiceFlow='contact';
   choose('研三');
   assert.equal(page.data.grade,'');
+  page.data.practiceFlow='';
+  profiles.load=async()=>({profile:saved,isLeader:true});
+  await page.loadProfile();
+  assert.equal(page.data.isLeader,true);
+  choose('研一');
+  assert.equal(page.data.grade,'');
+  await page.saveProfile();
+  assert.equal(Object.hasOwn(saved,'grade'),false);
 });

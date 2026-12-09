@@ -6,9 +6,15 @@ const APP_ID = 'wx875c04f31134c779';
 const ENV_ID = 'well-leopon-d5glrufc6e4fd4413';
 const GRADES = ['研零', '研一', '研二', '研三'];
 
-function present(record) {
+async function isLeader(store, id) {
+  const { data } = await store.collection('teamMembers').doc(id).get();
+  const member = Array.isArray(data) ? data[0] : data;
+  return member?.teamId === 'IMC' && member.roles?.includes('leader') === true;
+}
+
+function present(record, leader) {
   return record ? { name: record.name, avatarFileId: record.avatarFileId || '',
-    phone: record.phone || '', email: record.email || '', grade: GRADES.includes(record.grade) ? record.grade : '',
+    phone: record.phone || '', email: record.email || '', grade: !leader && GRADES.includes(record.grade) ? record.grade : '',
     presence: record.presence || '' } : null;
 }
 
@@ -25,8 +31,8 @@ exports.main = async (event = {}) => {
   try {
     const collection = db.collection('userProfiles');
     if (event.action === 'get') {
-      const response = await collection.where({ _id: id }).limit(1).get();
-      return { ok: true, profile: present(response.data[0]), avatarPrefix };
+      const [response, leader] = await Promise.all([collection.where({ _id: id }).limit(1).get(), isLeader(db, id)]);
+      return { ok: true, profile: present(response.data[0], leader), isLeader: leader, avatarPrefix };
     }
     const write = async patch => {
       const result = await db.runTransaction(async tx => {
@@ -34,10 +40,16 @@ exports.main = async (event = {}) => {
         const { data } = await ref.get();
         const previous = Array.isArray(data) ? data[0] : data;
         if (!previous && event.action === 'setPresence') return { ok: false, code: 'PROFILE_REQUIRED', message: '请先完善姓名，再设置状态。' };
+        const leader = await isLeader(tx, id);
         const values = { ...patch, updatedAt: db.serverDate() };
+        // Older clients still send grade when editing unrelated contact fields.
+        if (leader) delete values.grade;
+        else if (Object.prototype.hasOwnProperty.call(values, 'grade') && values.grade !== '' && !GRADES.includes(values.grade)) {
+          return { ok: false, code: 'INVALID_GRADE', message: '请选择有效的年级。' };
+        }
         if (previous) await ref.update({ data: values });
         else await ref.set({ data: values });
-        return { ok: true, profile: present({ ...previous, ...patch }), avatarPrefix };
+        return { ok: true, profile: present({ ...previous, ...values }, leader), isLeader: leader, avatarPrefix };
       });
       return result.result || result;
     };
@@ -47,9 +59,6 @@ exports.main = async (event = {}) => {
     }
     const contacts = {};
     if (Object.prototype.hasOwnProperty.call(event, 'grade')) {
-      if (event.grade !== '' && !GRADES.includes(event.grade)) {
-        return { ok: false, code: 'INVALID_GRADE', message: '请选择有效的年级。' };
-      }
       contacts.grade = event.grade;
     }
     for (const key of ['phone', 'email']) {

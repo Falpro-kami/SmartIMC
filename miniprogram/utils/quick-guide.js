@@ -42,7 +42,8 @@ const ending = { id:'finish', tab:'profile', target:'replay', title:'以后从�
 function available(member) {
   const memberTasks = ['report', 'expense', 'share', 'contest', 'drive'];
   return access.can(member,'equipment.read') ? flows.filter(f => (!f.allowed || f.allowed(member)) &&
-    !(role('leader')(member) && memberTasks.includes(f.id))) : [];
+    !(role('leader')(member) && memberTasks.includes(f.id))).map(f =>
+      f.id === 'contact' && role('leader')(member) ? { ...f, text: '点开个人资料，看看电话和通知邮箱的填写位置。' } : f) : [];
 }
 function stepsFor(member) {
   const list = available(member);

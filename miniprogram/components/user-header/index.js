@@ -72,6 +72,11 @@ Component({
         if (this._detached) return;
         membership.accept(result);
         const member = result.member;
+        const leader = !!member?.roles?.includes('leader');
+        if (this._leader !== leader) {
+          this._leader = leader;
+          if (this._profileResult) this.renderProfile(this._profileResult);
+        }
         let roleTags = [];
         if (member && member.status === 'active') {
           roleTags = (result.roleOptions || []).filter(role => member.roles.includes(role.value));
@@ -112,14 +117,16 @@ Component({
     },
     renderProfile(result) {
       if (this._detached) return;
+      this._profileResult = result;
+      const isLeader = this._leader ?? (result.isLeader === true);
       const profile = result.profile;
       const fileId = profile?.avatarFileId || '';
       const changed = this._avatarFileId !== fileId;
       this._avatarFileId = fileId;
       const avatar = fileId ? profiles.cachedAvatar(fileId) : '';
       const phone = profile?.phone || '', email = profile?.email || '';
-      const patch = { name: profile ? profile.name : '-', grade: profile?.grade || '', phone, email, presence: profile?.presence || '',
-        missingFields: [!profile?.grade && '年级', !fileId && '头像', !phone && '电话', !email && '邮箱'].filter(Boolean).join('、'),
+      const patch = { name: profile ? profile.name : '-', isLeader, grade: isLeader ? '' : profile?.grade || '', phone, email, presence: profile?.presence || '',
+        missingFields: [!isLeader && !profile?.grade && '年级', !fileId && '头像', !phone && '电话', !email && '邮箱'].filter(Boolean).join('、'),
         initials: profile ? Array.from(profile.name).slice(-2).join('') : '人',
         loading: false, error: '' };
       if (changed || (avatar && this.data.avatar !== avatar)) patch.avatar = avatar;
