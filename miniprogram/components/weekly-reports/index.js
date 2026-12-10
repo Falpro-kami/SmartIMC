@@ -26,7 +26,7 @@ Component(require('../../practice/component')('weekly-reports', {
   properties: { initialPeriod: { type: String, value: '' }, initialView: { type: String, value: 'detail' }, initialOwner: { type: String, value: '' }, initialTemplate: String, chooseTemplate: Boolean },
   data: { mode: 'list', loading: true, busy: false, previewing: false, error: '', actionError: '', saveState: '', periods: [], listGroups: [], hasMore: false,
     isLeader: false, canManage: false, canReadTeam: false, canRemind: false, canExport: false, selected: null, report: null, own: true,
-    files: [], answers: {}, selectedFields: [], inheritedFields: [], sourcePeriodId: '', memoryWarning: '', imageURLs: {}, templatesOpen: false, choosingTemplate: false, periodTemplate: null, preview: null, previewMode: 'outline', previewKind: 'template', formUploading: false, versions: [], rows: [], filteredRows: [], filter: 'all', total: 0, submitted: 0, form: null, members: [], memberQuery: '', shownMembers: [] },
+    files: [], answers: {}, selectedFields: [], inheritedFields: [], sourcePeriodId: '', memoryWarning: '', imageURLs: {}, templatesOpen: false, choosingTemplate: false, periodTemplate: null, preview: null, previewMode: 'outline', previewKind: 'template', formUploading: false, rows: [], filteredRows: [], filter: 'all', total: 0, submitted: 0, form: null, members: [], memberQuery: '', shownMembers: [] },
   lifetimes: { attached() { this.startLive(); this.initialize(); }, detached() { clearTimeout(this._draftTimer); this.flushForm(); this._detached = true; this.stopLive(); if (this._previewChannel && this._previewChannel.off) this._previewChannel.off(this._previewEvent, this._previewListener); this._epoch = (this._epoch || 0) + 1; } },
   pageLifetimes: {
     show() { this.startLive(); if (!this._initializing && !this.data.busy && !this._choosing && !this._nativeFile && !this._unsaved && !this._formDirty && !this._formPending && !this._formSave && this.data.mode !== 'form') {
@@ -222,7 +222,7 @@ Component(require('../../practice/component')('weekly-reports', {
       const generation = this._formGeneration;
       const query = { periodId, ...(ownerId ? { ownerId } : {}) }, cached = weekly.peek && weekly.peek('get', query);
       if (cached && !quiet) this.accept(cached);
-      if (!quiet) this.update({ mode: 'detail', loading: !cached, error: '', actionError: '', ...(cached ? {} : { selected: null, report: null, files: [], versions: [] }), saveState: '' });
+      if (!quiet) this.update({ mode: 'detail', loading: !cached, error: '', actionError: '', ...(cached ? {} : { selected: null, report: null, files: [] }), saveState: '' });
       try {
         const result = await weekly.call('get', query, force);
         if (epoch === this._epoch && !this._detached) {
@@ -245,8 +245,7 @@ Component(require('../../practice/component')('weekly-reports', {
         inheritedFields: result.inheritedFields || [], sourcePeriodId, memoryWarning: result.memoryWarning || '',
         answers: values.answers || {}, imageURLs: { ...(sourcePeriodId && result.report ? this.data.imageURLs : {}), ...result.imageURLs },
         selectedFields: formModel.selected(result.period.schema, values.answers || {}, values.selectedFields),
-        files: (values.files || []).map(weekly.fileView), submittedLabel: weekly.dateLabel(result.report && result.report.submittedMs),
-        versions: result.versions.map(v => ({ ...v, dateLabel: weekly.dateLabel(v.submittedMs), files: v.files.map(weekly.fileView) })) });
+        files: (values.files || []).map(weekly.fileView), submittedLabel: weekly.dateLabel(result.report && result.report.submittedMs) });
     },
     async addFiles() {
       if (this.data.busy || !this.data.own || !this.data.selected.canEdit || this._unsaved) return;
@@ -372,16 +371,6 @@ Component(require('../../practice/component')('weekly-reports', {
       } catch (error) { this.update({ actionError: error.message }); }
       finally { this._previewing = false; this.update({ previewing: false }); }
     },
-    async toggleVersion(e) {
-      if (this.data.busy) return;
-      const version = this.data.versions.find(v => v.id === e.currentTarget.dataset.id);
-      if (!version) return;
-      if (version.expanded) { this.update({ versions: this.data.versions.map(v => v.id === version.id ? { ...v, expanded: false } : v) }); return; }
-      this.update({ busy: true, actionError: '' });
-      try { const r = await weekly.call('getVersion', { versionId: version.id }); this.update({ versions: this.data.versions.map(v => v.id === version.id ? { ...v, ...r.version, imageURLs: r.imageURLs, expanded: true } : v) }); }
-      catch (e) { this.update({ actionError: e.message }); }
-      finally { this.update({ busy: false }); }
-    },
     navigateEditor(view, templateId = '', preview = null, contextPeriod = '') {
       if (!this.data.canManage || this.data.busy || this._navigating || this._detached || !['publish', 'settings', 'templates', 'template-edit', 'template-preview', 'period-form'].includes(view)) return;
       if (view === 'template-edit' && templateId !== 'new' && !/^wt_[a-f0-9]{32}$/.test(templateId)) return;
@@ -418,13 +407,13 @@ Component(require('../../practice/component')('weekly-reports', {
       channel.emit('weeklyTemplateSelected', e.detail);
       return this.closeTemplates();
     },
-    async exportWord(e) {
-      const version = this.data.versions.find(row => row.id === e.currentTarget.dataset.id);
-      if (!this.data.own || !version || this.data.busy) return;
+    async exportWord() {
+      const report = this.data.report;
+      if (!this.data.own || report?.status !== 'submitted' || this.data.busy || this._formUploading) return;
       this._nativeFile = true;
       this.update({ busy: true, actionError: '' });
       try {
-        const file = await weekly.exportWord(this.data.selected, this.data.ownerName, version);
+        const file = await weekly.exportWord(this.data.selected, this.data.ownerName, report);
         if (!this._detached) await wx.openDocument({ filePath: file.filePath, fileType: file.ext, showMenu: true });
       } catch (error) {
         if (!/cancel/i.test(error.errMsg || '')) this.update({ actionError: error.message || '导出失败，请重新尝试。' });

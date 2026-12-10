@@ -26,7 +26,7 @@ function cue(flow, d, kind) {
       if (mode === 'detail')
         return d.report?.status === 'submitted'
           ? ['', '示例周报已提交。']
-          : ['submit', '同一模板会记住勾选项、正文和图片。灰字可改，也可直接点「提交周报」。'];
+          : ['submit', '同模板会带入勾选项、正文和配图。每期只保留一份，提交后清除草稿，再次提交会覆盖原稿。'];
       return flow === 'report-review'
         ? ['teamFromList', '点「团队提交」，查看成员明细。']
         : flow === 'report-publish'

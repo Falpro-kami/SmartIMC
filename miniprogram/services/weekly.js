@@ -138,13 +138,13 @@ async function exportWord(period, owner, selected) {
   const { version, schema } = await call('getVersion', { versionId: selected.id });
   if (!schema && version.files.length === 1 && ['doc', 'docx'].includes(version.files[0].ext))
     return download(version.files[0].id, selected.id);
-  const data = await require('../utils/weekly-word')({ period, owner, version, schema, dateLabel: selected.dateLabel,
+  const data = await require('../utils/weekly-word')({ period, owner, version, schema, dateLabel: dateLabel(version.submittedMs || selected.submittedMs),
     async loadImage(file) {
       const { filePath } = await download(file.id, selected.id);
       const [bytes, dimensions] = await Promise.all([fsCall('readFile', { filePath }), wx.getImageInfo({ src: filePath })]);
       return { data: bytes.data, width: dimensions.width, height: dimensions.height };
     } });
-  const filePath = wx.env.USER_DATA_PATH + '/周报-' + period.startDate + '-第' + selected.version + '次-' + selected.id + '.docx';
+  const filePath = wx.env.USER_DATA_PATH + '/周报-' + period.startDate + '-' + selected.id + '.docx';
   return localCache.withFile(filePath, async () => {
     await fsCall('writeFile', { filePath, data });
     return { filePath, ext: 'docx' };

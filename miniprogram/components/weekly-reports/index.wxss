@@ -43,7 +43,6 @@ button[disabled] { opacity: .5; }
 .file-actions { display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap; }
 .file-actions .text-button { padding-left: 8px; padding-right: 8px; }
 .upload-button { width: 100%; border: 1px dashed #a7b5c5; margin-top: 16px; color: #2860cf; }
-.version { padding-top: 16px; margin-top: 16px; border-top: 1px solid #e5eaf2; }
 .filters { display: flex; background: #f4f6f9; padding: 4px; border-radius: 8px; margin: 16px 0; }
 .filters button { flex: 1; min-width: 0; padding: 9px 2px; min-height: 44px; background: transparent; color: #526173; font-size: 14px; white-space: nowrap; }
 .filters .active { color: #2860cf; background: #edf2ff; font-weight: 600; }

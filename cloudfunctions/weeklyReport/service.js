@@ -157,9 +157,8 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
     const r = await read(db, 'weeklyReports', reportId(p._id, ownerId));
     const submittedOnly = ownerId !== id || event.submittedOnly === true;
     if (submittedOnly && r?.status !== 'submitted') reject('NOT_FOUND', '该成员尚未提交周报。');
-    const versions = (await db.collection('weeklyVersions').where({ teamId: TEAM, reportId: reportId(p._id, ownerId) })
-      .field({ _id: true, version: true, submittedMs: true, late: true, ...(!p.schema ? { files: true } : {}) })
-      .orderBy('version', 'desc').limit(100).get()).data;
+    // The previous client expects an array. Only expose the live submitted slot.
+    const versions = r?.status === 'submitted' ? [r] : [];
     // Team readers can see submitted snapshots only, including when an owner has further draft changes.
     const visible = submittedOnly ? { ...r, draftFiles: r.files, draftAnswers: r.answers || {}, draftSelectedFields: r.selectedFields || null, hasChanges: false } : r;
     const view = periodView(p, ownerId, r);
@@ -199,15 +198,21 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
     return imageURLs;
   }
   async function getVersion(id, e) {
-    if (!validId(e.versionId, 'wv')) reject('INVALID_INPUT', '提交记录参数不正确。');
-    const v = await read(db, 'weeklyVersions', e.versionId);
-    if (!v || v.teamId !== TEAM) reject('NOT_FOUND', '提交记录不存在。');
+    let rid = e.versionId;
+    if (validId(rid, 'wv')) {
+      const old = await read(db, 'weeklyVersions', rid);
+      rid = old?.teamId === TEAM ? old.reportId : '';
+    }
+    if (!validId(rid, 'wr')) reject('NOT_FOUND', '当前提交不存在。');
+    const v = await read(db, 'weeklyReports', rid);
+    if (!v || v.teamId !== TEAM || v.status !== 'submitted' || reportId(v.periodId, v.ownerId) !== rid ||
+        (e.versionId !== rid && hash('wv_', rid + ':' + v.version) !== e.versionId)) reject('NOT_FOUND', '这份周报已更新，请重新打开。');
     const permission = v.ownerId === id ? 'weekly.read.own' : 'weekly.read.team';
     await authorize(id, permission);
     const p = await period(db, v.periodId);
     const imageURLs = await imageLinks(v.files);
     await authorize(id, permission);
-    return { ok: true, version: { id: v._id, answers: v.answers || {}, selectedFields: v.selectedFields || null, files: v.files.map(fileView) }, imageURLs, schema: p.schema || null };
+    return { ok: true, version: { id: v._id, submittedMs: v.submittedMs, answers: v.answers || {}, selectedFields: v.selectedFields || null, files: v.files.map(fileView) }, imageURLs, schema: p.schema || null };
   }
   async function templates(id) {
     await authorize(id, 'weekly.manage');
@@ -405,9 +410,39 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
     }
     return { ok: true, file: fileView({ ...f, id: e.fileId }) };
   }
+  // The report transaction retires file handles first. No later save can claim
+  // a retired handle, and an inherited image always has its own ready handle.
+  async function cleanReplacedFiles(ownerId, periodId) {
+    try {
+      const filter = { teamId: TEAM, ownerId, periodId, status: 'retired' };
+      const retired = await all('weeklyFiles', filter, { _id: true, fileID: true });
+      for (let i = 0; i < retired.length; i += 20) {
+        const batch = retired.slice(i, i + 20);
+        const ids = [...new Set(batch.map(f => f.fileID).filter(Boolean))];
+        const shared = new Set(ids.length ? (await all('weeklyFiles', {
+          teamId: TEAM, fileID: db.command.in(ids), status: 'ready'
+        }, { fileID: true })).map(f => f.fileID) : []);
+        const unused = ids.filter(key => !shared.has(key) && key.startsWith(PREFIX + 'weekly-files/'));
+        if (unused.length) {
+          const result = await cloud.deleteFile({ fileList: unused });
+          for (const file of result.fileList || []) if (file.status === 0) shared.add(file.fileID);
+        }
+        const done = batch.filter(f => shared.has(f.fileID)).map(f => f._id);
+        if (done.length) await db.collection('weeklyFiles').where({ ...filter, _id: db.command.in(done) }).remove();
+      }
+    } catch (error) {
+      // Never roll back a successful submission for an external storage failure.
+      // The next submission (including an idempotent retry) resumes cleanup.
+      console.warn('weekly file cleanup pending', error.code || error.name);
+    }
+  }
   async function saveDraft(id, e, submit = false) {
     await authorize(id, 'weekly.submit.own');
-    if (!Number.isSafeInteger(e.revision) || e.revision < 0) reject('INVALID_INPUT', '周报版本不正确。');
+    if (!validId(e.periodId, 'wp') || !Number.isSafeInteger(e.revision) || e.revision < 0) reject('INVALID_INPUT', '周报版本不正确。');
+    // Old backups may contain immutable snapshots from before single-slot storage.
+    const legacy = submit && e.revision > 0 ? await all('weeklyVersions', {
+      teamId: TEAM, reportId: reportId(e.periodId, id), periodId: e.periodId, ownerId: id
+    }, { _id: true, files: true }) : [];
     await db.runTransaction(async tx => {
       await authorize(id, 'weekly.submit.own', tx);
       const p = await period(tx, e.periodId), rid = reportId(p._id, id), r = await read(tx, 'weeklyReports', rid);
@@ -447,28 +482,46 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
       }
       if (files.reduce((n, f) => n + f.size, 0) > TOTAL_LIMIT) reject('FILE_LIMIT', '每份周报附件合计不超过10MB。');
       const now = clock(), version = (r && r.version || 0) + (submit ? 1 : 0);
-      if (submit && version > 100) reject('VERSION_LIMIT', '本周期提交次数已达100次。');
       const previousSelection = r && r.selectedFields || (p.schema ? form.fields(p.schema).filter(f => !f.required && !f.root && Object.prototype.hasOwnProperty.call(r && r.answers || {}, f.id)).map(f => f.id) : []);
       const changed = !!r && (JSON.stringify(files.map(f => f.id)) !== JSON.stringify(r.files.map(f => f.id)) || content && (JSON.stringify(content.values) !== JSON.stringify(r.answers || {}) || JSON.stringify(content.selectedFields) !== JSON.stringify(previousSelection)));
-      const data = { teamId: TEAM, periodId: p._id, ownerId: id, status: submit ? 'submitted' : r && r.status || 'draft',
-        revision: e.revision + 1, version, draftFiles: files, files: submit ? files : r && r.files || [],
-        draftAnswers: content ? content.values : {}, answers: submit && content ? content.values : r && r.answers || {},
-        draftSelectedFields: content ? content.selectedFields : [], selectedFields: submit && content ? content.selectedFields : r && r.selectedFields || null,
-        inheritedFields: !submit && content && Array.isArray(e.inheritedFields)
-          ? Object.keys(content.values).filter(key => content.values[key]?.ops && e.inheritedFields.includes(key)) : [],
+      const retained = new Set(fileIds);
+      if (!submit) for (const f of r?.files || []) retained.add(f.id);
+      // Keep removed draft references available for undo until the next submission.
+      const discarded = new Set([...(r?.discardedFileIds || []), ...(r?.draftFiles || []).map(f => f.id), ...(r?.files || []).map(f => f.id)]);
+      for (const snapshot of legacy) {
+        for (const file of snapshot.files || []) discarded.add(file.id);
+        await tx.collection('weeklyVersions').doc(snapshot._id).remove();
+      }
+      for (const key of retained) discarded.delete(key);
+      const keepDraft = !submit && (r?.status !== 'submitted' || changed);
+      const data = { teamId: TEAM, periodId: p._id, ownerId: id, status: submit ? 'submitted' : r?.status || 'draft',
+        revision: e.revision + 1, version,
+        files: submit ? files : r?.files || [],
+        answers: submit ? content?.values || {} : r?.answers || {},
+        selectedFields: submit ? content?.selectedFields || [] : r?.selectedFields || null,
+        ...(keepDraft ? { draftFiles: files, draftAnswers: content?.values || {}, draftSelectedFields: content?.selectedFields || [],
+          inheritedFields: content && Array.isArray(e.inheritedFields)
+            ? Object.keys(content.values).filter(key => content.values[key]?.ops && e.inheritedFields.includes(key)) : [] } : {}),
+        ...(!submit && discarded.size ? { discardedFileIds: [...discarded] } : {}),
         hasChanges: !submit && !!(r && r.status === 'submitted') && changed,
         submittedMs: submit ? now : r && r.submittedMs || 0, firstSubmittedMs: r?.firstSubmittedMs || r?.submittedMs || (submit ? now : 0),
         late: submit ? (p.missingAtMs ? (r?.firstSubmittedMs || r?.submittedMs || now) >= p.deadlineMs : now > p.deadlineMs) : r?.late || false, createdMs: r ? r.createdMs : now, updatedMs: now,
-        lastSubmitRequest: submit ? e.requestId : r && r.lastSubmitRequest || '', lastDraftRequest: submit ? r && r.lastDraftRequest || '' : e.requestId };
+        lastSubmitRequest: submit ? e.requestId : r?.lastSubmitRequest || '',
+        ...(!submit ? { lastDraftRequest: e.requestId } : {}) };
       if (submit) {
-        await tx.collection('weeklyVersions').doc(hash('wv_', rid + ':' + version)).set({ data: { teamId: TEAM, reportId: rid, periodId: p._id,
-          ownerId: id, version, files, answers: content ? content.values : {}, selectedFields: content ? content.selectedFields : [], submittedMs: now, late: data.late } });
-        await audit(tx, id, 'report.submit', rid, { version, fileIds });
+        for (const key of discarded) {
+          const previous = await read(tx, 'weeklyFiles', key);
+          if (previous?.teamId === TEAM && previous.ownerId === id && previous.periodId === p._id && previous.status === 'ready') {
+            await tx.collection('weeklyFiles').doc(key).update({ data: { status: 'retired' } });
+          }
+        }
+        await audit(tx, id, 'report.submit', rid, { version });
       }
       await tx.collection('weeklyReports').doc(rid).set({ data });
       if (!p.hasActivity) await tx.collection('weeklyPeriods').doc(p._id).update({ data: { hasActivity: true } });
       await sync.bump(tx, ['home', 'weekly']);
     });
+    if (submit) await cleanReplacedFiles(id, e.periodId);
     return get(id, { periodId: e.periodId });
   }
   async function team(id, e, permission = 'weekly.read.team') {
@@ -524,11 +577,7 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
     const permission = id === f.ownerId ? 'weekly.read.own' : 'weekly.read.team';
     await authorize(id, permission);
     const r = await read(db, 'weeklyReports', reportId(f.periodId, f.ownerId));
-    let visible = r && (id === f.ownerId ? (r.draftFiles || r.files).concat(r.files || []) : r.files || []).some(v => v.id === e.fileId);
-    if (!visible && validId(e.versionId, 'wv')) {
-      const version = await read(db, 'weeklyVersions', e.versionId);
-      visible = version && version.teamId === TEAM && version.ownerId === f.ownerId && version.periodId === f.periodId && version.files.some(v => v.id === e.fileId);
-    }
+    const visible = r && (id === f.ownerId ? (r.draftFiles || []).concat(r.files || []) : r.files || []).some(v => v.id === e.fileId);
     if (!visible) reject('FORBIDDEN', '无法访问这份附件。');
     return { f, permission };
   }
@@ -563,9 +612,9 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
   async function exportStats(id, e) {
     const result = await team(id, e, 'weekly.export');
     const labels = { submitted: '已提交', draft: '草稿', unsubmitted: '未提交', exempt: '免交' };
-    const lines = [['姓名', '状态', '最后提交时间（北京时间）', '提交版本', '逾期', '免交原因', '已提交文件', '首次提交时间（北京时间）']];
+    const lines = [['姓名', '状态', '最后提交时间（北京时间）', '逾期', '免交原因', '已提交文件', '首次提交时间（北京时间）']];
     for (const r of result.rows) lines.push([r.name, r.timingLabel || labels[r.status], r.submittedMs ? new Date(r.submittedMs + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ') : '',
-      r.version || '', ['late', 'missing'].includes(r.timing) && r.status === 'submitted' ? '是' : '', r.exemption, r.files.map(f => f.name).join('；'),
+      ['late', 'missing'].includes(r.timing) && r.status === 'submitted' ? '是' : '', r.exemption, r.files.map(f => f.name).join('；'),
       r.firstSubmittedMs ? new Date(r.firstSubmittedMs + 28800000).toISOString().slice(0, 16).replace('T', ' ') : '']);
     return { ok: true, name: '周报提交统计-' + result.period.startDate + '.csv', csv: '\uFEFF' + lines.map(row => row.map(csvCell).join(',')).join('\r\n') };
   }

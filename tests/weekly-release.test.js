@@ -134,7 +134,8 @@ test('双端并发保存只接受一份，修订后旧入口只读，删除和�
   assert.equal(db.rows('weeklyVersions').length,0);
   const [saved,retry]=await Promise.all([call('submit',submit,a),call('submit',submit,a)]);
   assert.equal(saved.report.version,retry.report.version);
-  assert.equal(db.rows('weeklyVersions').length,1);
+  assert.equal(db.rows('weeklyVersions').length,0);
+  assert.equal(db.rows('weeklyReports').length,1);
   const changed=structuredClone(config.schema);
   changed.sections[0].title='新表单';
   const revision={...config,revision:2,status:'open',schema:changed,roster:config.roster.filter(r=>![removed,leader].includes(r.id))};
@@ -179,7 +180,8 @@ test('保存中再次输入、双击提交与上传打断不会覆盖最新内�
   release();
   await Promise.all([first,...actions]);
   assert.equal(submits,1);
-  assert.equal(db.rows('weeklyVersions').length,1);
+  assert.equal(db.rows('weeklyVersions').length,0);
+  assert.equal(db.rows('weeklyReports').length,1);
   assert.deepEqual(page.data.report.answers,fill('最新正文').answers);
   page._formDirty=true;
   page._formUploading=true;
@@ -246,4 +248,93 @@ test('两台设备的旧响应晚到，不回滚已提交的版本',async t=>{
   page.accept(await call('submit',{requestId:id('ws',1),revision:0,...fill('提交')},a));
   release(old);await open;
   assert.equal(page.data.report.status,'submitted');
+});
+test('每期一条，覆盖不留快照，草稿私有，失败不丢原稿，导出与统计只认正式稿', async()=>{
+  const {db,call,config,at,publish,fill,clock}=fixture();
+  await call('savePeriod',config);at('10T09:00');await publish();
+  const save=(revision,body,submit=false)=>call(submit?'submit':'saveDraft',{
+    revision,requestId:id(submit?'ws':'wd',revision+1),...fill(body)},a);
+  await save(0,'草稿1');await save(1,'草稿2');
+  assert.equal(db.rows('weeklyReports').length,1);
+  const first=await save(2,'首次',true);
+  const rid=first.report.id,firstMs=clock();
+  assert.equal(first.versions[0].id,rid);
+  const formal=()=>call('getVersion',{versionId:rid},a);
+  const checkClean=()=>{
+    const rows=db.rows('weeklyReports');
+    assert.equal(rows.length,1);
+    assert.equal(rows[0]._id,rid);
+    assert.equal(db.rows('weeklyVersions').length,0);
+    for(const field of ['draftFiles','draftAnswers','draftSelectedFields','inheritedFields','discardedFileIds','lastDraftRequest'])
+      assert.ok(!Object.hasOwn(rows[0],field),field);
+  };
+  checkClean();
+  at('11T20:01');
+  await save(3,'成员私有修改');
+  assert.deepEqual((await formal()).version.answers,fill('首次').answers);
+  assert.deepEqual((await call('get',{ownerId:a})).report.answers,fill('首次').answers);
+  assert.deepEqual((await call('get',{},a)).report.answers,fill('成员私有修改').answers);
+  await assert.rejects(call('getVersion',{versionId:rid},b),{businessCode:'FORBIDDEN'});
+  db.failNextWrite('weeklyAudit');
+  await assert.rejects(save(4,'覆盖',true));
+  assert.deepEqual((await formal()).version.answers,fill('首次').answers);
+  assert.deepEqual((await call('get',{},a)).report.answers,fill('成员私有修改').answers);
+  const final=await save(4,'覆盖',true);
+  await save(4,'覆盖',true);
+  checkClean();
+  assert.equal(final.report.firstSubmittedMs,firstMs);
+  assert.equal(final.period.timing,'onTime');
+  assert.equal(final.versions.length,1);
+  assert.deepEqual((await formal()).version.answers,fill('覆盖').answers);
+  assert.deepEqual((await call('get',{ownerId:a})).report.answers,fill('覆盖').answers);
+  assert.equal(db.rows('teamMessages').length,1);
+  assert.equal((await call('exportStats')).csv.includes('提交版本'),false);
+});
+
+test('替换文件只删除失去引用的对象，保留跨期配图，存储失败后同请求重试可清理',async()=>{
+  const {db,call,config,at,publish,fill,body,clock}=fixture();
+  await call('savePeriod',config);at('10T09:00');await publish();
+  const prefix='cloud://well-leopon-d5glrufc6e4fd4413.7765-well-leopon-d5glrufc6e4fd4413-1516940081/weekly-files/';
+  const deleted=[];
+  let offline=false;
+  const cloud={
+    getTempFileURL:async({fileList})=>({fileList:fileList.map(fileID=>({fileID,status:0,tempFileURL:'https://example.org/p'}))}),
+    deleteFile:async({fileList})=>{
+      if(offline)throw Error('offline');
+      deleted.push(...fileList);
+      return {fileList:fileList.map(fileID=>({fileID,status:0}))};
+    }
+  };
+  const api=service(db,cloud,access,clock,{});
+  const file=n=>({teamId:'IMC',ownerId:a,periodId:pid,fieldId:body,kind:'image',status:'ready',size:120,sha256:'test',ext:'png',name:n+'.png',fileID:prefix+n+'.png'});
+  for(const n of [1,2,3,4])db.put('weeklyFiles',id('wf',n),file(n));
+  const send=(revision,n,submit=true,periodId=pid)=>{
+    const data=fill('图文');
+    if(n)data.answers[body].ops.unshift({insert:{image:'imc-image:'+id('wf',n)}});
+    return api.dispatch(a,{action:submit?'submit':'saveDraft',periodId,revision,requestId:id(submit?'ws':'wd',revision+1),...data});
+  };
+  const first=await send(0,1);
+  db.put('weeklyVersions',id('wv',4),{teamId:'IMC',periodId:pid,reportId:first.report.id,ownerId:a,files:[{id:id('wf',4)}]});
+  await send(1,2,false);await send(2,3,false);
+  assert.deepEqual(deleted,[]);
+  db.failNextWrite('weeklyReports');
+  await assert.rejects(send(3,3));
+  assert.deepEqual(deleted,[]);
+  assert.equal(db.rows('weeklyVersions').length,1);
+  offline=true;
+  await send(3,3);
+  assert.equal(db.rows('weeklyVersions').length,0);
+  await assert.rejects(call('download',{fileId:id('wf',1)},a),{businessCode:'NOT_FOUND'});
+  offline=false;await send(3,3);
+  assert.deepEqual(deleted.sort(),[1,2,4].map(n=>file(n).fileID));
+  at('17T09:00');await publish();
+  const next=db.rows('weeklyPeriods').find(p=>p._id!==pid&&p.status==='open')._id;
+  const {prefill}=await call('get',{periodId:next},a);
+  await api.dispatch(a,{action:'submit',periodId:next,revision:0,requestId:id('ws',50),...prefill});
+  await send(4,0);
+  assert.ok(!deleted.includes(file(3).fileID));
+  assert.ok((await api.dispatch(a,{action:'download',fileId:prefill.files[0].id})).url);
+  await send(1,0,true,next);
+  assert.equal(deleted.filter(key=>key===file(3).fileID).length,1);
+  assert.equal(db.rows('weeklyFiles').length,0);
 });
