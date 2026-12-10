@@ -26,8 +26,34 @@ async function request(action, data = {}) {
   }
   return result;
 }
+function nextBoundary(periods, now) {
+  let next = Infinity;
+  for (const p of periods) {
+    if (p.supersededBy || ['cancelled', 'deleted'].includes(p.status)) continue;
+    const times = p.status === 'scheduled' ? [p.publishAtMs] :
+      [Date.parse(p.startDate + 'T00:00:00+08:00'), p.deadlineMs, p.missingAtMs,
+        Date.parse(p.endDate + 'T00:00:00+08:00') + 86400000];
+    for (const t of times) if (t > now && t < next) next = t;
+  }
+  return next;
+}
+// A cached week can cross its deadline even during a short visit to another page.
+function peek(action, data = {}) {
+  const value = cache.peek(cacheKey(action, data), 30000);
+  return value && !(value.refreshAt <= Date.now()) ? value : null;
+}
 function call(action, data = {}, force = false) {
-  return READS.includes(action) ? cache.load(cacheKey(action, data), () => request(action, data), 30000, force) : request(action, data);
+  if (!READS.includes(action)) return request(action, data);
+  const key = cacheKey(action, data);
+  const cached = cache.peek(key);
+  return cache.load(key, async () => {
+    const started = Date.now();
+    const result = await request(action, data);
+    const periods = result.periods || (result.period ? [result.period] : []);
+    const next = nextBoundary(periods, started);
+    if (Number.isFinite(next)) result.refreshAt = next;
+    return result;
+  }, 30000, force || cached?.refreshAt <= Date.now());
 }
 const newId = prefix => prefix + '_' + Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
 function dateLabel(ms) {
@@ -132,4 +158,4 @@ async function exportStats(periodId) {
     return { filePath, fileName: result.name };
   });
 }
-module.exports = { call, subscribe: listener => cache.subscribe('weekly', listener), peek: (action, data = {}) => cache.peek(cacheKey(action, data)), upload, download, exportWord, exportStats, newId, dateLabel, statusLabel, fileView, periodView, listEntry, listLayout };
+module.exports = { call, subscribe: listener => cache.subscribe('weekly', listener), peek, nextBoundary, upload, download, exportWord, exportStats, newId, dateLabel, statusLabel, fileView, periodView, listEntry, listLayout };

@@ -33,10 +33,10 @@ module.exports = function publisher(db, access, clock = Date.now) {
     for (const candidate of rows) {
       const value = await db.runTransaction(async tx => {
         const ref = tx.collection('weeklyPeriods').doc(candidate._id), p = doc(await ref.get());
-        if (!p || p.teamId !== 'IMC' || p.status !== 'scheduled' || p.publishAtMs > now) return 'skipped';
+        if (!p || p.teamId !== 'IMC' || p.status !== 'scheduled' || p.publishAtMs > now || p.publishRetryAt > now) return 'skipped';
         const actor = doc(await tx.collection('teamMembers').doc(p.updatedBy).get());
         if (!access.allowed(actor, 'weekly.manage')) {
-          if (p.publishError !== '发布人已失去周报管理权限') await ref.update({ data: { publishError: '发布人已失去周报管理权限' } });
+          await ref.update({ data: { publishError: '发布人已失去周报管理权限', publishRetryAt: now + 3600000 } });
           return 'blocked';
         }
         const messageId = key('msg_', 'weekly:' + p._id + ':scheduled-publish');
@@ -44,7 +44,9 @@ module.exports = function publisher(db, access, clock = Date.now) {
         const recipients = [];
         for (const person of p.roster.filter(r => !r.exempt)) {
           const member = doc(await tx.collection('teamMembers').doc(person.id).get());
-          if (access.allowed(member, 'weekly.read.own')) recipients.push(person.id);
+          if (member?.roles?.includes('leader')) person.exempt = '领导免交';
+          else if (access.allowed(member, 'weekly.submit.own')) recipients.push(person.id);
+          else person.exempt = '成员已离组或停用';
         }
         if (!existingMessage && recipients.length) await require('./message-event').write(tx, messageId, {
           teamId: 'IMC', kind: 'weekly', recipientKey: recipients, subjectId: p._id, title: '周报待提交', body: weeklyTitle(p.startDate, p.title),
@@ -54,7 +56,7 @@ module.exports = function publisher(db, access, clock = Date.now) {
           const next = nextWeeklyPeriod(p, now);
           await tx.collection('weeklyPeriods').doc(next.id).set({ data: next.data });
         }
-        await ref.update({ data: { status: 'open', title: weeklyTitle(p.startDate, p.title), repeatWeekly: false, publishedMs: now, publishError: '', updatedMs: now, revision: p.revision + 1 } });
+        await ref.update({ data: { status: 'open', roster:p.roster, title: weeklyTitle(p.startDate, p.title), repeatWeekly: false, publishedMs: now, publishError: '', updatedMs: now, revision: p.revision + 1 } });
         await tx.collection('weeklyAudit').doc(key('wa_', 'scheduled-publish:' + p._id)).set({ data: {
           teamId: 'IMC', actorId: p.updatedBy, action: 'period.scheduledPublish', subjectId: p._id, createdMs: now, scheduledMs: p.publishAtMs
         } });

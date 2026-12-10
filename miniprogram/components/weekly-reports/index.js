@@ -123,6 +123,17 @@ Component(require('../../practice/component')('weekly-reports', {
       if (!this._unsubscribeLive && weekly.subscribe) this._unsubscribeLive = weekly.subscribe(() => { this._livePending = true; this.refreshLive(); });
     },
     stopLive() { this._visible = false; clearTimeout(this._timingTimer); if (this._unsubscribeLive) this._unsubscribeLive(); this._unsubscribeLive = null; },
+    watchBoundaries(periods) {
+      clearTimeout(this._timingTimer);
+      if (!this._visible || this._detached) return;
+      const now = Date.now();
+      const next = weekly.nextBoundary(periods, now);
+      if (Number.isFinite(next)) this._timingTimer = setTimeout(() => {
+        if (!this._visible || this._detached) return;
+        this._livePending = true;
+        this.refreshLive();
+      }, Math.min(next - now + 250, 2147483647));
+    },
     async refreshLive() {
       if (!this._livePending || this._initializing || this._liveLoading || this._detached || !this._unsubscribeLive || this.data.loading || this.data.busy || this._previewing || this._choosing || this._nativeFile || this._unsaved || this._formDirty || this._formPending || this._formSave || this.data.mode === 'form') return;
       this._livePending = false;
@@ -167,7 +178,10 @@ Component(require('../../practice/component')('weekly-reports', {
         }
         if (this._detached || epoch !== this._epoch) return;
         this._offset = result.nextOffset;
-        this.update({ ...this.rights(result), periods: (more ? this.data.periods : []).concat(result.periods.map(weekly.periodView)), hasMore: result.hasMore });
+        const combined = (more ? this.data.periods : []).concat(result.periods.map(weekly.periodView));
+        const periods = Array.from(new Map(combined.map(row => [row.id, row])).values());
+        this.update({ ...this.rights(result), periods, hasMore: result.hasMore });
+        this.watchBoundaries(periods);
         if (!this._initialized) {
           this._initialized = true;
         }
@@ -205,13 +219,15 @@ Component(require('../../practice/component')('weekly-reports', {
       const epoch = this._epoch = (this._epoch || 0) + 1;
       this._ownerId = ownerId;
       this._unsaved = null;
+      const generation = this._formGeneration;
       const query = { periodId, ...(ownerId ? { ownerId } : {}) }, cached = weekly.peek && weekly.peek('get', query);
       if (cached && !quiet) this.accept(cached);
       if (!quiet) this.update({ mode: 'detail', loading: !cached, error: '', actionError: '', ...(cached ? {} : { selected: null, report: null, files: [], versions: [] }), saveState: '' });
       try {
         const result = await weekly.call('get', query, force);
         if (epoch === this._epoch && !this._detached) {
-          if (cached && (this._formDirty || this._formPending || this._formSave || this._formUploading || this.data.busy)) return;
+          if (this.data.selected?.id === periodId && (result.report?.revision || 0) < (this.data.report?.revision || 0)) return;
+          if (generation !== this._formGeneration || this._formDirty || this._formPending || this._formSave || this._formUploading || this.data.busy) return;
           if (quiet && (this.data.busy || this._choosing || this._nativeFile || this._unsaved || this._formDirty || this._formPending || this._formSave || this.data.mode !== 'detail')) { this._livePending = true; return; }
           this.accept(result);
         }
@@ -220,6 +236,7 @@ Component(require('../../practice/component')('weekly-reports', {
     },
     accept(result) {
       if (typeof wx.setNavigationBarTitle === 'function') wx.setNavigationBarTitle({ title: result.own && !result.isLeader && !(result.member && result.member.roles || []).includes('leader') && result.period.canEdit ? '填写周报' : '周报详情' });
+      this.watchBoundaries([result.period]);
       this._draftRevision = result.report ? result.report.revision : 0;
       const previous = result.own && result.period.canEdit && !result.report ? result.prefill : null;
       const values = result.report || previous || {};
@@ -276,11 +293,21 @@ Component(require('../../practice/component')('weekly-reports', {
       } catch (error) { this.update({ actionError: error.message, saveState: '自动保存失败' }); }
       finally { this.update({ busy: false }); }
     },
+    async finishDraft() {
+      while (this._formSave || this._formPending || this._formDirty) {
+        if (this._detached || this.data.busy || this._formUploading || !this.data.own || !this.data.selected?.schema) return false;
+        if (!await this.flushForm()) return false;
+      }
+      return !this._detached && !this._formUploading && !this.data.busy;
+    },
     async submit() {
       if (this.data.busy || this._previewing || this._unsaved || this._formUploading || !this.data.own || !this.data.selected.canEdit || (!this.data.selected.schema && !this.data.files.length)) return;
       clearTimeout(this._draftTimer);
-      if (this.data.selected.schema) { while (this._formSave || this._formPending || this._formDirty) if (!await this.flushForm()) return; }
-      if (this._previewing || this._detached) return;
+      if (this._submitting) return;
+      this._submitting = true;
+      try {
+        if (!await this.finishDraft() || this._previewing || !this.data.selected.canEdit) return;
+      } finally { this._submitting = false; }
       this.update({ busy: true, actionError: '' });
       try {
         const revision = this.data.report ? this.data.report.revision : 0;
@@ -328,12 +355,12 @@ Component(require('../../practice/component')('weekly-reports', {
       if (channel && channel.on) channel.on(name, this._previewListener);
     },
     async previewSubmission() {
-      if (this.data.busy || this._navigating || this._detached || this.data.formUploading || this._previewing || !this.data.own || !this.data.selected || this.data.isLeader && !(this.data.selected.required && this.data.selected.missingAtMs)) return;
+      if (this._submitting || this.data.busy || this._navigating || this._detached || this.data.formUploading || this._previewing || !this.data.own || !this.data.selected || this.data.isLeader && !(this.data.selected.required && this.data.selected.missingAtMs)) return;
       this._previewing = true;
       this.update({ previewing: true });
       clearTimeout(this._draftTimer);
       try {
-        while (this._formSave || this._formPending || this._formDirty) if (!await this.flushForm()) return;
+        if (!await this.finishDraft()) return;
         if (this._unsaved) throw new Error('请先重试自动保存，再预览周报。');
         if (this._detached || this.data.busy) return;
         const preview = JSON.parse(JSON.stringify({ periodId: this.data.selected.id, schema: this.data.selected.schema || null, memberName: this.data.ownerName || '-',
@@ -433,12 +460,7 @@ Component(require('../../practice/component')('weekly-reports', {
     },
     acceptTeam(result) { const previous = new Map(this.data.rows.map(r => [r.id, r])); const rows = result.rows.map(r => { const old = previous.get(r.id); return { ...r, ...(old && old.version === r.version && old.status === r.status ? { expanded: old.expanded || false, detail: old.detail || null } : {}), statusLabel: r.timingLabel || weekly.statusLabel(r.status), dateLabel: weekly.dateLabel(r.submittedMs) }; });
       this.update({ selected: weekly.periodView(result.period), rows, total: result.total, counts: result.counts || null, submitted: result.submitted }); this.applyFilter();
-      clearTimeout(this._timingTimer);
-      const now = Date.now();
-      const next = [result.period.deadlineMs, result.period.missingAtMs].find(ms => ms > now);
-      if (this._visible && result.period.missingAtMs && next) this._timingTimer = setTimeout(() => {
-        if (this._visible && this.data.mode === 'team') this.loadTeam(true, true);
-      }, Math.min(next - now + 100, 2147483647));
+      this.watchBoundaries([result.period]);
     },
     async toggleTeamContent(e) {
       const row = this.data.rows.find(r => r.id === e.currentTarget.dataset.id);
@@ -446,7 +468,7 @@ Component(require('../../practice/component')('weekly-reports', {
       if (row.expanded) { this.update({ rows: this.data.rows.map(r => r.id === row.id ? { ...r, expanded: false } : r) }); this.applyFilter(); return; }
       this.update({ busy: true, actionError: '' });
       try {
-        const result = await weekly.call('get', { periodId: this.data.selected.id, ownerId: row.id });
+        const result = await weekly.call('get', { periodId: this.data.selected.id, ownerId: row.id, submittedOnly: true });
         this.update({ rows: this.data.rows.map(r => r.id === row.id ? { ...r, expanded: true, detail: result } : r) }); this.applyFilter();
       } catch (error) { this.update({ actionError: error.message }); }
       finally { this.update({ busy: false }); }
@@ -455,13 +477,13 @@ Component(require('../../practice/component')('weekly-reports', {
     applyFilter() { this.update({ filteredRows: this.data.rows.filter(r => this.data.filter === 'all' || (this.data.filter === 'pending' ? ['draft', 'unsubmitted'].includes(r.status) : r.status === this.data.filter || r.timing === this.data.filter)) }); },
     openTeamReport(e) { const row = this.data.rows.find(r => r.id === e.currentTarget.dataset.id); if (row && row.status === 'submitted' && this.data.selected && this.data.canReadTeam) return this.navigateWeekly(this.data.selected.id, 'detail', row.id); },
     async remind() {
-      if (this.data.busy || !this.data.canRemind) return;
+      if (this.data.busy || !this.data.canRemind || !this.data.selected) return;
       this.update({ busy: true, actionError: '' });
       try {
         const confirm = await wx.showModal({ title: '催交周报', content: '向本周期尚未提交的成员发送消息提醒？', confirmText: '发送' });
         if (!confirm.confirm || this._detached) return;
         const result = await weekly.call('remind', { periodId: this.data.selected.id });
-        if (!this._detached) wx.showToast({ title: result.count ? '提醒已发送' : '暂无需要催交的成员', icon: 'none' });
+        if (!this._detached) wx.showToast({ title: result.duplicate ? '今天已催交，请勿重复发送' : result.count ? '提醒已发送' : '暂无需要催交的成员', icon: 'none' });
       } catch (error) { this.update({ actionError: error.message }); }
       finally { this.update({ busy: false }); }
     },
@@ -587,6 +609,7 @@ Component(require('../../practice/component')('weekly-reports', {
         const confirm = await wx.showModal({ title: '返回周报列表', content: this._unsaved ? '附件尚未保存成功，确定离开？' : '本次周期设置尚未发布，确定离开？', confirmText: '离开' });
         if (!confirm.confirm) return;
       }
+      if (this.data.mode === 'detail' && this.data.selected?.schema && !await this.finishDraft()) return;
       this._unsaved = null;
       return this.navigateWeekly('', 'detail', '', true);
     }

@@ -53,12 +53,13 @@ Component({
       this._urlHistory = { ...this._urlHistory, ...Object.fromEntries(Object.entries(urls).map(([id, url]) => [url, 'imc-image:' + id])) };
       if (stamp === this._stamp && !this.properties.readonly && !this._missingImages) return;
       this._missingImages = (value.ops || []).some(op => op.insert?.image && !urls[op.insert.image.slice(10)]);
+      if (this._missingImages !== !!this.data.missingImages) this.setData({ missingImages: this._missingImages });
       this._stamp = stamp;
       const delta = { ops: (value.ops || []).map(op => typeof op.insert === 'object' && op.insert.image ? { ...op, attributes: { ...op.attributes, width: '100%' }, insert: { image: urls[op.insert.image.slice(10)] || '' } } : op) };
       this._editor.setContents({ delta, fail: () => { if (!this._detached) this.setData({ error: '正文加载失败，请重新打开。' }); } });
     },
     input(e) {
-      if (this.properties.readonly || this.properties.disabled) return;
+      if (this.properties.readonly || this.properties.disabled || this._missingImages) return;
       const urls = { ...this._localURLs, ...this.properties.imageUrls };
       const reverse = { ...this._urlHistory, ...Object.fromEntries(Object.entries(urls).map(([id, url]) => [url, 'imc-image:' + id])) };
       const delta = { ops: (e.detail.delta && e.detail.delta.ops || []).map(op => {

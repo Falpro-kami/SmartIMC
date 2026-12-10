@@ -45,7 +45,8 @@ module.exports = function publisher(db, access, clock = Date.now) {
         for (const person of p.roster.filter(r => !r.exempt)) {
           const member = doc(await tx.collection('teamMembers').doc(person.id).get());
           if (member?.roles?.includes('leader')) person.exempt = '领导免交';
-          else if (access.allowed(member, 'weekly.read.own')) recipients.push(person.id);
+          else if (access.allowed(member, 'weekly.submit.own')) recipients.push(person.id);
+          else person.exempt = '成员已离组或停用';
         }
         if (!existingMessage && recipients.length) await require('./message-event').write(tx, messageId, {
           teamId: 'IMC', kind: 'weekly', recipientKey: recipients, subjectId: p._id, title: '周报待提交', body: weeklyTitle(p.startDate, p.title),

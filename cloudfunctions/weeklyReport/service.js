@@ -155,10 +155,13 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
     const viewer = await authorize(id, ownerId === id ? 'weekly.read.own' : 'weekly.read.team');
     if (unpublished(p) && !access.allowed(viewer, 'weekly.manage')) reject('NOT_FOUND', '周报周期尚未发布。');
     const r = await read(db, 'weeklyReports', reportId(p._id, ownerId));
-    if (ownerId !== id && (!r || r.status !== 'submitted')) reject('NOT_FOUND', '该成员尚未提交周报。');
-    const versions = (await db.collection('weeklyVersions').where({ teamId: TEAM, reportId: reportId(p._id, ownerId) }).orderBy('version', 'desc').limit(100).get()).data;
+    const submittedOnly = ownerId !== id || event.submittedOnly === true;
+    if (submittedOnly && r?.status !== 'submitted') reject('NOT_FOUND', '该成员尚未提交周报。');
+    const versions = (await db.collection('weeklyVersions').where({ teamId: TEAM, reportId: reportId(p._id, ownerId) })
+      .field({ _id: true, version: true, submittedMs: true, late: true, ...(!p.schema ? { files: true } : {}) })
+      .orderBy('version', 'desc').limit(100).get()).data;
     // Team readers can see submitted snapshots only, including when an owner has further draft changes.
-    const visible = r && ownerId !== id ? { ...r, draftFiles: r.files, draftAnswers: r.answers || {}, draftSelectedFields: r.selectedFields || null, hasChanges: false } : r;
+    const visible = submittedOnly ? { ...r, draftFiles: r.files, draftAnswers: r.answers || {}, draftSelectedFields: r.selectedFields || null, hasChanges: false } : r;
     const view = periodView(p, ownerId, r);
     let prefill = null, imageURLs = {}, memoryWarning = '';
     if (!r && p.schema && ownerId === id && !event.skipPrefill && view.canEdit && access.allowed(viewer, 'weekly.submit.own')) {
@@ -180,14 +183,17 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
     } else imageURLs = await imageLinks(visible && (visible.draftFiles || visible.files) || []);
     const actor = await authorize(id, ownerId === id ? 'weekly.read.own' : 'weekly.read.team');
     return { ok: true, period: view, report: reportView(visible), own: ownerId === id, ...rights(actor), prefill, memoryWarning,
-      inheritedFields: ownerId === id && view.canEdit ? (r?.inheritedFields || prefill?.inheritedFields || []) : [],
+      inheritedFields: !submittedOnly && view.canEdit ? (r?.inheritedFields || prefill?.inheritedFields || []) : [],
       imageURLs, ownerName: (target(p, ownerId) || {}).name || '-', versions: versions.map(v => ({ id: v._id, version: v.version, submittedMs: v.submittedMs, late: v.late, files: p.schema ? [] : v.files.map(fileView) })) };
   }
   async function imageLinks(files) {
     const imageFiles = files.filter(f => ['png', 'jpg', 'jpeg'].includes(f.ext)), imageURLs = {};
     if (imageFiles.length) {
       const unique = [...new Map(imageFiles.map(f => [f.id, f])).values()];
-      const links = await cloud.getTempFileURL({ fileList: unique.map(f => f.fileID) });
+      // Preview failures must not invalidate an already committed submission.
+      let links;
+      try { links = await cloud.getTempFileURL({ fileList: unique.map(f => f.fileID) }); }
+      catch (error) { console.warn('weekly image links unavailable', error.code || error.name); return {}; }
       for (const f of unique) { const link = (links.fileList || []).find(l => l.fileID === f.fileID && l.status === 0 && /^https:\/\//.test(l.tempFileURL)); if (link) imageURLs[f.id] = link.tempFileURL; }
     }
     return imageURLs;
@@ -246,13 +252,14 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
     await tx.collection('weeklyAudit').doc(hash('wa_', randomUUID())).set({ data: { teamId: TEAM, actorId, action, subjectId, ...data, createdMs: clock() } });
   }
   async function notice(tx, p, ids, suffix, title, body = p.title) {
-    if (!ids.length) return;
+    if (!ids.length) return false;
     const messageId = hash('msg_', 'weekly:' + p._id + ':' + suffix);
     // Idempotent notification: retries never reset readBy or re-light an already read message.
-    if (await read(tx, 'teamMessages', messageId)) return;
+    if (await read(tx, 'teamMessages', messageId)) return false;
     await require('./message-event').write(tx, messageId, { teamId: TEAM, kind: 'weekly', recipientKey: ids,
       subjectId: p._id, title, body, createdMs: clock(), state: 'open', readBy: [] });
     await sync.bump(tx, ['messages']);
+    return true;
   }
   async function savePeriod(id, e) {
     await authorize(id, 'weekly.manage');
@@ -287,6 +294,7 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
       for (const person of selected.filter(r => !names.has(r.id) && !r.exempt)) {
         const member = await read(tx, 'teamMembers', person.id);
         if (member?.roles?.includes('leader')) person.exempt = '领导免交';
+        else if (['scheduled', 'cancelled'].includes(previous?.status)) person.exempt = '成员已离组或停用';
       }
       const schema = e.schema ? form.schema(e.schema) : previous && previous.schema ? form.schema(previous.schema) : null;
       const published = previous && !['scheduled', 'cancelled'].includes(previous.status);
@@ -465,7 +473,8 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
   }
   async function team(id, e, permission = 'weekly.read.team') {
     const actor = await authorize(id, permission);
-    const p = await period(db, e.periodId), reports = await all('weeklyReports', { teamId: TEAM, periodId: p._id });
+    const p = await period(db, e.periodId), reports = await all('weeklyReports', { teamId: TEAM, periodId: p._id },
+      { ownerId: true, status: true, files: true, submittedMs: true, firstSubmittedMs: true, version: true, late: true });
     if (unpublished(p) && !access.allowed(actor, 'weekly.manage')) reject('NOT_FOUND', '周报周期尚未发布。');
     const map = new Map(reports.map(r => [r.ownerId, r]));
     const now = clock();
@@ -485,18 +494,28 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
   async function remind(id, e) {
     const stats = await team(id, e, 'weekly.remind');
     const ids = stats.rows.filter(r => r.status === 'draft' || r.status === 'unsubmitted').map(r => r.id);
-    const activeMembers = new Set((await all('teamMembers', { teamId: TEAM, status: 'active' })).filter(m => !m.roles?.includes('leader')).map(m => m._id));
-    const recipients = ids.filter(targetId => activeMembers.has(targetId));
-    await db.runTransaction(async tx => {
+    const outcome = await db.runTransaction(async tx => {
       await authorize(id, 'weekly.remind', tx);
       const p = await period(tx, e.periodId);
       if (p.revision !== stats.period.revision) reject('CONFLICT', '周期已更新，请重试。');
-      if (p.status !== 'open') reject('CLOSED', '只有开放中的周报周期可以催交。');
-      const day = new Date(clock() + 8 * 3600000).toISOString().slice(0, 10);
-      await notice(tx, p, recipients, 'remind:' + day, '周报提交提醒');
+      const now = clock();
+      if (p.status !== 'open' || p.supersededBy || now < dateMs(p.startDate) ||
+          (!p.missingAtMs && !p.allowLateSubmit && now > p.deadlineMs)) reject('CLOSED', '当前不在可提交时段，无法催交。');
+      const day = new Date(now + 8 * 3600000).toISOString().slice(0, 10);
+      const recipients = [];
+      for (let i = 0; i < ids.length; i += 12) {
+        const batch = await Promise.all(ids.slice(i, i + 12).map(async uid => {
+          const [member, report] = await Promise.all([read(tx, 'teamMembers', uid), read(tx, 'weeklyReports', reportId(p._id, uid))]);
+          return access.allowed(member, 'weekly.submit.own') && !member.roles?.includes('leader') && report?.status !== 'submitted' ? uid : null;
+        }));
+        recipients.push(...batch.filter(Boolean));
+      }
+      if (!recipients.length) return { ok: true, count: 0 };
+      if (!await notice(tx, p, recipients, 'remind:' + day, '周报提交提醒')) return { ok: true, count: 0, duplicate: true };
       await audit(tx, id, 'period.remind', p._id, { recipientIds: recipients });
+      return { ok: true, count: recipients.length };
     });
-    return { ok: true, count: recipients.length };
+    return outcome.result || outcome;
   }
   async function authorizedFile(id, e) {
     if (!validId(e.fileId, 'wf')) reject('INVALID_INPUT', '附件参数不正确。');

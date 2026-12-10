@@ -1,5 +1,5 @@
 <view class="document {{readonly ? 'readonly' : ''}} {{panel || tip ? 'panel-open' : ''}}">
-  <block wx:if="{{!readonly}}">
+  <block wx:if="{{!readonly && !missingImages}}">
     <view wx:if="{{panel || tip}}" class="dismiss" catchtap="closePanel"></view>
     <view class="editor-tools" bindtouchstart="touchStart" bindtouchmove="touchMove">
       <scroll-view class="tools-scroll" scroll-x enhanced show-scrollbar="{{false}}" bindscroll="closePanel">
@@ -29,6 +29,7 @@
       <view class="history-tools"><button wx:for="{{history}}" wx:key="name" class="tool imc-touch" data-name="{{item.name}}" data-label="{{item.label}}" catchtouchend="format" bindlongpress="showTip" aria-label="{{item.label}}" disabled="{{disabled}}"><image class="tool-icon" src="/assets/editor/{{item.icon}}.png" /></button></view>
     </view>
   </block>
-  <editor id="body" class="editor-body imc-field {{inherited && !readonly ? 'inherited' : ''}}" read-only="{{readonly || disabled}}" placeholder="请输入" show-img-size="{{false}}" show-img-toolbar="{{!readonly}}" show-img-resize="{{!readonly}}" bindready="ready" bindinput="input" bindstatuschange="status" bindfocus="closePanel" />
+  <editor id="body" class="editor-body imc-field {{inherited && !readonly ? 'inherited' : ''}}" read-only="{{readonly || disabled || missingImages}}" placeholder="请输入" show-img-size="{{false}}" show-img-toolbar="{{!readonly && !missingImages}}" show-img-resize="{{!readonly && !missingImages}}" bindready="ready" bindinput="input" bindstatuschange="status" bindfocus="closePanel" />
+  <text wx:if="{{missingImages}}" class="error">配图暂时无法加载，已保留原图。请重新打开周报查看。</text>
   <text wx:if="{{error}}" class="error">{{error}}</text>
 </view>
