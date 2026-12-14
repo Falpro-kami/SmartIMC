@@ -35,11 +35,48 @@ test('快速上传也能看到进度卡，入库后保留完成状态',async()=>
   const views=[];
   const p=page({showToast(){}},{upload:async(f,d,s,update)=>{update('正在上传',123);update('正在校验文件',f.size);return file;},call:async()=>({ok:true})});
   p.load=async()=>{};
-  p._uploadBatch={files:[file],drive:true,index:0,transfer:{}};
+  p._uploadBatch={files:[file],drive:true,publishImmediately:true,index:0,transfer:{}};
   p.setData=patch=>{Object.assign(p.data,patch);if(patch.transferProgress)views.push(patch.transferProgress.phase);};
   await p.runUploads();
   assert.deepEqual(views,['准备上传','正在上传','正在校验文件','正在加入云盘','上传完成']);
   assert.equal(p.data.transferProgress.percent,100);
+});
+
+test('编辑云盘移除原附件后重试上传大压缩包，只在保存时更新原条目', async () => {
+  const actions = [];
+  const next = { ...file, id: 'replacement', name: '实验数据.7z', size: 150 * 1024 * 1024 };
+  const p = page({showToast(){},navigateBack(){}}, {
+    async selectFiles(count, drive) { assert.equal(drive, true); return [next]; },
+    async upload(input, drive, state) {
+      assert.equal(drive, true);
+      if (!state.prepared) { state.prepared = true; throw Error('offline'); }
+      return input;
+    },
+    fileView: item => item,
+    async call(action, data) { actions.push({action, data}); return {}; }
+  });
+  p.setData = patch => {
+    for (const [key, value] of Object.entries(patch)) {
+      if (key === 'form.files') p.data.form.files = value;
+      else p.data[key] = value;
+    }
+  };
+  p.data.entry = {id:'entry', category:'团队云盘', revision:3};
+  p.data.form = {...p.data.entry,title:'实验记录',summary:'实验记录',files:[file]};
+  p.removeFile({currentTarget:{dataset:{id:file.id}}});
+  await p.save();
+  assert.match(p.data.error, /替换文件/);
+  await p.addFiles();
+  assert.match(p.data.uploadError, /offline/);
+  await p.retryUpload();
+  assert.equal(p.data.form.files[0].id, next.id);
+  assert.equal(actions.length, 0);
+  await p.save();
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].action, 'save');
+  assert.equal(actions[0].data.id, 'entry');
+  assert.equal(actions[0].data.revision, 3);
+  assert.equal(actions[0].data.fileIds.join(), next.id);
 });
 
 test('云盘直连下载报告实际字节，微信拦截直连时改走逐块下载', async t => {

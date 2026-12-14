@@ -69,20 +69,23 @@ function pptx(bytes) {
 async function pdf(bytes) {
   const library = await import('unpdf');
   const canvasImport = async () => require('@napi-rs/canvas');
-  const CanvasFactory = await library.createIsomorphicCanvasFactory(canvasImport);
+  // Text extraction also runs on hosts without native drawing support.
+  const CanvasFactory = await library.createIsomorphicCanvasFactory(canvasImport).catch(() => undefined);
   const remote = typeof bytes === 'string';
-  const document = await library.getDocumentProxy(remote ? undefined : new Uint8Array(bytes), { CanvasFactory, isEvalSupported: false,
+  const document = await library.getDocumentProxy(remote ? undefined : new Uint8Array(bytes), { ...(CanvasFactory ? { CanvasFactory } : {}), isEvalSupported: false,
     ...(remote ? { url: bytes, rangeChunkSize: 262144, disableStream: true, disableAutoFetch: true } : {}) });
   const { OPS } = await library.getResolvedPDFJS();
   const paint = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject, OPS.paintImageXObjectRepeat]);
-  return { count: document.numPages, close: () => document.destroy(), async read(index, { includeText = false } = {}) {
+  return { count: document.numPages, close: () => document.destroy(), async read(index, { includeText = false, skipRendering = false } = {}) {
     const page = await document.getPage(index + 1);
     try {
       const content = await page.getTextContent();
       const text = content.items.map(item => (item.str || '') + (item.hasEOL ? '\n' : '')).join('').trim();
+      if (skipRendering) return { text, images: [], partial: true };
       const { fnArray } = await page.getOperatorList();
       const graphic = fnArray.some(op => paint.has(op)) || fnArray.filter(op => op === OPS.constructPath).length >= 5;
       if (text && !graphic) return { text: includeText ? text : '', images: [] };
+      if (!CanvasFactory) return { text: includeText ? text : '', images: [], partial: true };
       const size = page.getViewport({ scale: 1 });
       const scale = Math.min(1700 / Math.max(size.width, size.height), 3);
       const png = await library.renderPageAsImage(document, index + 1, { scale, canvasImport });

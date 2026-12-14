@@ -18,7 +18,7 @@ const showError = error => wx.showToast({ title: errorText(error), icon: 'none' 
 const confirm = (title, content) => knowledge.api('showModal', { title, content }).then(result => result.confirm);
 const retrievalLabels = { extracting: '分片处理中', vectorizing: '向量索引中', ready: '可检索', partial: '部分可检索',
   preview: '附件仅预览', summary: '简介可检索', failed: '处理失败' };
-const graphLabels = { pending: '提取中', updating: '已入图 · 更新中', ready: '已入图', empty: '未发现关系', failed: '处理失败' };
+const graphLabels = { waiting: '等待分片', pending: '提取中', updating: '已入图 · 更新中', ready: '已入图', empty: '未发现关系', failed: '处理失败' };
 const processing = entry => ({
   retrievalStatus: entry.retrievalStatus, graphStatus: entry.graphStatus,
   retrievalLabel: retrievalLabels[entry.retrievalStatus] || '状态未返回',
@@ -247,15 +247,16 @@ Page(require('../../utils/member-page')({
   },
   uploadDriveFiles() { if (this.data.category === '团队云盘') return this.selectUpload(true); },
   addFiles() { return this.selectUpload(false); },
-  async selectUpload(drive) {
+  async selectUpload(publishImmediately) {
     if (this.data.uploading || this.data.saving) return;
-    const count = drive ? 9 : 6 - this.data.form.files.length;
+    const drive = publishImmediately || this.data.entry?.category === '团队云盘';
+    const count = publishImmediately ? 9 : 6 - this.data.form.files.length;
     if (!count) { showError(new Error('每条知识最多附6个文件。')); return; }
-    this.setData({uploading: true});
+    this.setData({uploading: true, error: ''});
     try {
       const files = await knowledge.selectFiles(count, drive);
       if (!files.length || this._unloaded) return;
-      this._uploadBatch = {files, drive, index: 0, transfer: {}};
+      this._uploadBatch = {files, drive, publishImmediately, index: 0, transfer: {}};
       await this.runUploads();
     } catch (error) {
       if (!this._unloaded && !/cancel/i.test(error.errMsg || error.message || '')) showError(error);
@@ -280,7 +281,7 @@ Page(require('../../utils/member-page')({
         const file = batch.files[batch.index];
         meter.start(batch.index, !!batch.transfer.fileID);
         const uploaded = await knowledge.upload(file, batch.drive, batch.transfer, meter.update);
-        if (batch.drive) {
+        if (batch.publishImmediately) {
           meter.update('正在加入云盘', file.size);
           await knowledge.call('publishDriveFile', {fileId: uploaded.id});
         } else if (!this._unloaded) {
@@ -301,13 +302,17 @@ Page(require('../../utils/member-page')({
       }
     } finally {
       clearInterval(this._uploadTimer);
-      if (batch.drive && batch.index && !this._unloaded) await this.load();
+      if (batch.publishImmediately && batch.index && !this._unloaded) await this.load();
     }
   },
   removeFile(event) { this.setData({ 'form.files': this.data.form.files.filter(file => file.id !== event.currentTarget.dataset.id) }); },
   async save() {
     if (this.data.saving || this.data.uploading) return;
     const { form, entry } = this.data;
+    if (entry?.category === '团队云盘' && !form.files.length) {
+      this.setData({ error: '请上传替换文件后再保存。' });
+      return;
+    }
     if (!form.title.trim() || !form.summary.trim() || !form.category) {
       this.setData({ error: '请填写标题、简介并选择分类。' });
       return;

@@ -43,11 +43,11 @@ async function nextBatchAt() {
   const stages = [
     [{ ...base, indexStatus: 'pending' }, 'indexMs'],
     [{ ...indexed, driveIndexSchema: neq(1) }],
-    [{ ...indexed, vectorVersion: neq(require('./knowledge-vectors').version) }]
+    [{ ...indexed, vectorVersion: neq(require('./knowledge-vectors').version) }, 'vectorDue'],
+    [{ ...indexed, visionVersion: neq(require('./knowledge-visual-index').version) }, 'visionDue']
   ];
   if (process.env.DEEPSEEK_API_KEY?.trim()) stages.push(
-    [{ ...indexed, visionVersion: neq(require('./knowledge-visual-index').version) }, 'visionDue'],
-    [{ ...indexed, graphVersion: neq(require('./knowledge-graph').version) }, 'graphDue']);
+    [{ ...indexed, graphWaiting: neq(true), graphVersion: neq(require('./knowledge-graph').version) }, 'graphDue']);
   const due = await Promise.all(stages.map(async ([filter, field]) => {
     const entries = db.collection('knowledgeEntries').where(filter);
     const { data } = await (field ? entries.orderBy(field, 'asc') : entries).limit(1).field(field ? { _id: true, [field]: true } : { _id: true }).get();
@@ -67,7 +67,6 @@ exports.main = async (event = {}) => {
   if (!OPENID && event.Type === 'Timer' && /^imc-due-\d+$/.test(event.TriggerName)) return index();
   if (!OPENID && event.action === 'resumeIndex') return index();
   if ((await db.collection('teamSecurity').where({ _id: 'business-reset' }).limit(1).get()).data.length) return { ok: false, code: 'RESET_ACTIVE', message: '系统正在重置，请稍后再试。' };
-  if (!OPENID && event.action === 'releaseDraftText') return require('./release-text')(db, event);
   // Operator recovery is limited to an existing upload explicitly approved for publication.
   if (!OPENID && event.action === 'recoverDriveUpload') {
     const data = require('./knowledge-data');
@@ -83,7 +82,6 @@ exports.main = async (event = {}) => {
   if (APPID !== APP_ID || !OPENID) return { ok: false, code: 'AUTH_REQUIRED', message: '请从 IMC 小程序中操作。' };
   const id = 'user_' + createHash('sha256').update(`${APPID}:${OPENID}`).digest('hex').slice(0, 32);
   try {
-    if (event.action === 'releaseDraftText') return await require('./release-text')(db, event, id);
     if (event.action === 'knowledge.runPending') {
       await require('./knowledge-data').member(db, id);
       return await index();

@@ -66,66 +66,18 @@ Component(require('../../practice/component')('team-announcements', {
       } catch (error) { if (!this._detached && epoch === this._epoch) this.setData({ error: error.message }); }
       finally { if (!this._detached && epoch === this._epoch) this.setData({ loading: false }); }
     },
-    async newAnnouncement() {
+    newAnnouncement() {
       if (!this.data.canManage || this.data.saving) return;
-      const epoch = this._epoch = (this._epoch || 0) + 1;
-      this.setData({ mode: 'edit', loading:true, draft:null, releaseDrafts:[], pendingReleases:[], formError:'', error:'' });
-      try {
-        const { drafts, pending = [] } = await home.drafts();
-        if (this._detached || epoch !== this._epoch) return;
-        this.setData({releaseDrafts:drafts,pendingReleases:pending});
-        this.chooseDraft();
-        if (pending.length) this.preparePending(pending, epoch);
-      } catch (error) {
-        if (!this._detached && epoch === this._epoch) this.setData({ error:error.message });
-      } finally { if (!this._detached && epoch === this._epoch) this.setData({loading:false}); }
-    },
-    async preparePending(pending, epoch) {
-      const active = () => !this._detached && this.data.mode === 'edit' && this.data.canManage && this._epoch === epoch;
-      for (const row of pending) {
-        if (!active()) return;
-        try {
-          const {result} = await home.prepareDraft(row.slot);
-          if (!result?.ready || !active()) continue;
-          const latest = await home.drafts();
-          if (!active()) return;
-          const wasEmpty = !this.data.releaseDrafts.length;
-          this.setData({releaseDrafts:latest.drafts,pendingReleases:latest.pending});
-          if (wasEmpty && !this._editedDraft && !this.data.saving) this.chooseDraft();
-        } catch (_) { /* Keep the version available on the next visit. */ }
-      }
-    },
-    async chooseDraft(event) {
-      if (this.data.saving || !this.data.canManage) return;
-      if (event && this._editedDraft) {
-        const {confirm} = await wx.showModal({title:'切换草稿？', content:'本次尚未发布的编辑将丢失。'});
-        if (!confirm || this._detached || this.data.saving || !this.data.canManage) return;
-      }
-      this._editedDraft = false;
-      const id = event?.currentTarget.dataset.id;
-      const selected = id === undefined ? this.data.releaseDrafts[0] : this.data.releaseDrafts.find(row => row.id === id);
-      this.setData({draft: selected ? {...selected} : {id:newId(), revision:0, title:'', body:'', pinned:false}, formError:''});
-    },
-    onMail(event) { this._editedDraft = true; this.setData({'draft.sendMail':event.detail.value}); },
-    async discardRelease() {
-      const draft = this.data.draft;
-      if (!this.data.canManage || this.data.saving || !draft?.stream) return;
-      const {confirm} = await wx.showModal({title:'丢弃版本草稿？', content:'成员不会收到这条更新。', confirmText:'丢弃'});
-      if (!confirm || this._detached || draft.id !== this.data.draft?.id) return;
-      this.setData({saving:true});
-      try {
-        await home.discard(draft);
-        if (!this._detached) { this.setData({saving:false}); await this.loadAnnouncements(); }
-      } catch (error) { if (!this._detached) this.setData({formError:error.message}); }
-      finally { if (!this._detached) this.setData({saving:false}); }
+      this.setData({ mode: 'edit', draft: { id: newId(), revision: 0, title: '', body: '', pinned: false },
+        loading: false, formError: '', error: '' });
     },
     editAnnouncement() {
       if (!this.data.canManage || !this.data.selected || this.data.saving) return;
       this.setData({ mode: 'edit', draft: { ...this.data.selected }, formError: '', error: '' });
     },
-    onTitle(event) { this._editedDraft = true; this.setData({ 'draft.title': event.detail.value }); },
-    onBody(event) { this._editedDraft = true; this.setData({ 'draft.body': event.detail.value }); },
-    onPinned(event) { this._editedDraft = true; this.setData({ 'draft.pinned': event.detail.value }); },
+    onTitle(event) { this.setData({ 'draft.title': event.detail.value }); },
+    onBody(event) { this.setData({ 'draft.body': event.detail.value }); },
+    onPinned(event) { this.setData({ 'draft.pinned': event.detail.value }); },
     async saveAnnouncement() {
       if (!this.data.canManage || !this.data.draft || this.data.saving) return;
       const item = this.data.draft;
@@ -134,8 +86,7 @@ Component(require('../../practice/component')('team-announcements', {
       }
       this.setData({ saving: true, formError: '' });
       try {
-        await home.save({ id: item.id, revision: item.revision, title: item.title, body: item.body, pinned: item.pinned,
-          ...(item.stream ? {stream:item.stream, token:item.token, sendMail:item.sendMail} : {}) });
+        await home.save({ id: item.id, revision: item.revision, title: item.title, body: item.body, pinned: item.pinned });
         if (this._detached) return;
         wx.showToast({ title: item.revision ? '公告已更新' : '公告已发布', icon: 'success' });
         this.setData({ draft: null });

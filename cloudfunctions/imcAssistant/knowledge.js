@@ -34,19 +34,17 @@ module.exports = function knowledge(db, cloud, makeEmbedding) {
   function processing(row, attachments) {
     const graphStatus = graph.status(row);
     const awaitingVision = row.indexStatus === 'indexed' && visionPending(row);
-    const graphState = awaitingVision && graphStatus === 'ready' ? 'updating' :
-      awaitingVision && graphStatus === 'empty' ? 'pending' : graphStatus;
-    if (row.indexStatus === 'failed') return { retrievalStatus: 'failed', graphStatus: graphState };
-    if (row.indexStatus !== 'indexed') return { retrievalStatus: 'extracting', graphStatus: graphState };
-    if (awaitingVision) return { retrievalStatus: 'extracting', graphStatus: graphState };
+    if (row.indexStatus === 'failed') return { retrievalStatus: 'failed', graphStatus: 'failed' };
+    if (row.indexStatus !== 'indexed' || awaitingVision) return { retrievalStatus: 'extracting', graphStatus: 'waiting' };
+    if (row.visionFailed) return { retrievalStatus: 'failed', graphStatus };
     const indexed = attachments.filter(file => ['indexed', 'partial'].includes(file.indexState));
     const hasText = !!row.plain?.trim() || indexed.length > 0 || row.files?.some(file => k.driveResource(row, file));
     let retrievalStatus;
-    if (hasText && !createVectors.ready(row)) retrievalStatus = 'vectorizing';
+    if (hasText && !createVectors.ready(row)) retrievalStatus = row.vectorAttempts >= 3 ? 'partial' : 'vectorizing';
     else if (hasText) retrievalStatus = attachments.every(file => file.indexState === 'indexed') ? 'ready' : 'partial';
     else if (attachments.some(file => file.indexState === 'failed' || file.indexState === 'pending')) retrievalStatus = 'failed';
     else retrievalStatus = attachments.length ? 'preview' : 'summary';
-    return { retrievalStatus, graphStatus: graphState };
+    return { retrievalStatus, graphStatus };
   }
 
   async function processingById(rows) {
@@ -72,7 +70,7 @@ module.exports = function knowledge(db, cloud, makeEmbedding) {
     const { data: rows } = await db.collection(store.entries)
       .where({ _id: db.command.in(ids), teamId: k.TEAM, status: 'published' })
       .field({ _id: true, revision: true, indexStatus: true, graphVersion: true, graphData: true,
-        vectorVersion: true, visionVersion: true, category: true, plain: true, files: true })
+        vectorVersion: true, vectorAttempts: true, visionVersion: true, visionFailed: true, graphAttempts: true, category: true, plain: true, files: true })
       .limit(ids.length).get();
     const states = await processingById(rows);
     return { entries: rows.map(row => ({ id: row._id, revision: row.revision, ...states.get(row._id) })) };
@@ -308,6 +306,9 @@ module.exports = function knowledge(db, cloud, makeEmbedding) {
       if (!driveUpload && (previous?.category === '团队云盘') !== (values.category === '团队云盘')) {
         k.reject('INVALID_ENTRY', '请在团队云盘中上传文件。');
       }
+      if (values.category === '团队云盘' && !values.ids.length) {
+        k.reject('INVALID_ENTRY', '请上传替换文件后再保存。');
+      }
       const selected = [];
       const fingerprints = [];
       for (const fid of values.ids) {
@@ -346,7 +347,8 @@ module.exports = function knowledge(db, cloud, makeEmbedding) {
       checkRevision(row, event.revision);
       const now = Date.now(), revision = row.revision + 1;
       let patch = { revision, updatedMs: now, updatedBy: actor._id, indexStatus: 'pending', indexMs: 0, indexAttempts: 0, vectorVersion: '',
-        visionVersion: '', visionDue: 0, visionLease: '', driveIndexSchema: 1, driveBackfillOnly: false };
+        visionVersion: '', visionDue: 0, visionLease: '', visionFailed: false, visionInterruptions: 0,
+        indexInterruptions: 0, vectorAttempts: 0, vectorDue: 0, driveIndexSchema: 1, driveBackfillOnly: false };
       if (operation === 'trash') {
         if (!k.live(row)) missing();
         patch = { ...patch, status: 'trashed', indexStatus: 'hidden' };
@@ -466,7 +468,15 @@ module.exports = function knowledge(db, cloud, makeEmbedding) {
       const row = await db.runTransaction(async tx => {
         const current = await get(item._id, tx);
         if (!k.live(current) || current.revision !== item.revision || current.indexStatus !== 'pending' || current.indexMs > now) return null;
-        await tx.collection(store.entries).doc(item._id).update({ data: { indexMs: now + 180000, indexAttempts: current.indexAttempts + 1 } });
+        // Count claims before parsing so a hard function timeout cannot bypass the retry limit.
+        // Older records only have indexAttempts and get a fresh chance with the paged parser.
+        const ref = tx.collection(store.entries).doc(item._id);
+        const attempts = (current.indexInterruptions || 0) + 1;
+        if (attempts > 3) {
+          await ref.update({ data: { indexStatus: 'failed', indexMs: 0 } });
+          return null;
+        }
+        await ref.update({ data: { indexMs: now + 180000, indexAttempts: (current.indexAttempts || 0) + 1, indexInterruptions: attempts } });
         return current;
       });
       if (!row) continue;
@@ -479,7 +489,8 @@ module.exports = function knowledge(db, cloud, makeEmbedding) {
           if (k.driveResource(row, file)) chunks.push({ fileId: attached.id, metadata: true, label: file.name + ' · 文件信息',
             text: `云盘文件：${file.name}\n文件格式：${file.ext}\n大小：${file.size} 字节\n所属条目：${row.title}` });
           if (row.driveBackfillOnly && !file.drive) continue;
-          if (fileService.stagedText(file)) continue;
+          // PDFs use the resumable page reader for both text and graphics.
+          if (file.ext === 'pdf' || fileService.stagedText(file)) continue;
           if (visualOnly(file.ext)) {
             if (file.drive && !fileService.fitsParser(file)) await db.collection(store.files).doc(attached.id).update({ data: { indexState: 'attachment' } });
             continue;
@@ -500,12 +511,16 @@ module.exports = function knowledge(db, cloud, makeEmbedding) {
         }
         for (let i = 0; i < blocks.length; i += 16) await Promise.all(blocks.slice(i, i + 16).map((data, j) => db.collection(store.chunks)
           .doc(`${row._id}_${row.revision}_${row.driveBackfillOnly ? 'drive_' : ''}${i + j}`).set({ data })));
-        const { stats } = await db.collection(store.entries).where({ _id: row._id, revision: row.revision, status: 'published' }).update({ data: {
-          indexStatus: 'indexed', indexMs: 0, driveIndexSchema: 1, driveBackfillOnly: false
+        const { stats } = await db.collection(store.entries).where({ _id: row._id, revision: row.revision, status: 'published',
+          indexStatus: 'pending', indexMs: now + 180000 }).update({ data: {
+          indexStatus: 'indexed', indexMs: 0, indexInterruptions: 0, driveIndexSchema: 1, driveBackfillOnly: false,
+          graphWaiting: visionPending(row), graphDue: 0, vectorDue: 0, visionDue: 0
         } });
         if (stats.updated) await db.collection(store.chunks).where({ entryId: row._id, revision: db.command.lt(row.revision) }).remove();
-      } catch (_) {
-        if (row.indexAttempts >= 2) await db.collection(store.entries).where({ _id: row._id, revision: row.revision, status: 'published' }).update({ data: { indexStatus: 'failed' } });
+      } catch (error) {
+        console.warn('IMC knowledge extraction failed', error.code || error.name);
+        if (row.indexInterruptions >= 2) await db.collection(store.entries).where({ _id: row._id, revision: row.revision,
+          status: 'published', indexStatus: 'pending', indexMs: now + 180000 }).update({ data: { indexStatus: 'failed', indexMs: 0 } });
       }
     }
     return { ok: true, processed: data.length };

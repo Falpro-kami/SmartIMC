@@ -89,7 +89,8 @@
       <view class="article">
         <text class="article-title">{{entry.title}}</text>
         <text class="entry-meta">{{entry.category}} · {{entry.author}} · {{entryUpdated}}</text>
-        <text wx:if="{{entry.graphStatus === 'pending' || entry.graphStatus === 'failed' || entry.graphStatus === 'empty'}}" class="entry-meta">{{entry.graphStatus === 'pending' ? '知识图谱处理中' : entry.graphStatus === 'failed' ? '资料索引失败' : '未提取到可验证的关系'}}</text>
+        <text wx:if="{{entry.graphStatus === 'waiting'}}" class="entry-meta">知识图谱等待分片完成</text>
+        <text wx:elif="{{entry.graphStatus === 'pending' || entry.graphStatus === 'failed' || entry.graphStatus === 'empty'}}" class="entry-meta">{{entry.graphStatus === 'pending' ? '知识图谱处理中' : entry.graphStatus === 'failed' ? '图谱处理失败' : '未提取到可验证的关系'}}</text>
         <view class="article-section"><text class="section-title">简介</text><text class="article-summary" user-select>{{entry.summary}}</text></view>
       </view>
       <view wx:if="{{entry.status === 'published'}}" class="article-section">

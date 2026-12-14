@@ -49,7 +49,6 @@ const main = async (event = {}, context = {}) => {
     if (event.action === 'announcements') return await home.list(id, event);
     if (event.action === 'announcement') return await home.get(id, event);
     if (event.action === 'releaseDrafts') return await home.drafts(id);
-    if (event.action === 'discardReleaseDraft') return await home.discard(id, event);
     if (event.action === 'saveAnnouncement') return await home.save(id, event);
     if (event.action === 'withdrawAnnouncement') return await home.withdraw(id, event);
     if (event.action === 'approvals') return await approvals.list(id, event);

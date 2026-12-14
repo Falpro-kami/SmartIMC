@@ -167,9 +167,7 @@ module.exports = {
     selectAnnouncement: ({ data, key, set }) =>
       set({ mode: 'detail', selected: data.announcements.find((r) => r.id === key.id) }),
     backToList: ({ set }) => set({ mode: 'list' }),
-    newAnnouncement: ({ set }) => set({ mode: 'edit', draft: { title: '首页顺序更新', body: '团队公告现在位于首页首位。', stream:'release_frontend', sendMail:false, pinned:false } }),
-    onMail: ({value,set}) => set({'draft.sendMail':value}),
-    discardRelease: ({set}) => set({mode:'list',draft:null}),
+    newAnnouncement: ({ set }) => set({ mode: 'edit', draft: { title: '设备校准安排', body: '本周三上午进行设备校准。', pinned: false } }),
     onTitle: ({ value, set }) => set({ 'draft.title': value }),
     onBody: ({ value, set }) => set({ 'draft.body': value }),
     onPinned: ({ value, set }) => set({ 'draft.pinned': value }),

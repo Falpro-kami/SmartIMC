@@ -183,3 +183,106 @@ test('图谱分页可访问全部孤立条目，云盘分区中的普通附件�
   const result = await graph.list(null, { query: '分区文档' });
   assert.deepEqual(result.edges.map(edge => edge.to), [fileId(8)]);
 });
+
+function samplePDF(pages) {
+  const stream = 'BT /F1 14 Tf 10 60 Td (IMC Sample Report) Tj ET';
+  const children = Array.from({length:pages}, (_,i) => (i+5)+' 0 R');
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Count '+pages+' /Kids ['+children.join(' ')+'] >>',
+    '<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    ...children.map(() => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 120] /Contents 3 0 R /Resources << /Font << /F1 4 0 R >> >> >>')];
+  let pdf = '%PDF-1.4\n';
+  let xref = 'xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n';
+  objects.forEach((obj,i) => {
+    xref += String(pdf.length).padStart(10,'0')+' 00000 n \n';
+    pdf += (i+1)+' 0 obj\n'+obj+'\nendobj\n';
+  });
+  return Buffer.from(pdf+xref+'trailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+pdf.length+'\n%%EOF\n');
+}
+
+test('旧任务的 PDF 按页续做，文本进入检索后再建图，原始附件和版本保留', async () => {
+  const bytes = samplePDF(13);
+  const file = {id:fileId(3), name:'手册.pdf', ext:'pdf', size:bytes.length};
+  const id = entryId(3);
+  const original = {...row('手册',[file]), indexStatus:'pending', indexMs:0, indexAttempts:2628};
+  const db = database({teamMembers:{me:member}, knowledgeEntries:{[id]:original}, knowledgeVersions:{old:structuredClone(original)},
+    knowledgeFiles:{[file.id]:{...file, fileID:'test',status:'ready',indexState:'pending'}}});
+  const cloud = {downloadFile:async () => ({fileContent:bytes})};
+  const kb = knowledge(db, cloud, async texts => texts.map(() => new Float32Array(512).fill(0.01)));
+  const check = async () => (await kb.dispatch('me','processingStatus',{ids:[id]})).entries[0];
+  const pages = createVisualIndex(db,cloud);
+  assert.equal((await kb.indexPending()).processed,1);
+  assert.equal((await check()).graphStatus,'waiting');
+  assert.equal(await kb.indexGraph('test',Date.now()+10000),0);
+  assert.equal(await pages.run('', Date.now()+29000),12);
+  assert.equal((await check()).retrievalStatus,'extracting');
+  assert.equal(await pages.run('', Date.now()+29000),1);
+  assert.equal(db.rows('knowledgeChunks').length,13);
+  assert.equal(db.rows('knowledgeFiles')[0].indexState,'indexed');
+  assert.equal((await check()).retrievalStatus,'vectorizing');
+  for(let i=0;i<5;i++) await kb.indexVectors();
+  assert.equal(await kb.indexGraph('test',Date.now()+10000),1);
+  assert.deepEqual(await check(),{id,revision:1,retrievalStatus:'ready',graphStatus:'ready'});
+  assert.ok((await kb.search('sample','',null)).some(hit=>hit.location.includes('第13页')));
+  assert.deepEqual(db.rows('knowledgeVersions'),[{...original,_id:'old'}]);
+  assert.equal(db.rows('knowledgeFiles')[0].fileID,'test');
+});
+
+test('任务连续硬中断后停止抢占，后续条目仍可完成', async () => {
+  const id = entryId(6), other = entryId(7);
+  const blocked = {...row('中断的文档'),indexStatus:'pending',indexMs:0,indexInterruptions:3};
+  const db = database({knowledgeEntries:{[id]:blocked,[other]:{...row('下一份'),indexStatus:'pending',indexMs:0}}});
+  const kb = knowledge(db,{});
+  await kb.indexPending();
+  assert.deepEqual(db.rows('knowledgeEntries').map(r=>r.indexStatus), ['failed','indexed']);
+  assert.equal((await kb.indexPending()).processed,0);
+});
+
+test('图文页遇到模型不可用保留文字，图谱失败退避并可在下次恢复', async t => {
+  const visual = require('../cloudfunctions/imcAssistant/knowledge-visual-files');
+  t.mock.method(visual, 'open', async () => ({
+    count: 1, close: async () => {},
+    read: async () => ({text:'测量步骤', images:[Buffer.from('sample')]})
+  }));
+  const file = {id:fileId(4), name:'步骤.pptx', ext:'pptx', size:42};
+  const id = entryId(4);
+  const db = database({teamMembers:{me:member}, knowledgeEntries:{
+    [id]:{...row('测量步骤',[file]),graphWaiting:true}, [entryId(5)]:{...row('记录'),graphVersion:createGraph.version}
+  }, knowledgeFiles:{[file.id]:{...file,fileID:'sample',status:'ready',indexState:'pending'}}});
+  const pages = createVisualIndex(db, {downloadFile:async () => ({fileContent:Buffer.alloc(42)})},
+    async () => {throw Object.assign(Error('unavailable'),{status:402});});
+  await pages.run('test',Date.now()+20000);
+  assert.equal(db.rows('knowledgeFiles')[0].indexState,'partial');
+  assert.equal(db.rows('knowledgeChunks')[0].fragments[0].text,'测量步骤');
+  const graph = createGraph(db, async () => {throw Error('offline');});
+  let now = Date.now();
+  t.mock.method(Date,'now',()=>now);
+  for (let i=0;i<3;i++) {
+    await assert.rejects(graph.run('test',now+20000), /offline/);
+    assert.equal(await graph.run('test',now+20000),0);
+    now+=120001;
+  }
+  assert.equal(graph.status(db.rows('knowledgeEntries')[0]),'failed');
+  const recovered = createGraph(db, async () => ({links:[]}));
+  now+=3600000;
+  assert.equal(await recovered.run('test',now+20000),1);
+  assert.equal(recovered.status(db.rows('knowledgeEntries')[0]),'ready');
+});
+
+test('云盘替换仅更新原条目，空附件与越权替换均被拒绝', async () => {
+  const first = {id:fileId(1),drive:true,name:'原件.rar',ext:'rar',size:1};
+  const replacement = {...first,id:fileId(2),name:'新件.7z',ext:'7z',size:220000000};
+  const id = entryId(1);
+  const original = {...row('资料',[first]),category:'团队云盘'};
+  const db = database({teamMembers:{me:member,other:member},knowledgeEntries:{[id]:original},
+    knowledgeFiles:{[replacement.id]:{...replacement,ownerId:'me',status:'ready',contentFingerprint:'hash'}}});
+  const kb = knowledge(db,{});
+  const update = {id,category:'团队云盘',title:'资料',summary:'资料',revision:1,fileIds:[replacement.id]};
+  await assert.rejects(kb.dispatch('other','save',update),{businessCode:'FORBIDDEN'});
+  await assert.rejects(kb.dispatch('me','save',{...update,fileIds:[]}),{businessCode:'INVALID_ENTRY'});
+  await kb.dispatch('me','save',update);
+  assert.equal(db.rows('knowledgeEntries').length,1);
+  assert.equal(db.rows('knowledgeEntries')[0].revision,2);
+  assert.deepEqual((await kb.dispatch('me','driveList',{})).files.map(f=>f.id),[replacement.id]);
+});

@@ -53,9 +53,19 @@ module.exports = function knowledgeVectors(db, makeEmbedding = embed) {
   const chunks = db.collection(k.TABLE.chunks);
 
   async function indexPending() {
-    const { data: [row] } = await entries.where({ teamId: k.TEAM, status: 'published', indexStatus: 'indexed',
-      vectorVersion: db.command.neq(VERSION) }).orderBy('updatedMs', 'asc').limit(1).get();
+    const now = Date.now();
+    const { data: [row] } = await entries.where(db.command.and([
+      { teamId: k.TEAM, status: 'published', indexStatus: 'indexed', vectorVersion: db.command.neq(VERSION) },
+      db.command.or([{ vectorDue: db.command.exists(false) }, { vectorDue: db.command.lte(now) }])
+    ])).orderBy('updatedMs', 'asc').limit(1).get();
     if (!row) return 0;
+    const guard = { _id: row._id, revision: row.revision, status: 'published',
+      graphInput: row.graphInput ?? db.command.exists(false) };
+    const attempts = (row.vectorAttempts || 0) + 1;
+    const { stats } = await entries.where(guard).update({ data: {
+      vectorAttempts: attempts, vectorDue: now + (attempts >= 3 ? 3600000 : 120000)
+    } });
+    if (!stats.updated) return 0;
     const batchSize = 3;
     const { data: pending } = await chunks.where({ entryId: row._id, revision: row.revision, vectorVersion: db.command.neq(VERSION) })
       .orderBy('_id', 'asc').limit(batchSize + 1).get();
@@ -71,10 +81,8 @@ module.exports = function knowledgeVectors(db, makeEmbedding = embed) {
         vectors, teamId: k.TEAM, vectorVersion: VERSION
       } });
     }
-    if (pending.length <= batchSize) {
-      await entries.where({ _id: row._id, revision: row.revision, status: 'published',
-        graphInput: row.graphInput ?? db.command.exists(false) }).update({ data: { vectorVersion: VERSION } });
-    }
+    await entries.where(guard).update({ data: { vectorAttempts: 0, vectorDue: 0,
+      ...(pending.length <= batchSize ? { vectorVersion: VERSION } : {}) } });
     return blocks.length;
   }
 

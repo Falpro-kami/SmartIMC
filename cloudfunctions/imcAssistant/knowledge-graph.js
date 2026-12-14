@@ -7,9 +7,9 @@ const PAGE = 18;
 const normalize = text => k.clean(text, 8000).toLowerCase();
 const driveFiles = row => (row.files || []).filter(file => k.driveResource(row, file));
 const catalogFields = { _id: true, revision: true, title: true, summary: true, tags: true, files: true, category: true,
-  updatedMs: true, indexStatus: true, graphInput: true, graphVersion: true, graphUpdatedMs: true };
+  updatedMs: true, indexStatus: true, graphInput: true, graphVersion: true, graphAttempts: true, graphUpdatedMs: true };
 const graphFields = new Set(['graphData', 'graphTokens', 'graphVersion', 'graphDue', 'graphLease', 'graphInput',
-  'resourceSamples', 'resourceLinks', 'graphUpdatedMs']);
+  'resourceSamples', 'resourceLinks', 'graphUpdatedMs', 'graphAttempts', 'graphWaiting']);
 const edgeId = (from, relation, to) => 'edge_' + k.hash(JSON.stringify([from, relation, to]));
 
 function resources(row, samples = {}) {
@@ -85,7 +85,7 @@ module.exports = function createGraph(db, analyze = extract) {
     const now = Date.now();
     if (!apiKey || deadline - now < 2500) return 0;
     const { data: [next] } = await entries.where(db.command.and([
-      { ...live, indexStatus: 'indexed', graphVersion: db.command.neq(VERSION) },
+      { ...live, indexStatus: 'indexed', graphWaiting: db.command.neq(true), graphVersion: db.command.neq(VERSION) },
       db.command.or([{ graphDue: db.command.exists(false) }, { graphDue: db.command.lte(now) }])
     ])).orderBy('updatedMs', 'asc').limit(1).get();
     if (!next) return 0;
@@ -94,8 +94,10 @@ module.exports = function createGraph(db, analyze = extract) {
     const row = await db.runTransaction(async tx => {
       const current = await k.read(tx, k.TABLE.entries, next._id);
       if (!k.live(current) || current.revision !== next.revision || current.indexStatus !== 'indexed' ||
-        current.graphVersion === VERSION || current.graphDue > now) return null;
-      await tx.collection(k.TABLE.entries).doc(current._id).update({ data: { graphDue: now + 120000, graphLease: lease } });
+        current.graphVersion === VERSION || current.graphWaiting || current.graphDue > now) return null;
+      const attempts = (current.graphAttempts || 0) + 1;
+      await tx.collection(k.TABLE.entries).doc(current._id).update({ data: { graphAttempts: attempts,
+        graphDue: now + (attempts >= 3 ? 3600000 : 120000), graphLease: lease } });
       return current;
     });
     if (!row) return 0;
@@ -120,13 +122,13 @@ module.exports = function createGraph(db, analyze = extract) {
         if (!k.live(current) || current.revision !== row.revision || current.graphLease !== lease ||
           current.graphInput !== row.graphInput) return 0;
         await tx.collection(k.TABLE.entries).doc(row._id).update({ data: {
-          graphLease: '', graphDue: 0, graphVersion: VERSION, resourceSamples: db.command.set(samples),
+          graphLease: '', graphDue: 0, graphAttempts: 0, graphVersion: VERSION, resourceSamples: db.command.set(samples),
           resourceLinks: db.command.set(links), graphUpdatedMs: Date.now()
         } });
         return 1;
       });
     } catch (error) {
-      await entries.where(guard).update({ data: { graphLease: '', graphDue: now + 120000 } });
+      await entries.where(guard).update({ data: { graphLease: '' } });
       throw error;
     }
   }
@@ -178,7 +180,7 @@ module.exports = function createGraph(db, analyze = extract) {
     const ownerIds = new Set(shown.flatMap(node => node.sources.map(source => source.id)));
     return { nodes: shown, edges: visible.filter(item => item.from), documents: rows.filter(row => ownerIds.has(row._id)).map(row => ({ id: row._id, title: row.title })),
       next: page.length > PAGE ? { id: visible.at(-1).id } : null, updatedMs: rows.reduce((max, row) => Math.max(max, row.updatedMs || 0,
-        row.graphUpdatedMs || 0), 0), pending: rows.some(row => row.indexStatus !== 'failed' && row.graphVersion !== VERSION) };
+        row.graphUpdatedMs || 0), 0), pending: rows.some(row => row.indexStatus === 'pending' || status(row) === 'pending') };
   }
 
   async function details(_actor, event) {
@@ -198,7 +200,9 @@ module.exports = function createGraph(db, analyze = extract) {
 
   function status(row) {
     if (row.indexStatus === 'failed') return 'failed';
-    return row.graphVersion === VERSION ? 'ready' : 'pending';
+    if (row.graphVersion === VERSION) return 'ready';
+    if (row.graphAttempts >= 3 || !process.env.DEEPSEEK_API_KEY?.trim()) return 'failed';
+    return 'pending';
   }
   return { run, list, details, status };
 };

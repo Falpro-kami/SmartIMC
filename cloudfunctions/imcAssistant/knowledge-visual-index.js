@@ -18,9 +18,10 @@ module.exports = function createVisualIndex(db, cloud, analyze = describe) {
 
   async function run(apiKey, deadline) {
     const now = Date.now();
-    const { data } = await entries.where({ teamId: k.TEAM, status: 'published', indexStatus: 'indexed',
-      visionVersion: db.command.neq(VERSION) }).orderBy('updatedMs', 'asc').limit(12).get();
-    const ready = data.filter(row => !(row.visionDue > now) && (apiKey || !(row.files || []).some(visualCandidate)));
+    const { data: ready } = await entries.where(db.command.and([
+      { teamId: k.TEAM, status: 'published', indexStatus: 'indexed', visionVersion: db.command.neq(VERSION) },
+      db.command.or([{ visionDue: db.command.exists(false) }, { visionDue: db.command.lte(now) }])
+    ])).orderBy('updatedMs', 'asc').limit(12).get();
     const visualFiles = row => (row.files || []).some(stagedFile);
     await Promise.all(ready.filter(row => !visualFiles(row)).map(row => entries.where({
       _id: row._id, revision: row.revision, status: 'published'
@@ -32,11 +33,16 @@ module.exports = function createVisualIndex(db, cloud, analyze = describe) {
       const ref = tx.collection(k.TABLE.entries).doc(next._id);
       const current = await k.read(tx, k.TABLE.entries, next._id);
       if (!k.live(current) || current.revision !== next.revision || current.visionVersion === VERSION || current.visionDue > now) return null;
-      await ref.update({ data: { visionLease: lease, visionDue: now + 120000 } });
+      const interruptions = (current.visionInterruptions || 0) + 1;
+      if (interruptions > 3) {
+        await ref.update({ data: { visionLease: '', visionDue: 0, visionVersion: VERSION, visionFailed: true, graphWaiting: false } });
+        return null;
+      }
+      await ref.update({ data: { visionLease: lease, visionDue: now + 120000, visionInterruptions: interruptions } });
       return current;
     });
     if (!row) return 0;
-    let progress = row.visionRevision === row.revision ? { ...row.visionProgress } : initial(0);
+    let progress = row.visionRevision === row.revision && row.visionProgress ? { ...row.visionProgress } : initial(0);
     let due = 0;
     let processed = 0;
     let changed = false;
@@ -71,17 +77,26 @@ module.exports = function createVisualIndex(db, cloud, analyze = describe) {
         try {
           if (fileService.stagedText(file)) source = await files.openText(file, progress);
           else {
-            const content = remotePdf(file) ? await files.signedURL(file.fileID) :
+            // Switch to ranged reads after a hard interruption in the download or parser.
+            const useRange = remotePdf(file) || (file.ext === 'pdf' && row.visionInterruptions > 0);
+            const content = useRange ? await files.signedURL(file.fileID) :
               Buffer.from((await cloud.downloadFile({ fileID: file.fileID })).fileContent);
-            source = await visual.open(file, content);
+            source = file.ext === 'pdf' ? await require('./pdf-reader')(content, deadline) : await visual.open(file, content);
           }
           let visualCalls = 0;
           while (progress.unit < source.count && Date.now() < deadline && visualCalls < 1 && processed < 12) {
-            const part = await source.read(progress.unit, { includeText: remotePdf(file) });
+            const part = await source.read(progress.unit, file.ext === 'pdf' && progress.renderFailed && progress.attempts >= 2);
+            progress.renderFailed = false;
             let description = '';
             if (part.images.length) {
-              if (deadline - Date.now() < 1500) break;
-              description = await analyze(apiKey, part.images, INDEX_QUESTION, AbortSignal.timeout(Math.max(1, deadline - Date.now())));
+              try {
+                if (!apiKey || deadline - Date.now() < 1500) throw new Error('Vision unavailable');
+                description = await analyze(apiKey, part.images, INDEX_QUESTION, AbortSignal.timeout(Math.max(1, deadline - Date.now())));
+              } catch (error) {
+                if (apiKey && progress.attempts < 2 && ![401, 402, 403].includes(error.status)) throw error;
+                // A failed image description must not discard text from the same page.
+                progress.partial = true;
+              }
               visualCalls++;
             }
             const text = [part.text, description].filter(Boolean).join('\n');
@@ -93,7 +108,9 @@ module.exports = function createVisualIndex(db, cloud, analyze = describe) {
             processed++;
           }
           if (progress.unit < source.count) break;
-        } catch (_) {
+        } catch (error) {
+          console.warn('IMC knowledge page extraction failed', file.ext, progress.unit, error.code || error.name);
+          if (file.ext === 'pdf' && error.message?.startsWith('PDF ')) progress.renderFailed = true;
           progress.attempts++;
           if (progress.attempts < 3) { due = Date.now() + 120000; break; }
           progress.partial = true;
@@ -107,8 +124,12 @@ module.exports = function createVisualIndex(db, cloud, analyze = describe) {
       }
     } finally {
       const done = progress.file >= row.files.length;
+      const advanced = processed || progress.file !== (row.visionProgress?.file || 0) || progress.unit !== (row.visionProgress?.unit || 0);
       await entries.where(guard).update({ data: { visionLease: '', visionDue: due, visionRevision: row.revision, visionProgress: progress,
-        ...(done ? { visionVersion: VERSION } : {}), ...(changed ? { vectorVersion: '', graphVersion: '', graphInput: randomUUID() } : {}) } });
+        ...(done || advanced ? { visionInterruptions: 0 } : {}),
+        ...(done ? { visionVersion: VERSION, visionFailed: false, graphWaiting: false } : {}),
+        ...(changed ? { vectorVersion: '', vectorAttempts: 0, vectorDue: 0,
+          graphVersion: '', graphInput: randomUUID(), graphDue: 0, graphAttempts: 0 } : {}) } });
     }
     return processed;
   }
