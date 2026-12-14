@@ -53,7 +53,7 @@ async function extract(file, bytes) {
   const name = file.name;
   if (BINARY.has(file.ext)) return [];
   if (file.ext === 'pdf') {
-    const pdf = await import('unpdf');
+    const pdf = await require('./pdf-library')();
     const document = await pdf.getDocumentProxy(new Uint8Array(bytes));
     try {
       const { text } = await pdf.extractText(document, { mergePages: false });

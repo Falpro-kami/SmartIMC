@@ -249,9 +249,45 @@ test('旧渲染器未能打开 PDF 时只补提失败文件的文字，完成后
   }});
   const pages = createVisualIndex(db,{downloadFile:async () => ({fileContent:samplePDF(6)})});
   assert.equal(await pages.run('',Date.now()+20000),6);
-  assert.equal(db.rows('knowledgeFiles')[0].indexState,'partial');
+  assert.equal(db.rows('knowledgeFiles')[0].indexState,'indexed');
   assert.equal(db.rows('knowledgeChunks').length,6);
   assert.equal(db.rows('knowledgeEntries')[0].graphVersion,'');
+  assert.equal(await pages.run('',Date.now()+20000),0);
+});
+
+test('Node 22 缺少 Promise.try 时，解析库能提取文字并传递同步异常', async () => {
+  const original = Object.getOwnPropertyDescriptor(Promise, 'try');
+  try {
+    delete Promise.try;
+    const library = await require('../cloudfunctions/imcAssistant/pdf-library')();
+    assert.equal(await Promise.try((a,b) => a+b, 2, 3), 5);
+    await assert.rejects(Promise.try(() => { throw Error('sample'); }), /sample/);
+    const doc = await library.getDocumentProxy(new Uint8Array(samplePDF(1)));
+    try { assert.match((await library.extractText(doc)).text.join(''), /Sample Report/); }
+    finally { await doc.destroy(); }
+  } finally {
+    if (original) Object.defineProperty(Promise, 'try', original);
+    else delete Promise.try;
+  }
+});
+
+test('旧版已结束的失败 PDF 单独恢复，不重复解析其他附件', async () => {
+  const file = {id:fileId(9), name:'手册.pdf', ext:'pdf', size:409200};
+  const second = {...file, id:fileId(10), name:'其他.pdf'};
+  const entry = {...row('手册',[file,second]),visionVersion:createVisualIndex.version,visionRevision:1,
+    visionProgress:{file:2,unit:0,renderFailed:false},graphVersion:createGraph.version};
+  const db = database({knowledgeEntries:{[entryId(9)]:entry},knowledgeFiles:{
+    [file.id]:{...file,fileID:'example',status:'ready',indexState:'failed'},
+    [second.id]:{...second,fileID:'other',status:'ready',indexState:'indexed'}
+  }});
+  const calls = [];
+  const pages = createVisualIndex(db,{downloadFile:async ({fileID}) => {
+    calls.push(fileID);
+    return {fileContent:samplePDF(2)};
+  }});
+  assert.equal(await pages.run('',Date.now()+20000),2);
+  assert.deepEqual(calls,['example']);
+  assert.equal(db.rows('knowledgeFiles')[0].indexState,'indexed');
   assert.equal(await pages.run('',Date.now()+20000),0);
 });
 

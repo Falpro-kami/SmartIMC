@@ -67,7 +67,7 @@ function pptx(bytes) {
 }
 
 async function pdf(bytes, textOnly = false) {
-  const library = await import('unpdf');
+  const library = await require('./pdf-library')();
   const canvasImport = async () => require('@napi-rs/canvas');
   // Text extraction also runs on hosts without native drawing support.
   const CanvasFactory = textOnly ? undefined : await library.createIsomorphicCanvasFactory(canvasImport).catch(() => undefined);

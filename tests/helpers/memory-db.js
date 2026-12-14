@@ -1,5 +1,6 @@
 const clone = value => structuredClone(value);
-const get = (row, key) => key.split('.').reduce((value, part) => value && value[part], row);
+const get = (row, key) => key.split('.').reduce((value, part) =>
+  Array.isArray(value) && !/^\d+$/.test(part) ? value.map(item => item?.[part]) : value && value[part], row);
 const operation = (op, value) => ({ op, value });
 function matches(actual, expected) {
   if (!expected || typeof expected !== 'object' || !expected.op) return Array.isArray(actual) ? actual.includes(expected) : actual === expected;

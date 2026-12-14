@@ -8,6 +8,7 @@ const stagedFile = file => fileService.stagedText(file) || visualCandidate(file)
 const { describe } = require('./vision');
 
 const VERSION = 'flash-vision-1';
+const PDF_READER = 'node22-compat-1';
 const INDEX_QUESTION = '为知识库索引提取此页或图片中可检索的内容。保留可读的标题、步骤、对象名称、编号、数字和单位。若有图表，说明轴、图例、趋势和可辨认的数据；若有流程图，按箭头说明步骤。多张图片来自同一页，请按顺序描述。只整理图中实际可见的内容。';
 const initial = file => ({ file, unit: 0, attempts: 0, written: false, partial: false });
 
@@ -27,7 +28,22 @@ module.exports = function createVisualIndex(db, cloud, analyze = describe) {
     await Promise.all(ready.filter(row => !visualFiles(row)).map(row => entries.where({
       _id: row._id, revision: row.revision, status: 'published'
     }).update({ data: { visionVersion: VERSION } })));
-    const next = ready.find(visualFiles);
+    let next = ready.find(visualFiles);
+    let retryFileId;
+    if (!next) {
+      // Failed uploads can also belong to deleted or superseded revisions.
+      // Only retry a PDF still attached to a live entry, once per parser version.
+      const { data: failed } = await db.collection(k.TABLE.files).where({
+        status: 'ready', ext: 'pdf', indexState: 'failed', pdfReader: db.command.neq(PDF_READER)
+      }).field({ _id: true }).limit(100).get();
+      if (failed.length) {
+        const ids = failed.map(file => file._id);
+        const { data } = await entries.where({ teamId: k.TEAM, status: 'published', indexStatus: 'indexed',
+          visionVersion: VERSION, 'files.id': db.command.in(ids) }).limit(1).get();
+        next = data[0];
+        retryFileId = next?.files.find(file => ids.includes(file.id))?.id;
+      }
+    }
     if (!next) return 0;
     const lease = randomUUID();
     const row = await db.runTransaction(async tx => {
@@ -38,15 +54,16 @@ module.exports = function createVisualIndex(db, cloud, analyze = describe) {
       // A previous renderer could exhaust its retries before opening the first page.
       // Only resume the failed file, leaving completed indexes alone.
       if (current.visionVersion === VERSION) {
-        if (!current.visionProgress?.renderFailed) return null;
-        const position = current.visionProgress.file - 1;
+        if (!retryFileId && !current.visionProgress?.renderFailed) return null;
+        const position = retryFileId ? current.files.findIndex(file => file.id === retryFileId) : current.visionProgress.file - 1;
         const previous = current.files[position];
         const file = previous?.ext === 'pdf' && await k.read(tx, k.TABLE.files, previous.id);
-        if (file?.indexState !== 'failed' || current.visionRevision !== current.revision) {
+        if (file?.indexState !== 'failed' || file.pdfReader === PDF_READER || current.visionRevision !== current.revision) {
+          if (retryFileId) return null;
           await ref.update({ data: { visionProgress: db.command.set({ ...current.visionProgress, renderFailed: false }) } });
           return null;
         }
-        current.visionProgress = { ...initial(position), textOnly: true, renderFailed: false };
+        current.visionProgress = { ...initial(position), retryOnly: true, renderFailed: false };
         Object.assign(claim, { visionProgress: db.command.set(current.visionProgress), visionVersion: '', graphWaiting: true });
       }
       const interruptions = (current.visionInterruptions || 0) + 1;
@@ -134,14 +151,16 @@ module.exports = function createVisualIndex(db, cloud, analyze = describe) {
         } finally { await source?.close().catch(() => {}); }
         const hasText = progress.written || ['indexed', 'partial'].includes(file.indexState);
         const indexState = progress.partial ? hasText ? 'partial' : 'failed' : hasText ? 'indexed' : 'attachment';
-        await db.collection(k.TABLE.files).doc(file._id).update({ data: { indexState } });
+        await db.collection(k.TABLE.files).doc(file._id).update({ data: { indexState,
+          ...(file.ext === 'pdf' ? { pdfReader: PDF_READER } : {}) } });
+        if (progress.retryOnly) { progress = initial(row.files.length); break; }
         if (processed) { progress = initial(progress.file + 1); break; }
       }
     } finally {
       const done = progress.file >= row.files.length;
       const advanced = processed || progress.file !== (row.visionProgress?.file || 0) || progress.unit !== (row.visionProgress?.unit || 0);
       await entries.where(guard).update({ data: { visionLease: '', visionDue: due, visionRevision: row.revision,
-        visionProgress: { ...progress, textOnly: !!progress.textOnly, renderFailed: false },
+        visionProgress: { ...progress, textOnly: !!progress.textOnly, retryOnly: !!progress.retryOnly, renderFailed: false },
         ...(done || advanced ? { visionInterruptions: 0 } : {}),
         ...(done ? { visionVersion: VERSION, visionFailed: false, graphWaiting: false } : {}),
         ...(changed ? { vectorVersion: '', vectorAttempts: 0, vectorDue: 0,
