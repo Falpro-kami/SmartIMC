@@ -239,6 +239,22 @@ test('任务连续硬中断后停止抢占，后续条目仍可完成', async ()
   assert.equal((await kb.indexPending()).processed,0);
 });
 
+test('旧渲染器未能打开 PDF 时只补提失败文件的文字，完成后不重复处理', async () => {
+  const file = {id:fileId(8), name:'研究资料.pdf', ext:'pdf', size:409200};
+  const id = entryId(8);
+  const entry = {...row('资料',[file]),visionVersion:createVisualIndex.version,visionRevision:1,
+    visionProgress:{file:1,unit:0,renderFailed:true},graphVersion:createGraph.version};
+  const db = database({knowledgeEntries:{[id]:entry},knowledgeFiles:{
+    [file.id]:{...file,fileID:'example',status:'ready',indexState:'failed'}
+  }});
+  const pages = createVisualIndex(db,{downloadFile:async () => ({fileContent:samplePDF(6)})});
+  assert.equal(await pages.run('',Date.now()+20000),6);
+  assert.equal(db.rows('knowledgeFiles')[0].indexState,'partial');
+  assert.equal(db.rows('knowledgeChunks').length,6);
+  assert.equal(db.rows('knowledgeEntries')[0].graphVersion,'');
+  assert.equal(await pages.run('',Date.now()+20000),0);
+});
+
 test('图文页遇到模型不可用保留文字，图谱失败退避并可在下次恢复', async t => {
   const visual = require('../cloudfunctions/imcAssistant/knowledge-visual-files');
   t.mock.method(visual, 'open', async () => ({

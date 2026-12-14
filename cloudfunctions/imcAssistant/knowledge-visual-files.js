@@ -66,22 +66,22 @@ function pptx(bytes) {
   } };
 }
 
-async function pdf(bytes) {
+async function pdf(bytes, textOnly = false) {
   const library = await import('unpdf');
   const canvasImport = async () => require('@napi-rs/canvas');
   // Text extraction also runs on hosts without native drawing support.
-  const CanvasFactory = await library.createIsomorphicCanvasFactory(canvasImport).catch(() => undefined);
+  const CanvasFactory = textOnly ? undefined : await library.createIsomorphicCanvasFactory(canvasImport).catch(() => undefined);
   const remote = typeof bytes === 'string';
   const document = await library.getDocumentProxy(remote ? undefined : new Uint8Array(bytes), { ...(CanvasFactory ? { CanvasFactory } : {}), isEvalSupported: false,
     ...(remote ? { url: bytes, rangeChunkSize: 262144, disableStream: true, disableAutoFetch: true } : {}) });
   const { OPS } = await library.getResolvedPDFJS();
   const paint = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject, OPS.paintImageXObjectRepeat]);
-  return { count: document.numPages, close: () => document.destroy(), async read(index, { includeText = false, skipRendering = false } = {}) {
+  return { count: document.numPages, close: () => document.destroy(), async read(index, { includeText = false } = {}) {
     const page = await document.getPage(index + 1);
     try {
       const content = await page.getTextContent();
       const text = content.items.map(item => (item.str || '') + (item.hasEOL ? '\n' : '')).join('').trim();
-      if (skipRendering) return { text, images: [], partial: true };
+      if (textOnly) return { text, images: [], partial: true };
       const { fnArray } = await page.getOperatorList();
       const graphic = fnArray.some(op => paint.has(op)) || fnArray.filter(op => op === OPS.constructPath).length >= 5;
       if (text && !graphic) return { text: includeText ? text : '', images: [] };
@@ -101,4 +101,4 @@ async function open(file, bytes) {
   return { count: 1, close: async () => {}, read: async () => ({ text: '', images: [await jpeg(bytes)] }) };
 }
 
-module.exports = { open, supports, visualOnly };
+module.exports = { open, pdf, supports, visualOnly };
