@@ -19,6 +19,9 @@ async function printer(owner, e) {
       valid(Number.isSafeInteger(offset) && offset>=0 && offset<20971520 && offset%262144===0);
       valid(typeof bytes==='string' && bytes.length<=349528 && /^[a-zA-Z0-9+/]+={0,2}$/.test(bytes));
       Object.assign(input, {offset,bytes});
+    } else if (op === 'preview') {
+      valid(Number.isInteger(e.page) && e.page >= 1 && e.page <= 200, '页码超出范围。');
+      input.page = e.page;
     } else if (op === 'submit') {
       valid(e.confirmed===true && Number.isInteger(copies) && copies>=1 && copies<=10 &&
         ['one-sided','two-sided-long-edge','two-sided-short-edge'].includes(sides));
@@ -29,7 +32,7 @@ async function printer(owner, e) {
   const signature = crypto.createHmac('sha256', key).update(body).digest('hex');
   let result;
   try {
-    const res = await post('/imc-print', {body, signal:AbortSignal.timeout(op==='prepare'?45000:op==='submit'?30000:18000),
+    const res = await post('/imc-print', {body, signal:AbortSignal.timeout(op==='prepare'?45000:(op==='submit'||op==='preview')?30000:18000),
       headers:{'content-type':'application/json','X-IMC-Signature':signature}});
     if (!res.ok) { await res.body.cancel(); throw Error('gateway'); }
     result = await res.json();
@@ -37,6 +40,11 @@ async function printer(owner, e) {
     valid(false, op==='submit' ? '未能确认队列结果，请先检查打印机，避免重复打印。' : '打印服务暂时无法连接，请稍后刷新。');
   }
   valid(result?.ok, result?.message || '打印服务暂时不可用。');
+  if (op === 'preview') {
+    valid(result.page === input.page && typeof result.image === 'string' &&
+      result.image.startsWith('/9j/') && result.image.length <= 380000, '预览内容无效。');
+    return {page:result.page,image:result.image};
+  }
   return result;
 }
 // Only the operator can request a read-only deployment probe outside WeChat.

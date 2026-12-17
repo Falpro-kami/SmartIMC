@@ -24,6 +24,7 @@ jobs = {}
 seen = {}
 submit_lock = asyncio.Lock()
 status_lock = asyncio.Lock()
+render_slots = asyncio.Semaphore(2)
 cached = (0, {})
 
 
@@ -153,6 +154,20 @@ async def handle(e):
         except BaseException:
             dispose(jobs.pop(token))
             raise
+    if op == 'preview':
+        page = e.get('page')
+        need(job['phase'] == 'prepared' and job.get('folder'))
+        need(type(page) is int and 1 <= page <= job['pages'], '页码超出范围。')
+        async with render_slots:
+            folder = job.get('folder')
+            need(folder and job['phase'] == 'prepared' and job['until'] > time.time())
+            try:
+                image = await asyncio.to_thread(run, '/usr/bin/python3', '-I', '-B',
+                    '/opt/imc-print/convert.py', str(page), cwd=folder, timeout=12)
+            except (OSError, subprocess.SubprocessError):
+                raise Problem('此页预览失败，请重试。')
+            need(job.get('folder') == folder and job['phase'] == 'prepared' and job['until'] > time.time())
+            return dict(page=page, image=image.strip())
     if op == 'result':
         return dict(phase=job['phase'], receipt=job.get('receipt', ''))
     need(op == 'submit' and e['sides'] in SIDES and 1 <= e['copies'] <= 10)

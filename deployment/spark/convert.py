@@ -62,6 +62,36 @@ def convert():
     print(int(re.search(r'^Pages:\s+(\d+)', info, re.M)[1]))
 
 
+def preview(page):
+    # Render the exact PDF that will be given to CUPS, with the same isolation
+    # as the original conversion. No preview file survives this process.
+    restrict()
+    import base64
+    from io import BytesIO
+    from PIL import Image
+    if not 1 <= page <= 200:
+        raise ValueError()
+    pixels = subprocess.check_output(['pdftoppm', '-f', str(page), '-l', str(page),
+        '-singlefile', '-scale-to', '1584', '-gray', 'document.pdf'], timeout=9)
+    with Image.open(BytesIO(pixels)) as source:
+        sheet = (1584, 1120) if source.width > source.height else (1120, 1584)
+        canvas = Image.new('L', sheet, 255)
+        source.thumbnail(sheet)
+        canvas.paste(source, ((sheet[0]-source.width)//2, (sheet[1]-source.height)//2))
+    # Keep even full-page scans within the cloud response budget.
+    for quality in (88, 70, 50, 35):
+        out = BytesIO()
+        canvas.save(out, 'JPEG', quality=quality, optimize=True)
+        if out.tell() <= 285000:
+            print(base64.b64encode(out.getvalue()).decode('ascii'))
+            return
+        canvas.thumbnail((int(canvas.width*.84), int(canvas.height*.84)))
+    raise ValueError()
+
+
 if __name__ == '__main__':
-    convert()
+    if len(sys.argv) == 1:
+        convert()
+    else:
+        preview(int(sys.argv[1]))
 
