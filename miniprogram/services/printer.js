@@ -56,7 +56,7 @@ async function upload(file, update, alive) {
       });
       if (response.offset !== offset+length) throw new Error('文件传输不完整，请重新选择。');
       offset = response.offset;
-      update(Math.floor(offset/file.size*100));
+      update(Math.floor(offset/file.size*100),offset);
     }
     const {pages} = await call('prepare',{job});
     if (!alive()) throw new Error('已离开打印页面。');

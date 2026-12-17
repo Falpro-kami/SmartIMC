@@ -28,13 +28,16 @@ Page(require('../../utils/member-page')({
   },
   async choosePrint() {
     if (this.data.working || !this.data.device?.ready || this.data.file) return;
-    this.setData({working:'选择文件',progress:0,error:'',result:''});
+    this.setData({working:'选择文件',progress:0,error:'',result:'',transferred:''});
     try {
       const file = await print.pick();
       if (!file || this._closed) return;
       this.setData({file:{name:file.name,sizeLabel:file.sizeLabel},working:'正在上传'});
-      const result = await print.upload(file,progress=>{
-        if (!this._closed) this.setData({progress,working:progress===100?'正在核对页数':'正在上传'});
+      const began = Date.now();
+      const result = await print.upload(file,(progress,bytes)=>{
+        const speed = Math.round(bytes/1024*1000/Math.max(1,Date.now()-began));
+        const transferred = speed>=1024 ? (speed/1024).toFixed(1)+' MB/s' : speed+' KB/s';
+        if (!this._closed) this.setData({progress,transferred,working:progress===100?'正在核对页数':'正在上传'});
       },()=>!this._closed);
       this._job=result.job;
       this._sent=false;

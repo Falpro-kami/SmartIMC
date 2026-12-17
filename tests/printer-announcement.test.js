@@ -73,3 +73,19 @@ test('前台检查去重，未确认不消耗更新，连续公告依次确认',
     assert.equal(count,3);
   } finally {delete global.wx;}
 });
+
+test('长更新可以查看全文，跳转到同一条公告详情再确认',async()=>{
+  const app={noticeVisit:{}}, id='ann_'+'2'.repeat(32);
+  const events=[];
+  global.wx={
+    showModal:async options=>{ assert.equal(options.confirmText,'查看全文'); assert.ok(options.content.length<270); return {confirm:true}; },
+    navigateTo:async({url})=>events.push(url)
+  };
+  try {
+    await notice.check(app,{current:()=>({approved:true})},{
+      pendingUpdate:async()=>({update:{id,title:'长公告',body:'文'.repeat(600)}}),
+      acknowledgeUpdate:async key=>events.push(key)
+    });
+    assert.deepEqual(events,['/pages/module/index?id=announcements&announcement='+id,id]);
+  } finally {delete global.wx;}
+});

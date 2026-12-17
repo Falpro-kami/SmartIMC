@@ -17,11 +17,20 @@ async function check(app, membership, api = home) {
       const page = typeof getCurrentPages === 'function' && getCurrentPages().slice(-1)[0];
       if (page?.data?.practiceFlow) { visit.checked = false; break; }
       seen.add(update.id);
+      const body = Array.from(update.body);
+      const long = body.length > 240 || update.body.split('\n').length > 8;
+      const summary = long ? Array.from(update.body.split('\n').slice(0,8).join('\n')).slice(0,240).join('') + '…' : update.body;
       const result = await wx.showModal({
-        title: '更新公告', content: update.title + '\n\n' + update.body,
-        showCancel: false, confirmText: '我知道了'
+        title: '更新公告', content: update.title + '\n\n' + summary,
+        showCancel: long, cancelText: '我知道了', confirmText: long ? '查看全文' : '我知道了'
       });
-      if (!result.confirm || !membership.current().approved) break;
+      if (!(result.confirm || (long && result.cancel)) || !membership.current().approved) break;
+      if (long && result.confirm) {
+        await wx.navigateTo({url:'/pages/module/index?id=announcements&announcement='+encodeURIComponent(update.id)});
+        await api.acknowledgeUpdate(update.id);
+        visit.checked = false;
+        break;
+      }
       await api.acknowledgeUpdate(update.id);
     }
   } catch (_) {
