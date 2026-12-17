@@ -18,6 +18,7 @@ exports.main = async (event={}) => {
     }
     const context = cloud.getWXContext();
     if (!context.OPENID && event.Type==='Timer' && event.TriggerName==='imc-upload-cleanup') return app.clean();
+    if (!context.OPENID && event.action==='printerCheck') return await require('./printer').check(event);
     const id = access.identity(context);
     if (!id) return {ok:false,message:'请从小程序选择手机文件。'};
     return {ok:true,...await app.run(id,event)};

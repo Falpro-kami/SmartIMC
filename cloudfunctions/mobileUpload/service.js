@@ -51,6 +51,10 @@ function service(db, access, storage, now = Date.now) {
     return {member,generation};
   }
   async function run(owner, e, web = false) {
+    if (!web && e.action === 'printer') {
+      const {generation} = await auth(owner);
+      return require('./printer').printer(hash(JSON.stringify([owner,generation])), e);
+    }
     if (!web && e.action === 'create') {
       const {generation} = await auth(owner);
       const {count,extensions = [],maxBytes = 0} = e;
@@ -100,6 +104,12 @@ function service(db, access, storage, now = Date.now) {
     const index = e.index;
     check(row.state==='ready' && Number.isInteger(index) && row.files[index]);
     const file = row.files[index];
+    if (e.action === 'printChunk') {
+      check(file.size<=20971520 && /\.(pdf|docx?|xlsx?|pptx?|jpe?g|png)$/i.test(file.name)
+        && Number.isSafeInteger(e.offset) && e.offset>=0 && e.offset<file.size && e.offset%262144===0);
+      const bytes = await storage.chunk(id,index,e.offset,file.size);
+      return require('./printer').printer(hash(JSON.stringify([owner,generation])), {op:'chunk',job:e.job,offset:e.offset,bytes});
+    }
     if (e.action === 'image') {
       check(/\.(jpe?g|png)$/i.test(file.name) && Number.isSafeInteger(e.offset) && e.offset>=0 && e.offset<file.size);
       return {bytes:await storage.chunk(id,index,e.offset,file.size)};

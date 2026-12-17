@@ -13,7 +13,7 @@ module.exports = function home(db, access, approvals, leave, messages) {
     return member;
   }
   function present(row, body = false) {
-    return { id: row._id, title: row.title, pinned: row.pinned === true,
+    return { id: row._id, title: row.title, ...(row.isUpdate ? { isUpdate: true } : {}), pinned: row.pinned === true,
       authorName: row.authorName || '-', publishedMs: row.publishedMs, revision: row.revision,
       ...(body ? { body: row.body } : {}) };
   }
@@ -78,12 +78,31 @@ module.exports = function home(db, access, approvals, leave, messages) {
     const actor = await authorize(id);
     return { ok: true, announcement: present(row, true), canManage: access.allowed(actor, 'announcements.manage') };
   }
-  async function recipients() {
+  // A snapshot of the active audience excludes new joiners from past popups.
+  async function pendingUpdate(id) {
+    await authorize(id);
+    const { data } = await db.collection(TABLE).where({ teamId: access.TEAM_ID, status: 'published',
+      isUpdate: true, updatePending: id }).orderBy('publishedMs', 'asc').limit(1).get();
+    return { ok: true, update: data.length ? present(data[0], true) : null };
+  }
+  async function acknowledgeUpdate(id, event) {
+    if (!/^ann_[a-f0-9]{32}$/.test(event.id || '')) reject('INVALID_INPUT', '公告参数不正确。');
+    await db.runTransaction(async tx => {
+      await authorize(id, false, tx);
+      const ref = tx.collection(TABLE).doc(event.id);
+      const row = document(await ref.get());
+      if (row?.teamId !== access.TEAM_ID || !row.isUpdate || row.status !== 'published' || !row.updatePending?.includes(id)) return;
+      await ref.update({ data: { updatePending: row.updatePending.filter(key => key !== id) } });
+    });
+    return { ok: true };
+  }
+  async function recipients(popup) {
     const ids = [];
     let after;
     for (;;) {
       const { data } = await db.collection('teamMembers').where({ teamId: access.TEAM_ID, status: 'active',
         ...(after ? { _id: db.command.gt(after) } : {}) }).orderBy('_id', 'asc').field({ _id: true, roles:true }).limit(100).get();
+      if (popup) popup.push(...data.map(row => row._id));
       ids.push(...data.filter(row => !row.roles?.includes('leader')).map(row => row._id));
       if (data.length < 100) return ids;
       after = data[data.length - 1]._id;
@@ -102,12 +121,14 @@ module.exports = function home(db, access, approvals, leave, messages) {
     if (!withdraw && (!title || title.length > 80 || /[\r\n\u0000-\u001f]/.test(title) || !body || body.length > 10000 || typeof event.pinned !== 'boolean')) {
       reject('INVALID_INPUT', '标题需1至80字，正文需1至10000字。');
     }
-    const audience = event.revision === 0 && !withdraw ? await recipients() : null;
+    const popup = event.isUpdate === true && event.revision === 0 ? [] : null;
+    const audience = event.revision === 0 && !withdraw ? await recipients(popup) : null;
     await db.runTransaction(async transaction => {
       await authorize(id, true, transaction);
       const ref = transaction.collection(TABLE).doc(event.id);
       const previous = document(await ref.get());
       const release = previous?.release;
+      const updatePending = previous?.isUpdate ? previous.updatePending || [] : popup;
       if (event.stream !== undefined) reject('CONFLICT', '请重新打开发布公告，手动填写内容。');
       const profile = document(await transaction.collection('userProfiles').doc(id).get());
       if (previous && (previous.teamId !== access.TEAM_ID || previous.status !== 'published')) reject('NOT_FOUND', '公告不存在或已撤下。');
@@ -116,11 +137,12 @@ module.exports = function home(db, access, approvals, leave, messages) {
       const now = Date.now();
       if (withdraw) await ref.update({ data: { status: 'withdrawn', revision: previous.revision + 1, updatedBy: id, updatedMs: now } });
       else await ref.set({ data: { teamId: access.TEAM_ID, status: 'published', title, body, pinned: event.pinned,
+        ...(updatePending ? { isUpdate: true, updatePending } : {}),
         authorName: profile.name, createdBy: previous ? previous.createdBy : id, updatedBy: id,
         createdMs: previous ? previous.createdMs : now, publishedMs: previous ? previous.publishedMs : now,
         updatedMs: now, revision: event.revision + 1, ...(release ? { release } : {}) } });
       const messageId = 'msg_' + createHash('sha256').update('announcement:' + event.id).digest('hex').slice(0, 32);
-      const notice = { title: '团队公告 · ' + (withdraw ? previous.title : title), body };
+      const notice = { title: (updatePending ? '更新公告 · ' : '团队公告 · ') + (withdraw ? previous.title : title), body };
       if (!previous) {
         await messages.put(transaction, { _id: messageId, teamId: access.TEAM_ID, recipientKey: audience,
           kind: 'announcement', subjectId: event.id, ...notice, createdMs: now, state: 'open', readBy: [] });
@@ -139,5 +161,5 @@ module.exports = function home(db, access, approvals, leave, messages) {
     });
     return { ok: true, id: event.id };
   }
-  return { dashboard, list, get, save, drafts, withdraw: (id, event) => save(id, event, true) };
+  return { dashboard, list, get, save, drafts, pendingUpdate, acknowledgeUpdate, withdraw: (id, event) => save(id, event, true) };
 };

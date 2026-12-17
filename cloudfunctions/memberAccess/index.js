@@ -46,6 +46,8 @@ const main = async (event = {}, context = {}) => {
     if (event.action === 'syncState') return { ok: true, state: await sync.state(db) };
     if (event.action === 'home') return await home.dashboard(id);
     if (event.action === 'notificationState') return { ok: true, ...await messages.state(id, await access.readMember(db, id)) };
+    if (event.action === 'pendingUpdate') return await home.pendingUpdate(id);
+    if (event.action === 'acknowledgeUpdate') return await home.acknowledgeUpdate(id, event);
     if (event.action === 'announcements') return await home.list(id, event);
     if (event.action === 'announcement') return await home.get(id, event);
     if (event.action === 'releaseDrafts') return await home.drafts(id);
