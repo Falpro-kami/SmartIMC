@@ -28,7 +28,7 @@ function createModel(apiKey, numPredict, signal) {
       const headers = new Headers(options.headers);
       headers.set('Authorization', 'Bearer ' + apiKey);
       const combined = options.signal ? AbortSignal.any([options.signal, signal]) : signal;
-      const response = await fetch(url, { ...options, signal: combined, headers, redirect: 'error' });
+      const response = await require('./spark-http')('/api/chat', { body: options.body, signal: combined, headers });
       if (!response.ok) {
         await response.body?.cancel();
         throw Object.assign(new Error('Spark request failed'), { status: response.status });
