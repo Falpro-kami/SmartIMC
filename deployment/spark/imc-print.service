@@ -1,0 +1,29 @@
+[Unit]
+Description=IMC private HP print bridge
+After=cups.service network-online.target
+Wants=cups.service
+
+[Service]
+DynamicUser=yes
+WorkingDirectory=/opt/imc-print
+ExecStart=/opt/spark-chat/venv/bin/python3 -I -B /opt/imc-print/bridge.py
+LoadCredential=print.key:/etc/spark-chat/print.key
+Restart=on-failure
+RestartSec=3
+UMask=0077
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost 192.168.2.109/32
+MemoryMax=1500M
+TasksMax=100
+
+[Install]
+WantedBy=multi-user.target
