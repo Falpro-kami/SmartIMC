@@ -9,6 +9,8 @@ App({
     databaseStatus: 'not-checked'
   },
   onShow() {
+    this.globalData.noticeVisit = {};
+
     clearTimeout(this._realtimeStartTimer);
     // App lifecycle hooks can run before registration makes getApp() available.
     this._realtimeStartTimer = setTimeout(() => {
@@ -17,6 +19,7 @@ App({
     }, 0);
   },
   onHide() {
+    this.globalData.noticeVisit = null;
     clearTimeout(this._realtimeStartTimer);
     this._realtimeStartTimer = null;
     realtime.stop();

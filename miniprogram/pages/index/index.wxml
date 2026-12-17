@@ -7,8 +7,11 @@
     <view wx:if="{{!loading && !error}}" id="home-notices" class="home-section home-notices {{tabInView && motionEnabled && noticesSeen ? 'section-seen' : ''}}">
       <view class="section-heading" id="guide-announcement"><text>团队公告</text><button class="imc-touch" bindtap="openAnnouncements">全部<text class="home-arrow">›</text></button></view>
       <text wx:if="{{!announcements.length}}" class="home-empty">暂无公告</text>
-      <button wx:for="{{announcements}}" wx:key="id" class="home-row imc-touch {{index < 5 ? 'arrival-row' : ''}}" style="--row-delay:{{index * 80}}ms" data-id="{{item.id}}" bindtap="openAnnouncement"><view class="home-row-symbol"><imc-icon name="megaphone" tone="primary" size="{{20}}" background /></view><view class="home-row-main"><view class="announcement-title-line"><text wx:if="{{item.pinned}}" class="pinned-tag">置顶</text><text class="home-row-title">{{item.title}}</text></view><text class="home-row-meta">{{item.authorName}} · {{item.dateLabel}}</text></view><text class="home-arrow">›</text></button>
-      <button wx:if="{{canManage}}" class="publish-link imc-touch" bindtap="publishAnnouncement">发布公告</button>
+      <button wx:for="{{announcements}}" wx:key="id" class="home-row imc-touch {{index < 5 ? 'arrival-row' : ''}}" style="--row-delay:{{index * 80}}ms" data-id="{{item.id}}" bindtap="openAnnouncement"><view class="home-row-symbol"><imc-icon name="megaphone" tone="primary" size="{{20}}" background /></view><view class="home-row-main"><view class="announcement-title-line"><text wx:if="{{item.isUpdate}}" class="pinned-tag">更新</text><text wx:if="{{item.pinned}}" class="pinned-tag">置顶</text><text class="home-row-title">{{item.title}}</text></view><text class="home-row-meta">{{item.authorName}} · {{item.dateLabel}}</text></view><text class="home-arrow">›</text></button>
+      <view wx:if="{{canManage}}" class="publish-actions">
+        <button class="publish-link imc-touch" bindtap="publishAnnouncement">发布公告</button>
+        <button class="publish-link imc-touch" bindtap="publishUpdate">发布更新公告</button>
+      </view>
     </view>
     <home-preview motion-enabled="{{motionEnabled}}" id="home-preview" />
     <view wx:if="{{!loading && !error}}" id="home-todos" class="home-section home-todos {{tabInView && motionEnabled && todosSeen ? 'section-seen' : ''}}">

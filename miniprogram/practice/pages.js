@@ -124,6 +124,14 @@ module.exports = {
     onBackupPassword: setField('password'),
     onBackupPasswordConfirm: setField('passwordConfirm')
   },
+  'pages/print/index': {
+    start: () => ({ device: {ready:true, label:'空闲', tone:'ready', detail:'可以打印', toner:82, count:0, paper:true, accepting:true}, stamp:'示例状态' }),
+    choosePrint: ({set}) => set({file:{name:'实验室手册.pdf',sizeLabel:'1.2 MB'},pages:4}),
+    pickSides: ({set,key}) => set({sideIndex:Number(key.index)}),
+    adjust: ({set,data,key}) => set({copies:Math.max(1,Math.min(10,data.copies+Number(key.delta)))}),
+    clearFile: ({set}) => set({file:null,pages:0}),
+    confirmPrint: ({finish,toast}) => { toast('演练完成，未发送到打印机'); finish({file:null,pages:0}); }
+  },
   'pages/leave/index': {
     start(flow, nested) {
       const stack = nested ? getCurrentPages() : [];

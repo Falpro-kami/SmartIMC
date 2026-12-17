@@ -3,6 +3,7 @@ const actions = {
   eventName:'填写赛事名称', eventCover:'选择封面', eventIntro:'上传介绍文件', groupName:'填写组名',
   leaveReason:'填写请假事由', updateNote:'填写原因', send:'点击发送',
   toggleSchedule:'查看团队安排', changeFilter:'点这里看未读', toggleMessage:'点开消息', openMessage:'查看关联事项',
+  choosePrint:'选择示例文件', confirmPrint:'演练确认打印', newUpdate:'点这里发布更新',
   selectAnnouncement:'点开公告', newAnnouncement:'点这里写公告', saveAnnouncement:'点击发布',
   enterPeriod:'点这里填周报', teamFromList:'查看团队提交', toggleTeamContent:'点开成员周报',
   newPeriod:'点这里发布', savePeriod:'点击保存', openApproval:'查看申请详情',

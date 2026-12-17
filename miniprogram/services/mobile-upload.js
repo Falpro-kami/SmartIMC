@@ -109,4 +109,4 @@ async function localImage(file) {
     throw error;
   }
 }
-module.exports = {choose,transfer,localImage};
+module.exports = {choose,transfer,localImage,reference};

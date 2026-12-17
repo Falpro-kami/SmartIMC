@@ -14,6 +14,7 @@
     "pages/approvals/index",
     "pages/settings/index",
     "pages/leave/index",
+    "pages/print/index",
     "pages/assistant/index",
     "pages/knowledge/index",
     "pages/knowledge/graph"

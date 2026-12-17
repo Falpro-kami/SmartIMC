@@ -39,7 +39,10 @@ test('领导导览演练请假提醒和监督流程，省去普通成员的提�
 test('所有导览进入实际业务页，与真实模块使用同一个页面或组件模板', () => {
   const personal = available(memberAccess.present({_id:'member', teamId:'IMC', status:'active', roles:[]}));
   const flows = [...new Map([...personal, ...available(manager)].map(f => [f.id, f])).values()];
-  assert.equal(flows.length, 30);
+  assert.equal(flows.length, 32);
+  assert.ok(personal.some(f=>f.id==='print'));
+  assert.ok(!personal.some(f=>f.id==='notice-update'));
+  assert.ok(flows.some(f=>f.id==='notice-update'));
   for (const flow of flows) {
     const [route, query] = flow.url.slice(1).split('?');
     assert.ok(routeMatches(flow.id, route, Object.fromEntries(new URLSearchParams(query))));
@@ -126,6 +129,12 @@ test('演练使用原生控件的事件修改示例记录，组件的正式生�
   global.wx = { showToast() {} };
   try {
     for (const [kind, flow, steps, last] of [
+      [
+        'team-announcements',
+        'notice-update',
+        [['newUpdate'], ['onTitle', '更新示例'], ['saveAnnouncement']],
+        (d) => d.selected.isUpdate && d.selected.title === '更新示例'
+      ],
       [
         'team-announcements',
         'notice-publish',

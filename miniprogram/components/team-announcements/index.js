@@ -1,7 +1,7 @@
 const home = require('../../services/home');
 function newId() { return 'ann_' + Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join(''); }
 Component(require('../../practice/component')('team-announcements', {
-  properties: { initialId: { type: String, value: '' }, compose: { type: Boolean, value: false } },
+  properties: { composeUpdate: { type: Boolean, value: false }, initialId: { type: String, value: '' }, compose: { type: Boolean, value: false } },
   data: { mode: 'list', loading: true, saving: false, error: '', formError: '', announcements: [], hasMore: false,
     canManage: false, selected: null, draft: null },
   lifetimes: { attached() { this.loadAnnouncements(); }, detached() { this._detached = true; this._epoch = (this._epoch || 0) + 1; } },
@@ -34,7 +34,7 @@ Component(require('../../practice/component')('team-announcements', {
         if (!this._initialized) {
           this._initialized = true;
           if (this.properties.initialId) { await this.openDetail(this.properties.initialId); return; }
-          if (this.properties.compose && result.canManage) await this.newAnnouncement();
+          if (this.properties.compose && result.canManage) await (this.properties.composeUpdate ? this.newUpdate() : this.newAnnouncement());
         }
       } catch (error) { if (!this._detached && epoch === this._epoch) this.setData({ error: error.message }); }
       finally { if (!this._detached && epoch === this._epoch) this.setData({ loading: false }); }
@@ -66,9 +66,10 @@ Component(require('../../practice/component')('team-announcements', {
       } catch (error) { if (!this._detached && epoch === this._epoch) this.setData({ error: error.message }); }
       finally { if (!this._detached && epoch === this._epoch) this.setData({ loading: false }); }
     },
-    newAnnouncement() {
+    newUpdate() { this.newAnnouncement(true); },
+    newAnnouncement(update) {
       if (!this.data.canManage || this.data.saving) return;
-      this.setData({ mode: 'edit', draft: { id: newId(), revision: 0, title: '', body: '', pinned: false },
+      this.setData({ mode: 'edit', draft: { id: newId(), isUpdate: update === true, revision: 0, title: '', body: '', pinned: false },
         loading: false, formError: '', error: '' });
     },
     editAnnouncement() {
@@ -86,7 +87,7 @@ Component(require('../../practice/component')('team-announcements', {
       }
       this.setData({ saving: true, formError: '' });
       try {
-        await home.save({ id: item.id, revision: item.revision, title: item.title, body: item.body, pinned: item.pinned });
+        await home.save({ id: item.id, revision: item.revision, title: item.title, body: item.body, pinned: item.pinned, isUpdate: !!item.isUpdate });
         if (this._detached) return;
         wx.showToast({ title: item.revision ? '公告已更新' : '公告已发布', icon: 'success' });
         this.setData({ draft: null });

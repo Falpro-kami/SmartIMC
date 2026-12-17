@@ -9,6 +9,12 @@ function cue(flow, d, kind) {
       return d.filter === 'unread'
         ? ['toggleMessage', '点第一条未读消息，展开正文。']
         : ['changeFilter', '点「未读」，看看哪些提醒还没处理。'];
+    case 'print':
+      return d.pages ? ['confirmPrint', '核对页数、单双面和份数，再点确认打印。演练不会连接打印机。']
+        : ['choosePrint','先查看纸张和墨粉，再点选择文件，试用示例资料。'];
+    case 'notice-update':
+      if (mode === 'list') return ['newUpdate','点发布更新公告。发布后，成员下次打开小程序会看到弹窗。'];
+      return mode === 'edit' ? ['saveAnnouncement','核对标题和正文，再点发布更新公告。演练不会发送通知。'] : ['', '这里可以回看更新内容。'];
     case 'notice':
     case 'notice-publish':
       if (mode === 'edit') return ['saveAnnouncement', '核对示例标题和正文，再点发布。此处仅演练。'];

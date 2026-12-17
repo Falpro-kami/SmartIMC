@@ -17,6 +17,36 @@ function setup() {
   return { db, messages, announcements: home(db, access, null, null, messages) };
 }
 
+test('更新弹窗仅系统管理员可发布，按人确认，编辑保留进度，撤下立即生效',async()=>{
+  const {db,announcements:a}=setup();
+  db.put('teamMembers','viewer',{teamId:'IMC',roles:['leader'],status:'active'});
+  await assert.rejects(a.save('member',{...post,isUpdate:true}),{businessCode:'FORBIDDEN'});
+  await a.save('admin',{...post,isUpdate:true});
+  const [msg]=db.rows('teamMessages');
+  assert.match(msg.title,/^更新公告/);
+  assert.ok(!msg.recipientKey.includes('viewer'));
+  for (const who of ['admin','member','viewer']) {
+    const {update}=await a.pendingUpdate(who);
+    assert.equal(update.id,post.id);
+    assert.equal(update.body,post.body);
+    assert.equal(update.updatePending,undefined);
+  }
+  await assert.rejects(a.pendingUpdate('disabled'));
+  await assert.rejects(a.acknowledgeUpdate('pending',post));
+  await Promise.all([a.acknowledgeUpdate('member',post),a.acknowledgeUpdate('member',post)]);
+  await a.save('admin',{...post,revision:1,title:'修正'});
+  assert.equal((await a.pendingUpdate('member')).update,null);
+  assert.equal((await a.pendingUpdate('admin')).update.title,'修正');
+  assert.equal(db.rows('teamMessages').length,1);
+  await a.withdraw('admin',{id:post.id,revision:2});
+  assert.equal((await a.pendingUpdate('viewer')).update,null);
+});
+test('普通公告不弹窗，不能通过编辑升级为更新公告',async()=>{
+  const {announcements:a}=setup();
+  await a.save('admin',post);
+  await a.save('admin',{...post,revision:1,isUpdate:true});
+  assert.equal((await a.pendingUpdate('member')).update,null);
+});
 test('停用自动公告后旧版仍能手写，历史草稿保留且不能触发投递', async () => {
   const {db, announcements} = setup();
   const stream = 'release_frontend';

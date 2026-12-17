@@ -1,21 +1,23 @@
 <view class="announcement-panel imc-theme">
   <view class="announcement-toolbar">
     <button wx:if="{{mode !== 'list'}}" class="text-action imc-touch" bindtap="backToList" disabled="{{saving}}">返回列表</button>
+    <button wx:if="{{mode === 'list' && canManage && !error}}" class="{{practiceFocus === 'newUpdate' ? 'guide-target' : ''}} secondary-action imc-touch" bindtap="newUpdate">发布更新公告</button>
     <button wx:if="{{mode === 'list' && canManage && !error}}" class="{{practiceFocus === 'newAnnouncement' ? 'guide-target' : ''}} primary-action imc-touch" bindtap="newAnnouncement">发布公告</button>
   </view>
   <view wx:if="{{error}}" class="announcement-error"><text>{{error}}</text><button class="secondary-action imc-touch" bindtap="loadAnnouncements">重试</button></view>
   <block wx:elif="{{mode === 'edit' && draft}}">
     <view class="announcement-card">
+      <text wx:if="{{draft.isUpdate}}" class="announcement-meta">{{draft.revision ? '修改后，已确认的成员不会重复收到弹窗。' : '发布后，全体在组成员下次打开小程序时会看到更新弹窗。'}}</text>
       <text class="field-label">公告标题</text><input class="title-input imc-field" maxlength="80" value="{{draft.title}}" bindinput="onTitle" disabled="{{saving}}" placeholder="请输入公告标题" />
       <text class="field-label body-label">正文</text><textarea class="body-input imc-field" maxlength="10000" value="{{draft.body}}" bindinput="onBody" disabled="{{saving}}" placeholder="请输入公告内容" auto-height />
       <view class="pin-field"><text>置顶公告</text><switch checked="{{draft.pinned}}" bindchange="onPinned" disabled="{{saving}}" color="#2860cf" /></view>
     </view>
     <text wx:if="{{formError}}" class="form-error">{{formError}}</text>
-    <button class="{{practiceFocus === 'saveAnnouncement' ? 'guide-target' : ''}} primary-action full-width imc-touch" bindtap="saveAnnouncement" loading="{{saving}}" disabled="{{saving}}">{{draft.revision ? '保存修改' : '发布公告'}}</button>
+    <button class="{{practiceFocus === 'saveAnnouncement' ? 'guide-target' : ''}} primary-action full-width imc-touch" bindtap="saveAnnouncement" loading="{{saving}}" disabled="{{saving}}">{{draft.revision ? '保存修改' : (draft.isUpdate ? '发布更新公告' : '发布公告')}}</button>
   </block>
   <block wx:elif="{{mode === 'detail' && selected}}">
     <view class="announcement-card">
-      <text wx:if="{{selected.pinned}}" class="pinned-tag">置顶</text>
+      <text wx:if="{{selected.isUpdate}}" class="pinned-tag">更新公告</text><text wx:if="{{selected.pinned}}" class="pinned-tag">置顶</text>
       <text class="detail-title">{{selected.title}}</text><text class="announcement-meta">{{selected.authorName}} · {{selected.dateLabel}}</text>
       <text class="announcement-body" selectable>{{selected.body}}</text>
     </view>
@@ -23,7 +25,7 @@
   </block>
   <block wx:elif="{{mode === 'list'}}">
     <text wx:if="{{!loading && !announcements.length}}" class="announcement-state">暂无公告</text>
-    <button wx:for="{{announcements}}" wx:key="id" class="{{practiceFocus === 'selectAnnouncement' ? 'guide-target' : ''}} announcement-card announcement-row imc-touch {{index < 7 ? 'row-arrival' : ''}}" style="--row-delay:{{index * 60}}ms" data-id="{{item.id}}" bindtap="selectAnnouncement"><view class="announcement-symbol"><imc-icon name="megaphone" tone="primary" size="{{20}}" background /></view><view class="announcement-info"><view class="announcement-title-line"><text wx:if="{{item.pinned}}" class="pinned-tag">置顶</text><text class="announcement-title">{{item.title}}</text></view><text class="announcement-meta">{{item.authorName}} · {{item.dateLabel}}</text></view><text class="announcement-arrow">›</text></button>
+    <button wx:for="{{announcements}}" wx:key="id" class="{{practiceFocus === 'selectAnnouncement' ? 'guide-target' : ''}} announcement-card announcement-row imc-touch {{index < 7 ? 'row-arrival' : ''}}" style="--row-delay:{{index * 60}}ms" data-id="{{item.id}}" bindtap="selectAnnouncement"><view class="announcement-symbol"><imc-icon name="megaphone" tone="primary" size="{{20}}" background /></view><view class="announcement-info"><view class="announcement-title-line"><text wx:if="{{item.isUpdate}}" class="pinned-tag">更新</text><text wx:if="{{item.pinned}}" class="pinned-tag">置顶</text><text class="announcement-title">{{item.title}}</text></view><text class="announcement-meta">{{item.authorName}} · {{item.dateLabel}}</text></view><text class="announcement-arrow">›</text></button>
     <button wx:if="{{hasMore && !loading}}" class="secondary-action full-width imc-touch" bindtap="loadMore">加载更多</button>
   </block>
   <content-skeleton wx:if="{{loading}}" layout="{{mode === 'list' && announcements.length ? 'progress' : 'rows'}}" label="正在读取内容" />

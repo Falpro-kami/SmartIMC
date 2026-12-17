@@ -61,6 +61,9 @@
 .announcement-title-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 7px; }
 .announcement-title-line .home-row-title { flex: 1; min-width: 80px; }
 .pinned-tag { flex-shrink: 0; padding: 0 5px; border-radius: 4px; background: #edf2ff; color: #2860cf; font-size: 11px; line-height: 21px; }
+.publish-actions { display:flex; align-items:center; border-top:1px solid #edf0f5; margin-top:6px; }
+.publish-actions .publish-link { flex:1; width:0; }
+.publish-actions .publish-link + .publish-link { border-left:1px solid #edf0f5; border-radius:0; }
 .publish-link { min-height: 44px; margin: 0; padding: 9px 0; color: #2860cf; background: #fff; font-size: 14px; line-height: 26px; }
 .home-state, .home-empty { display: block; padding: 24px 0; color: #6b788a; font-size: 14px; line-height: 24px; text-align: center; }
 .home-error { padding: 18px; border: 1px solid #ecd4d0; border-radius: 14px; background: #fff; color: #ad4037; font-size: 16px; }

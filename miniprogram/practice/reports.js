@@ -162,11 +162,12 @@ module.exports = {
       mode: nested ? 'detail' : 'list',
       selected: nested ? notice : null,
       announcements: [notice],
-      canManage: flow === 'notice-publish'
+      canManage: flow === 'notice-publish' || flow === 'notice-update'
     }),
     selectAnnouncement: ({ data, key, set }) =>
       set({ mode: 'detail', selected: data.announcements.find((r) => r.id === key.id) }),
     backToList: ({ set }) => set({ mode: 'list' }),
+    newUpdate: ({ set }) => set({ mode:'edit', draft:{isUpdate:true,title:'新增文件打印',body:'前往工作台的团队服务，选择文件打印。',pinned:false} }),
     newAnnouncement: ({ set }) => set({ mode: 'edit', draft: { title: '设备校准安排', body: '本周三上午进行设备校准。', pinned: false } }),
     onTitle: ({ value, set }) => set({ 'draft.title': value }),
     onBody: ({ value, set }) => set({ 'draft.body': value }),

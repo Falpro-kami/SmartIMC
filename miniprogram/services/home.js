@@ -23,5 +23,7 @@ module.exports = { peek: () => cache.peek('home:dashboard'),
   dashboard: (force = false) => cache.load('home:dashboard', () => call({ action: 'home' }), 30000, force),
   list: (offset, force = false) => cache.load('home:list:' + offset, () => call({ action: 'announcements', offset }), 30000, force),
   get: (id, force = false) => cache.load('home:detail:' + id, () => call({ action: 'announcement', id }), 30000, force),
+  pendingUpdate: () => call({ action: 'pendingUpdate' }),
+  acknowledgeUpdate: id => call({ action: 'acknowledgeUpdate', id }),
   save: item => mutate({ ...item, action: 'saveAnnouncement' }),
   withdraw: item => mutate({ action: 'withdrawAnnouncement', id: item.id, revision: item.revision }), present };

@@ -82,5 +82,6 @@ Page(require('../../utils/member-page')({
     const item = this.data.announcements.find(row => row.id === event.currentTarget.dataset.id);
     if (item) wx.navigateTo({ url: '/pages/module/index?id=announcements&announcement=' + encodeURIComponent(item.id) });
   },
+  publishUpdate() { if (this.data.canManage) wx.navigateTo({ url: '/pages/module/index?id=announcements&compose=update' }); },
   publishAnnouncement() { if (this.data.canManage) wx.navigateTo({ url: '/pages/module/index?id=announcements&compose=1' }); }
 }));

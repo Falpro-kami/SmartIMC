@@ -13,6 +13,8 @@ function wrap(definition, service = membership) {
     page._memberActive = true;
     page.setData({ membershipAllowed: true });
     if (page.data.practiceFlow) return require('../practice/page').activate(page, definition);
+    if (typeof getApp === 'function' && service === membership)
+      require('../services/update-notice').check(getApp()?.globalData, service);
     if (!page._memberLoaded) {
       page._memberLoaded = true;
       page._memberEverLoaded = true;

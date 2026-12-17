@@ -17,6 +17,7 @@ const GROUPS = [
   {
     id: 'team', title: '团队服务', tools: [
       { id: 'lab-equipment', name: '实验室设备', icon: '/assets/workbench/lab-equipment.png', url: '/pages/equipment/index' },
+      { id: 'print', name: '文件打印', icon: '/assets/workbench/print.svg', url: '/pages/print/index' },
       { id: 'activities', name: '文娱活动', icon: '/assets/workbench/activities.png', url: '/pages/module/index?id=activities' }
     ]
   }
