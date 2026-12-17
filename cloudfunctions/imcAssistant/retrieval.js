@@ -78,30 +78,39 @@ module.exports = function retrieval(db, knowledge, model) {
   }
 
   async function answer(apiKey, messages, onText, memberId, priorRefs = [], onActivity, { vision, files, memory, deadline } = {}) {
+    if (model.useSpark) messages = require('./spark').recent(messages);
     if (!memberId) return model.reply(apiKey, messages, onText);
     const today = k.beijing().slice(0, 10);
     const results = [];
     const seen = new Set();
     const steps = [];
     // Leave room for tool definitions, tool calls, and their message framing.
-    let contextWindow = CONTEXT_TOKENS - 4096 - (memory ? countTokens(memory) : 0);
+    let contextWindow = (model.useSpark ? 16384 : CONTEXT_TOKENS) - 4096 - (memory ? countTokens(memory) : 0);
+    // Spark Chat also limits all message contents combined to 24,000 characters.
+    let remainingChars = model.useSpark ? 19000 - (memory?.length || 0) -
+      messages.reduce((sum, message) => sum + message.content.length, 0) : Infinity;
+    function evidence(header, rows, offset = 0) {
+      const budget = fitEvidence(header, rows, messages, contextWindow, offset, remainingChars);
+      contextWindow -= budget.tokens;
+      remainingChars -= budget.text.length;
+      return budget;
+    }
     let toolMs = 0;
     let refs = dependencies(priorRefs);
     const search = async lookups => {
       const started = Date.now();
       const { allowed, requested, steps: searched } = await lookup(memberId, lookups, messages, onActivity);
       const fresh = allowed.filter(item => !seen.has(evidenceKey(item)));
-      const budget = fitEvidence({ today, requested, matchedEvidence: allowed.length, previousEvidence: allowed.length - fresh.length },
+      const budget = evidence({ today, requested, matchedEvidence: allowed.length, previousEvidence: allowed.length - fresh.length },
         fresh.map(item => ({ title: item.title, location: item.location,
           ...(item.contentType ? { contentType: item.contentType } : {}),
           ...(item.attachments?.length ? { attachments: item.attachments } : {}),
           updated: item.updatedMs ? k.beijing(item.updatedMs).slice(0, 16).replace('T', ' ') : '', text: item.text })),
-        messages, contextWindow, results.length);
+        results.length);
       for (const item of fresh.slice(0, budget.count)) {
         seen.add(evidenceKey(item));
         results.push(item);
       }
-      contextWindow -= budget.tokens;
       refs = dependencies([...priorRefs, ...results]);
       if (onText && refs.length) await onText('', refs);
       steps.push(...searched);
@@ -123,15 +132,13 @@ module.exports = function retrieval(db, knowledge, model) {
     }
     const imageAccess = vision ? { labels: vision.labels, inspect: (index, question, signal) => readAttachment('inspecting', async () => {
       const description = await vision.inspect(index, question, signal);
-      const budget = fitEvidence({ type: '图片描述' }, [{ text: description }], messages, contextWindow);
-      contextWindow -= budget.tokens;
+      const budget = evidence({ type: '图片描述' }, [{ text: description }]);
       return budget.text;
     }, '图片暂时无法分析，请说明未能读取图片。') } : undefined;
     const fileAccess = files ? { labels: files.labels, read: (index, question, page, signal) => readAttachment('reading', async () => {
       const chunks = await files.read(index, question, page, signal);
-      const budget = fitEvidence({ file: files.labels[index], matchedFragments: chunks.length },
-        chunks.map(chunk => ({ location: chunk.label, text: chunk.text })), messages, contextWindow);
-      contextWindow -= budget.tokens;
+      const budget = evidence({ file: files.labels[index], matchedFragments: chunks.length },
+        chunks.map(chunk => ({ location: chunk.label, text: chunk.text })));
       return budget.text;
     }, '文件暂时无法读取，请说明本轮未能提取文件内容。') } : undefined;
     if (onText && refs.length) await onText('', refs);

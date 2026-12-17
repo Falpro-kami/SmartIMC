@@ -55,7 +55,7 @@ async function reserveQuota(db, memberId, apiKey) {
   return null;
 }
 
-module.exports = function createService(db, reply, guard = {}, images, { files, summarize } = {}) {
+module.exports = function createService(db, reply, guard = {}, images, { files, summarize, visionKey } = {}) {
   const authorizedTurn = (memberId, turn) => guard.historyTurn ? guard.historyTurn(memberId, turn) : turn;
   async function exposeTurns(rows) {
     const urls = images ? await images.urls(rows.map(row => row.image?.fileID).filter(Boolean)) : new Map();
@@ -269,12 +269,12 @@ module.exports = function createService(db, reply, guard = {}, images, { files, 
       };
       const vision = attachments.length ? { labels: attachments.map(item => item.label), inspect: async (index, question, signal) => {
         if (!await activeMember(db, memberId)) return '当前账号无法查看对话图片。';
-        return images.inspect(apiKey, [await attachments[index].read()], question, signal);
+        return images.inspect(visionKey ?? apiKey, [await attachments[index].read()], question, signal);
       } } : undefined;
       const documentsAccess = documents.length ? { labels: documents.map(item => item.file.name), read: async (index, question, page, signal) => {
         if (!await activeMember(db, memberId)) return [];
         const item = documents[index];
-        return files.readDocument(apiKey, item.file, await item.load(), question, page, signal);
+        return files.readDocument(visionKey ?? apiKey, item.file, await item.load(), question, page, signal);
       } } : undefined;
       const answer = await reply(apiKey, messages, streaming ? writeText : undefined, memberId, [...priorRefs.values()],
         streaming ? writeActivity : undefined, { vision, files: documentsAccess, memory: memory.text, deadline: startedMs + 42000 });

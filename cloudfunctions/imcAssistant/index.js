@@ -7,10 +7,11 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database({ throwOnNotFound: false });
 const knowledge = require('./knowledge')(db, cloud);
 const visualIndex = require('./knowledge-visual-index')(db, cloud);
-const model = { reply: (...args) => require('./model').reply(...args) };
+const useSpark = process.env.IMC_CHAT_PROVIDER === 'spark';
+const model = { useSpark, reply: (...args) => require('./model').reply(...args) };
 const retrieval = require('./retrieval')(db, knowledge, model);
 const chat = createService(db, retrieval.answer, retrieval, require('./assistant-images')(cloud), {
-  files: require('./assistant-files')(cloud),
+  files: require('./assistant-files')(cloud), visionKey: process.env.DEEPSEEK_API_KEY?.trim() || '',
   summarize: (...args) => require('./model').summarize(...args)
 });
 
@@ -66,6 +67,14 @@ exports.main = async (event = {}) => {
   if (!OPENID && event.Type === 'Timer' && event.TriggerName === 'imc-knowledge-index') return index(true);
   if (!OPENID && event.Type === 'Timer' && /^imc-due-\d+$/.test(event.TriggerName)) return index();
   if (!OPENID && event.action === 'resumeIndex') return index();
+  if (!OPENID && event.action === 'sparkCheck' && useSpark) {
+    const key = process.env.SPARK_API_KEY?.trim();
+    if (!key || !Number.isSafeInteger(event.time) || Math.abs(Date.now() - event.time) > 60000 ||
+        event.signature !== require('node:crypto').createHmac('sha256', key).update('sparkCheck:' + event.time).digest('hex')) {
+      return { ok: false, code: 'AUTH_REQUIRED' };
+    }
+    return require('./spark').check(key);
+  }
   if ((await db.collection('teamSecurity').where({ _id: 'business-reset' }).limit(1).get()).data.length) return { ok: false, code: 'RESET_ACTIVE', message: '系统正在重置，请稍后再试。' };
   // Operator recovery is limited to an existing upload explicitly approved for publication.
   if (!OPENID && event.action === 'recoverDriveUpload') {
@@ -93,7 +102,8 @@ exports.main = async (event = {}) => {
       if (result.ok && ['save', 'publishDriveFile', 'restore', 'rollback'].includes(action)) await require('./schedule-wake')(cloud, 'index');
       return result;
     }
-    return await chat(id, event || {}, process.env.DEEPSEEK_API_KEY?.trim());
+    const key = useSpark ? process.env.SPARK_API_KEY : process.env.DEEPSEEK_API_KEY;
+    return await chat(id, event || {}, key?.trim());
   } catch (error) {
     if (error.providerPhase) console.error('IMC assistant provider failure', error.providerPhase, error.businessCode, error.providerStatus);
     if (error.businessCode) return { ok: false, code: error.businessCode, message: error.message };

@@ -22,7 +22,7 @@ function countTokens(text) {
   return tokenizer.tokenize(text, { add_special_tokens: false }).length;
 }
 
-function fitEvidence(header, rows, messages, contextWindow = CONTEXT_TOKENS, offset = 0) {
+function fitEvidence(header, rows, messages, contextWindow = CONTEXT_TOKENS, offset = 0, maxChars = Infinity) {
   // The API adds role, end-of-message and generation markers around the supplied text.
   const framing = 16 + 4 * (messages.length + 1);
   const history = messages.reduce((sum, message) => sum + countTokens(message.content), 0);
@@ -35,9 +35,12 @@ function fitEvidence(header, rows, messages, contextWindow = CONTEXT_TOKENS, off
   // the entire prompt. Include the JSON suffix when testing the last record.
   let used = countTokens(systemPrompt(prefix + recordStart));
   const records = [];
+  let chars = prefix.length + suffix.length;
   let tokens = countTokens(systemPrompt(prefix + suffix));
   for (const row of rows) {
     const record = JSON.stringify({ id: offset + records.length + 1, ...row });
+    chars += record.length + (records.length ? 1 : 0);
+    if (chars > maxChars) break;
     const body = record.slice(recordStart.length);
     const total = used + countTokens(body + suffix);
     if (total > available) break;
