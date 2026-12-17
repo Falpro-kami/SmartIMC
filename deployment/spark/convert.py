@@ -19,10 +19,11 @@ def restrict():
     attr = (ctypes.c_uint64 * 2)(rights, 3)
     rules = checked(libc.syscall(444, ctypes.byref(attr), 16, 0))
     for name in ['/usr', '/etc/fonts', '/etc/libreoffice', '/etc/ld.so.cache', '/etc/localtime',
-                 '/etc/papersize', '/var/cache/fontconfig', '/dev/null', '/dev/urandom', '/proc/self', '.']:
+                 '/tmp', '/etc/papersize', '/var/cache/fontconfig', '/dev/null', '/dev/urandom', '/proc/self', '.']:
         if not os.path.exists(name):
             continue
-        mask = rights if name == '.' else 13 if os.path.isdir(name) else 6 if name == '/dev/null' else 4
+        # LibreOffice creates and unlinks an IPC socket under systemd PrivateTmp.
+        mask = (1 << 9 | 1 << 5) if name == '/tmp' else rights if name == '.' else 13 if os.path.isdir(name) else 6 if name == '/dev/null' else 4
         fd = os.open(name, os.O_PATH)
         path = (ctypes.c_uint64 * 2)(mask, fd)
         checked(libc.syscall(445, rules, 1, ctypes.byref(path), 0))
