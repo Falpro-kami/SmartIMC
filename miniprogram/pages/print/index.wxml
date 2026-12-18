@@ -1,35 +1,38 @@
-<page-meta page-style="{{motionStyle}}" />
+<page-meta page-style="{{motionStyle}}{{enlarged ? 'overflow:hidden;' : ''}}" />
 <flow-practice id="flow-practice" wx:if="{{practiceFlow && membershipAllowed}}" flow-id="{{practiceFlow}}" hint="{{practiceHint}}" highlight-next="{{practiceHighlightNext}}" nested="{{practiceNested}}" />
 <view wx:if="{{membershipAllowed && (!practiceFlow || practiceReady)}}" class="print-page imc-theme">
-  <view class="card">
+  <view class="card printer">
     <view class="row">
       <image class="icon" src="/assets/workbench/print.svg" />
-      <view class="grow"><text class="title">HP Laser MFP 323sdn</text><text class="meta">团队打印机 · A4 黑白</text></view>
-      <text class="state {{device.tone}}">{{device.label || '连接中'}}</text>
+      <view class="grow">
+        <text class="title">HP Laser MFP 323sdn</text>
+        <view class="status-line">
+          <view class="state {{device.tone}}"><view class="dot"></view>{{device.ready ? '可打印' : device.label || '连接中'}}</view>
+          <text>A4 黑白</text>
+        </view>
+      </view>
+      <button class="refresh imc-touch" bindtap="refresh" aria-label="刷新打印机状态" hover-class="pressed"><view class="refresh-icon"></view></button>
     </view>
-    <content-skeleton wx:if="{{!device}}" label="正在连接打印机" />
-    <block wx:else>
-      <view class="metrics" wx:if="{{!device.offline}}">
-        <view><text>墨粉</text><text class="value">{{device.toner >= 0 ? device.toner + '%' : '未知'}}</text></view>
-        <view><text>纸张</text><text class="value">{{device.paper ? 'A4 就绪' : '请检查'}}</text></view>
-        <view><text>队列</text><text class="value">{{device.count}} 个任务</text></view>
-      </view>
-      <view class="row status"><view class="grow"><text>{{device.detail}}</text><text class="meta">{{stamp}} · {{device.offline ? '未获取状态' : device.accepting ? '接收任务' : '暂停接收'}}</text></view>
-        <button class="text imc-touch" bindtap="refresh" disabled="{{checking}}">{{checking?'更新中':'刷新'}}</button>
-      </view>
-    </block>
+    <view class="metrics">
+      <view><text>墨粉</text><text class="value">{{device && !device.offline && device.toner >= 0 ? device.toner+'%' : '—'}}</text></view>
+      <view><text>纸张</text><text class="value">{{!device || device.offline ? '—' : (device.paper ? '就绪' : '请检查')}}</text></view>
+      <view><text>排队任务</text><text class="value">{{device && !device.offline ? device.count : '—'}}</text></view>
+    </view>
+    <text wx:if="{{device.detail}}" class="fault">{{device.detail}}</text>
   </view>
   <view wx:if="{{result}}" class="feedback ready">{{result}}</view>
   <view wx:if="{{error}}" class="feedback warning">{{error}}</view>
   <view class="card">
-    <text class="title">打印文件</text>
     <block wx:if="{{!file}}">
-      <button class="pick imc-touch {{practiceFocus === 'choosePrint' ? 'guide-target' : ''}}" bindtap="choosePrint" disabled="{{!device.ready || working}}">{{working || (device.ready ? '＋  选择文件' : '等待打印机空闲')}}</button>
-      <text class="meta">支持 PDF、Word、Excel、PPT、JPG 和 PNG，单个文件不超过 20 MB。建议使用 PDF 保持原排版。</text>
+      <text class="title">打印文件</text>
+      <button class="pick imc-touch {{practiceFocus === 'choosePrint' ? 'guide-target' : ''}}" bindtap="choosePrint" disabled="{{!device.ready || working}}">
+        <text class="pick-title">{{working || '＋  选择文件'}}</text>
+        <text class="formats">PDF · Word · Excel · PPT · JPG · PNG　≤ 20 MB</text>
+      </button>
     </block>
     <block wx:else>
       <view class="row document">
-        <view class="grow"><text class="filename">{{file.name}}</text><text class="meta">{{file.sizeLabel}} {{pages ? ' · 共 ' + pages + ' 页' : ''}}</text></view>
+        <view class="grow"><text class="filename">{{file.name}}</text><text class="meta">{{file.sizeLabel}}{{pages ? ' · '+pages+' 页' : ''}}</text></view>
         <button class="text imc-touch" bindtap="clearFile" wx:if="{{!working}}">移除</button>
       </view>
       <block wx:if="{{!pages}}">
@@ -37,7 +40,20 @@
         <text class="meta">{{working}} · {{progress}}% {{transferred}}</text>
       </block>
       <block wx:else>
-        <view class="row"><text>份数</text>
+        <view class="row preview-title">
+          <text class="title">打印预览</text>
+          <button class="text imc-touch {{practiceFocus === 'enlarge' ? 'guide-target' : ''}}" bindtap="enlarge" disabled="{{!previewSrc && !practiceFlow}}">放大</button>
+        </view>
+        <view class="preview">
+          <view wx:if="{{practiceFlow}}" class="demo-sheet" bindtap="enlarge">
+            <text>实验室手册</text><view></view><view></view><view></view><text>{{previewPage}}</text>
+          </view>
+          <image wx:elif="{{previewSrc}}" class="sheet" mode="aspectFit" src="{{previewSrc}}" bindtap="enlarge" binderror="previewFailed" aria-label="放大第{{previewPage}}页" />
+          <view wx:elif="{{previewError}}" class="preview-error"><text>{{previewError}}</text><button class="text" bindtap="retryPreview">重试</button></view>
+          <view wx:else class="paper-placeholder"><content-skeleton label="正在生成预览" /></view>
+        </view>
+        <template is="pages" data="{{pages,previewPage,pageList,working}}" />
+        <view class="row setting"><text>份数</text>
           <view class="row counter">
             <button class="step" data-delta="-1" bindtap="adjust" disabled="{{copies<=1 || working}}">−</button>
             <text>{{copies}}</text>
@@ -45,11 +61,31 @@
           </view>
         </view>
         <view class="modes"><button wx:for="{{sides}}" wx:key="*this" class="mode {{sideIndex===index?'chosen':''}}" data-index="{{index}}" bindtap="pickSides">{{item}}</button></view>
-        <button class="confirm imc-touch {{practiceFocus === 'confirmPrint' ? 'guide-target' : ''}}" bindtap="confirmPrint" disabled="{{!device.ready || working}}">{{working || (device.ready?'确认打印':'等待打印机空闲')}}</button>
-        <text class="meta">待确认文件在团队 Spark 暂存 15 分钟，退出页面后请重新选择。提交成功仅表示已加入队列。</text>
+        <button class="confirm imc-touch {{practiceFocus === 'confirmPrint' ? 'guide-target' : ''}}" bindtap="confirmPrint" disabled="{{!device.ready || working}}">{{working || (device.ready?'确认打印':'等待打印机就绪')}}</button>
       </block>
     </block>
+  </view>
+  <view wx:if="{{enlarged}}" class="viewer">
+    <view class="row viewer-title"><text>打印预览</text><button class="text {{practiceFocus === 'closePreview' ? 'guide-target' : ''}}" bindtap="closePreview">收起</button></view>
+    <view wx:if="{{practiceFlow}}" class="demo-sheet"><text>实验室手册</text><view></view><view></view><view></view><text>{{previewPage}}</text></view>
+    <movable-area wx:elif="{{previewSrc}}" class="zoom" scale-area>
+      <movable-view class="zoom-sheet" direction="all" scale scale-min="1" scale-max="4" animation="{{false}}">
+        <image class="sheet" mode="aspectFit" src="{{previewSrc}}" />
+      </movable-view>
+    </movable-area>
+    <view wx:elif="{{previewError}}" class="preview-error"><text>{{previewError}}</text><button class="text" bindtap="retryPreview">重试</button></view>
+    <view wx:else class="paper-placeholder"><content-skeleton label="正在生成预览" /></view>
+    <template is="pages" data="{{pages,previewPage,pageList,working}}" />
   </view>
 </view>
 <membership-gate wx:elif="{{!membershipAllowed}}" />
 <guide-callout id="guide-callout" wx:if="{{practiceFocus && practiceReady && membershipAllowed}}" focus="{{practiceFocus}}" flow="{{practiceFlow}}" />
+<template name="pages">
+  <view wx:if="{{pages>1}}" class="row pager">
+    <button class="text" bindtap="changePage" data-delta="-1" disabled="{{previewPage<=1 || working}}">上一页</button>
+    <picker mode="selector" range="{{pageList}}" value="{{previewPage-1}}" bindchange="changePage" disabled="{{working}}">
+      <view class="position">{{previewPage}} / {{pages}}<view class="chevron"></view></view>
+    </picker>
+    <button class="text" bindtap="changePage" data-delta="1" disabled="{{previewPage>=pages || working}}">下一页</button>
+  </view>
+</template>

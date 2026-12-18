@@ -10,6 +10,8 @@ function cue(flow, d, kind) {
         ? ['toggleMessage', '点第一条未读消息，展开正文。']
         : ['changeFilter', '点「未读」，看看哪些提醒还没处理。'];
     case 'print':
+      if (d.enlarged) return ['closePreview','试试翻页查看示例文件，核对后点收起。'];
+      if (d.pages && !d.previewed) return ['enlarge','点放大预览，检查页面内容和方向。'];
       return d.pages ? ['confirmPrint', '核对页数、单双面和份数，再点确认打印。演练不会连接打印机。']
         : ['choosePrint','先查看纸张和墨粉，再点选择文件，试用示例资料。'];
     case 'notice-update':

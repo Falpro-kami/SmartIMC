@@ -125,8 +125,11 @@ module.exports = {
     onBackupPasswordConfirm: setField('passwordConfirm')
   },
   'pages/print/index': {
-    start: () => ({ device: {ready:true, label:'空闲', tone:'ready', detail:'可以打印', toner:82, count:0, paper:true, accepting:true}, stamp:'示例状态' }),
-    choosePrint: ({set}) => set({file:{name:'实验室手册.pdf',sizeLabel:'1.2 MB'},pages:4}),
+    start: () => ({ device: {ready:true, label:'空闲', tone:'ready', detail:'', toner:82, count:0, paper:true, accepting:true} }),
+    choosePrint: ({set}) => set({file:{name:'实验室手册.pdf',sizeLabel:'1.2 MB'},pages:4,pageList:['第 1 页','第 2 页','第 3 页','第 4 页'],previewPage:1,previewed:false}),
+    enlarge: ({set}) => set({enlarged:true}),
+    closePreview: ({set}) => set({enlarged:false,previewed:true}),
+    changePage: ({set,key,value,data}) => set({previewPage:key.delta ? data.previewPage+Number(key.delta) : Number(value)+1}),
     pickSides: ({set,key}) => set({sideIndex:Number(key.index)}),
     adjust: ({set,data,key}) => set({copies:Math.max(1,Math.min(10,data.copies+Number(key.delta)))}),
     clearFile: ({set}) => set({file:null,pages:0}),

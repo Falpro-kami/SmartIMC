@@ -26,8 +26,8 @@ function describe(d) {
   }
   return { ...d, offline, tone:d.ready?'ready':busy?'busy':'warning',
     label:offline?'离线':d.ready?'空闲':busy?'忙碌':'暂停',
-    detail:offline?'无法读取打印机，请检查电源和网络':Array.from(new Set(notes)).join(' · ') ||
-      (d.ready?'可以打印':busy?'请等待当前任务结束':'请检查设备面板') };
+    detail:offline?'请检查设备电源和网络':Array.from(new Set(notes)).join(' · ') ||
+      (d.ready || busy ? '' : '请检查设备面板') };
 }
 async function pick() {
   const [file] = await chooseDocuments({count:1, extensions, maxBytes});

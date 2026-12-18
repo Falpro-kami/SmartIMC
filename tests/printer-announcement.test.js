@@ -51,6 +51,12 @@ test('本地文件按偏移上传，导览只用模拟数据，不触达打印�
     scenes.mount(view,'pages/print/index','print',false);
     assert.equal(view.data.practiceFocus,'choosePrint');
     scenes.interact(view,'choosePrint');
+    assert.equal(view.data.practiceFocus,'enlarge');
+    scenes.interact(view,'enlarge');
+    assert.equal(view.data.practiceFocus,'closePreview');
+    scenes.interact(view,'changePage',{currentTarget:{dataset:{delta:1}}});
+    assert.equal(view.data.previewPage,2);
+    scenes.interact(view,'closePreview');
     assert.equal(view.data.practiceFocus,'confirmPrint');
     scenes.interact(view,'confirmPrint');
     assert.equal(view.data.file,null);
