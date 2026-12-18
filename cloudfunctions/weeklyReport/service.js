@@ -1,4 +1,5 @@
 const weeklyTitle = require('./weekly-title');
+const weeklyPhase = require('./weekly-phase');
 const { createHash, randomUUID } = require('node:crypto');
 const sync = require('./sync');
 const form = require('./form');
@@ -69,15 +70,15 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
     for (const table of ['weeklyReports', 'weeklyFiles']) if ((await db.collection(table).where({ teamId: TEAM, periodId: p._id }).limit(1).get()).data.length) return true;
     return false;
   }
-  function editable(p, id, report) {
+  function editable(p, id, report, now = clock()) {
     const person = target(p, id);
     if (!person || person.exempt) reject('NOT_REQUIRED', '本周期无需你提交周报。');
     if (p.status === 'deleted') reject('CLOSED', '该周报已删除，原内容已保留。');
     if (p.supersededBy) reject('CLOSED', '这版周报已被修订，原内容已保留，请打开新版填写。');
-    const makeup = report?.status !== 'submitted' && timing(p, person, report, clock()) === 'missing';
+    const makeup = report?.status !== 'submitted' && timing(p, person, report, now) === 'missing';
     if (p.status !== 'open' && !makeup) reject('CLOSED', p.status === 'archived' ? '该周期已归档。' : '该周期已关闭。');
-    if (clock() < dateMs(p.startDate)) reject('NOT_STARTED', '本周期尚未开始。');
-    const pastDeadline = p.missingAtMs ? clock() >= p.deadlineMs : clock() > p.deadlineMs;
+    if (now < dateMs(p.startDate)) reject('NOT_STARTED', '本周期尚未开始。');
+    const pastDeadline = p.missingAtMs ? now >= p.deadlineMs : now > p.deadlineMs;
     if (pastDeadline && !(report?.status === 'submitted' ? p.allowLateEdit : p.missingAtMs || p.allowLateSubmit)) reject('DEADLINE', '已超过提交截止时间。');
   }
   const fileView = f => ({ id: f.id || f._id, name: f.name, size: f.size, ext: f.ext });
@@ -85,13 +86,14 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
     answers: r.draftAnswers || r.answers || {}, selectedFields: r.draftSelectedFields || r.selectedFields || null,
     submittedFiles: (r.files || []).map(fileView), hasChanges: r.hasChanges === true, version: r.version || 0,
     submittedMs: r.submittedMs || 0, firstSubmittedMs: r.firstSubmittedMs || 0, updatedMs: r.updatedMs, late: r.late === true } : null;
-  function periodView(p, id, report) {
+  function periodView(p, id, report, now = clock()) {
     const person = target(p, id);
-    const bucket = timing(p, person, report, clock());
+    const bucket = timing(p, person, report, now);
     let canEdit = true;
-    try { editable(p, id, report); } catch (_) { canEdit = false; }
+    try { editable(p, id, report, now); } catch (_) { canEdit = false; }
     return { id: p._id, title: weeklyTitle(p.startDate, p.title), startDate: p.startDate, endDate: p.endDate, deadlineMs: p.deadlineMs,
-      status: p.status, revision: p.revision, allowLateSubmit: p.allowLateSubmit, allowLateEdit: p.allowLateEdit,
+      status: p.status, phase: weeklyPhase(p, now), phaseAsOfMs: now,
+      revision: p.revision, allowLateSubmit: p.allowLateSubmit, allowLateEdit: p.allowLateEdit,
       missingAtMs: p.missingAtMs || 0, timing: bucket,
       timingLabel: p.missingAtMs ? timingLabel(bucket, report?.status === 'submitted') : '',
       publishAtMs: p.publishAtMs || 0, publishError: p.publishError || '', repeatWeekly: p.status === 'scheduled' && p.repeatWeekly === true,
@@ -119,7 +121,7 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
     const now = clock();
     const visible = rows.filter(p => !unpublished(p) || access.allowed(current, 'weekly.manage'));
     return { ok: true, periods: visible.map(p => {
-      const reports = byPeriod.get(p._id), view = periodView(p, id, reports.get(id));
+      const reports = byPeriod.get(p._id), view = periodView(p, id, reports.get(id), now);
       if (!unpublished(p)) {
         const summary = { required: 0, onTime: 0, late: 0, missing: 0 };
         for (const person of p.roster) {
@@ -540,7 +542,7 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
         files: r && r.status === 'submitted' ? r.files.map(fileView) : [] };
     });
     await authorize(id, permission);
-    return { ok: true, period: periodView(p, id), rows, total: rows.filter(r => r.status !== 'exempt').length,
+    return { ok: true, period: periodView(p, id, undefined, now), rows, total: rows.filter(r => r.status !== 'exempt').length,
       counts: Object.fromEntries(['onTime', 'late', 'missing'].map(key => [key, rows.filter(r => r.timing === key).length])),
       submitted: rows.filter(r => r.status === 'submitted').length };
   }
@@ -552,8 +554,10 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
       const p = await period(tx, e.periodId);
       if (p.revision !== stats.period.revision) reject('CONFLICT', '周期已更新，请重试。');
       const now = clock();
-      if (p.status !== 'open' || p.supersededBy || now < dateMs(p.startDate) ||
-          (!p.missingAtMs && !p.allowLateSubmit && now > p.deadlineMs)) reject('CLOSED', '当前不在可提交时段，无法催交。');
+      const phase = weeklyPhase(p, now);
+      const makeup = phase === 'expired' && !!p.missingAtMs;
+      if (phase !== 'open' && phase !== 'late' && !makeup && !(phase === 'expired' && p.allowLateSubmit))
+        reject('CLOSED', '当前不在可提交时段，无法催交。');
       const day = new Date(now + 8 * 3600000).toISOString().slice(0, 10);
       const recipients = [];
       for (let i = 0; i < ids.length; i += 12) {
@@ -564,7 +568,7 @@ module.exports = function weekly(db, cloud, access, clock = Date.now, storage = 
         recipients.push(...batch.filter(Boolean));
       }
       if (!recipients.length) return { ok: true, count: 0 };
-      if (!await notice(tx, p, recipients, 'remind:' + day, '周报提交提醒')) return { ok: true, count: 0, duplicate: true };
+      if (!await notice(tx, p, recipients, 'remind:' + day, makeup ? '周报补交提醒' : '周报提交提醒')) return { ok: true, count: 0, duplicate: true };
       await audit(tx, id, 'period.remind', p._id, { recipientIds: recipients });
       return { ok: true, count: recipients.length };
     });

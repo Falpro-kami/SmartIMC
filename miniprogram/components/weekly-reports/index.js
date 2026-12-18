@@ -120,9 +120,23 @@ Component(require('../../practice/component')('weekly-reports', {
     },
     startLive() {
       this._visible = true;
+      if (this._initialized && !this._detached) this.advancePhase();
       if (!this._unsubscribeLive && weekly.subscribe) this._unsubscribeLive = weekly.subscribe(() => { this._livePending = true; this.refreshLive(); });
     },
     stopLive() { this._visible = false; clearTimeout(this._timingTimer); if (this._unsubscribeLive) this._unsubscribeLive(); this._unsubscribeLive = null; },
+    advancePhase() {
+      if (!weekly.nextBoundary || !weekly.periodView) return;
+      const {mode, periods, selected} = this.data;
+      if (mode === 'list' && periods?.length) {
+        const rows = periods.map(weekly.periodView);
+        if (rows.some((row,i) => row.phase !== periods[i].phase)) this.update({ periods:rows });
+        this.watchBoundaries(rows);
+      } else if ((mode === 'detail' || mode === 'team') && selected?.status) {
+        const period = weekly.periodView(selected);
+        if (period.phase !== selected.phase) this.update({ selected:period });
+        this.watchBoundaries([period]);
+      }
+    },
     watchBoundaries(periods) {
       clearTimeout(this._timingTimer);
       if (!this._visible || this._detached) return;
@@ -130,6 +144,8 @@ Component(require('../../practice/component')('weekly-reports', {
       const next = weekly.nextBoundary(periods, now);
       if (Number.isFinite(next)) this._timingTimer = setTimeout(() => {
         if (!this._visible || this._detached) return;
+        // The label must advance even if a dirty form defers a full refresh.
+        this.advancePhase();
         this._livePending = true;
         this.refreshLive();
       }, Math.min(next - now + 250, 2147483647));
@@ -469,7 +485,9 @@ Component(require('../../practice/component')('weekly-reports', {
       if (this.data.busy || !this.data.canRemind || !this.data.selected) return;
       this.update({ busy: true, actionError: '' });
       try {
-        const confirm = await wx.showModal({ title: '催交周报', content: '向本周期尚未提交的成员发送消息提醒？', confirmText: '发送' });
+        const makeup = this.data.selected.phase === 'expired' && this.data.selected.missingAtMs;
+        const confirm = await wx.showModal({ title: makeup ? '提醒补交' : '催交周报',
+          content: makeup ? '提醒缺交成员补交周报？补交后仍计入缺交。' : '向本周期尚未提交的成员发送消息提醒？', confirmText: '发送' });
         if (!confirm.confirm || this._detached) return;
         const result = await weekly.call('remind', { periodId: this.data.selected.id });
         if (!this._detached) wx.showToast({ title: result.duplicate ? '今天已催交，请勿重复发送' : result.count ? '提醒已发送' : '暂无需要催交的成员', icon: 'none' });

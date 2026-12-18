@@ -27,7 +27,7 @@ function cue(flow, d, kind) {
     case 'report':
     case 'report-review':
     case 'report-publish':
-      if (mode === 'form') return ['savePeriod', '选择模板，设置晚交和缺交时间，再保存发布计划。'];
+      if (mode === 'form') return ['savePeriod', '设置晚交和缺交时间，周期会自动切换为「晚交中」和「已截止」。点保存完成发布。'];
       if (mode === 'team' && d.filteredRows?.some(row => row.expanded)) return ['', '这里是成员的示例周报。'];
       if (mode === 'team') return ['toggleTeamContent', '筛选提交状态，点「查看周报」展开成员填写的内容。'];
       if (mode === 'preview') return ['submit', '确认预览后，在本页点「提交周报」。'];

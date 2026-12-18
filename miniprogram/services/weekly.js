@@ -1,4 +1,5 @@
 const weeklyTitle = require('../utils/weekly-title');
+const weeklyPhase = require('../utils/weekly-phase');
 const config = require('../config/cloud');
 const cache = require('./session-cache');
 const localCache = require('./local-cache');
@@ -30,10 +31,14 @@ function nextBoundary(periods, now) {
   let next = Infinity;
   for (const p of periods) {
     if (p.supersededBy || ['cancelled', 'deleted'].includes(p.status)) continue;
+    const deadline = p.missingAtMs ? p.deadlineMs : p.deadlineMs + 1;
     const times = p.status === 'scheduled' ? [p.publishAtMs] :
-      [Date.parse(p.startDate + 'T00:00:00+08:00'), p.deadlineMs, p.missingAtMs,
-        Date.parse(p.endDate + 'T00:00:00+08:00') + 86400000];
-    for (const t of times) if (t > now && t < next) next = t;
+      [Date.parse(p.startDate + 'T00:00:00+08:00'), deadline, p.missingAtMs];
+    for (const t of times) {
+      if (!t) continue;
+      const local = t - (p.clockOffsetMs || 0);
+      if (local > now && local < next) next = local;
+    }
   }
   return next;
 }
@@ -50,6 +55,12 @@ function call(action, data = {}, force = false) {
     const started = Date.now();
     const result = await request(action, data);
     const periods = result.periods || (result.period ? [result.period] : []);
+    // Anchor each response to the server clock. Keep the offset in the
+    // in-memory view only, so a phone with an incorrect clock still switches.
+    const received = Date.now();
+    for (const p of periods) {
+      if (Number.isFinite(p.phaseAsOfMs)) p.clockOffsetMs = p.phaseAsOfMs - received;
+    }
     const next = nextBoundary(periods, started);
     if (Number.isFinite(next)) result.refreshAt = next;
     return result;
@@ -67,8 +78,17 @@ function periodTitle(p) {
   const title = weeklyTitle(p.startDate, p.title);
   return { title, displayTitle: title, showDateRange: true };
 }
+const phaseLabels = { scheduled:'待发布', cancelled:'已取消发布', upcoming:'未开始', open:'开放中',
+  late:'晚交中', expired:'已截止', closed:'已关闭', archived:'已归档', deleted:'已删除' };
+function lifecycle(p, now) {
+  const phase = weeklyPhase(p, now + (p.clockOffsetMs || 0));
+  const remindLabel = phase === 'open' || phase === 'late' ? '催交' :
+    phase === 'expired' && p.missingAtMs ? '提醒补交' :
+    phase === 'expired' && p.allowLateSubmit ? '催交' : '';
+  return { phase, periodLabel: phaseLabels[phase] || '-', remindLabel };
+}
 const periodView = p => ({ ...p, ...periodTitle(p), deadlineLabel: dateLabel(p.deadlineMs), missingLabel: dateLabel(p.missingAtMs), publishLabel: dateLabel(p.publishAtMs), statusLabel: p.status === 'scheduled' ? '待发布' : p.status === 'cancelled' ? '已取消' : p.timingLabel || statusLabel(p.ownStatus),
-  periodLabel: { scheduled: '待发布', cancelled: '已取消发布', open: '开放中', closed: '已关闭', archived: '已归档', deleted: '已删除' }[p.status] || '-' });
+  ...lifecycle(p, Date.now()) });
 function listEntry(p, rights = {}) {
   const planned = ['scheduled', 'cancelled'].includes(p.status);
   if (planned && rights.canManage) return { action: 'settings', label: '周期设置' };
@@ -78,17 +98,17 @@ function listEntry(p, rights = {}) {
   return { action: 'detail', label: p.ownStatus === 'submitted' ? '查看周报' : '查看详情' };
 }
 function listLayout(periods = [], rights = {}, now = Date.now()) {
-  const today = new Date(now + 8 * 3600000).toISOString().slice(0, 10);
   const groups = [{ id: 'current', label: '本期周报', rows: [] }, { id: 'planned', label: '发布计划', rows: [] }, { id: 'upcoming', label: '即将开始', rows: [] }, { id: 'history', label: '历史周报', rows: [] }];
   for (const p of periods) {
     if (p.status === 'deleted' || ['scheduled', 'cancelled'].includes(p.status) && !rights.canManage) continue;
     const planned = ['scheduled', 'cancelled'].includes(p.status);
-    const current = p.status === 'open' && !p.supersededBy && p.startDate <= today && p.endDate >= today;
-    const upcoming = p.status === 'open' && !p.supersededBy && p.startDate > today;
+    const state = lifecycle(p, now);
+    const current = state.phase === 'open' || state.phase === 'late';
+    const upcoming = state.phase === 'upcoming';
     const entry = listEntry(p, rights), group = groups[planned ? 1 : current ? 0 : upcoming ? 2 : 3];
     const deadline = dateLabel(p.deadlineMs);
     const sameDay = deadline.slice(0, 10) === p.startDate;
-    group.rows.push({ ...p, ...periodTitle(p), entryLabel: entry.label, entryAction: entry.action,
+    group.rows.push({ ...p, ...periodTitle(p), ...state, entryLabel: entry.label, entryAction: entry.action,
       secondaryTeam: !!rights.canReadTeam && !planned && entry.action !== 'team',
       showOwnStatus: !rights.isLeader && !planned,
       ownBadgeClass: p.ownStatus === 'submitted' ? 'success' : p.canEdit ? 'accent-badge' : '',

@@ -80,9 +80,11 @@ button[disabled] { opacity: .5; }
 .more-button { width: 44px; min-height: 44px; padding: 0; color: #6b788a; font-size: 16px; letter-spacing: 2px; }
 .period-title { display: block; color: #101b2b; font-size: 20px; line-height: 29px; font-weight: 600; overflow-wrap: anywhere; }
 .period-card .period-row { min-height: 44px; display: flex; align-items: center; }
-.lifecycle { padding: 3px 9px; border-radius: 5px; font-size: 12px; font-weight: 500; line-height: 18px; color: #495666; background: #edf0f4; }
+.lifecycle { display: inline-block; flex-shrink: 0; padding: 3px 9px; border-radius: 5px; font-size: 12px; font-weight: 500; line-height: 18px; color: #495666; background: #edf0f4; }
 .lifecycle-open { color: #21664c; background: #def3e8; }
-.lifecycle-scheduled { color: #315998; background: #e6efff; }
+.lifecycle-late { color: #97580b; background: #fff0d6; }
+.lifecycle-expired { color: #495666; background: #e9edf3; }
+.lifecycle-upcoming, .lifecycle-scheduled { color: #315998; background: #e6efff; }
 .lifecycle-closed { color: #835315; background: #fbedd5; }
 .lifecycle-archived { color: #5c5279; background: #efeaf7; }
 .period-window { margin: 6px 0 12px; font-size: 12px; line-height: 1.65; font-variant-numeric: tabular-nums; }

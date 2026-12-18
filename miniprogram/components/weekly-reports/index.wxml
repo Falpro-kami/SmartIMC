@@ -24,7 +24,7 @@
     <view wx:for="{{listGroups}}" wx:for-item="group" wx:key="id" class="period-group motion-enter">
       <text wx:if="{{group.id !== 'history'}}" class="group-label">{{group.label}}</text>
       <view wx:for="{{group.rows}}" wx:key="id" class="card period-card {{item.current ? 'current-period' : 'history-period'}}">
-        <view class="period-topline"><text class="lifecycle lifecycle-{{item.status}}">{{item.periodLabel}}</text><view class="period-status"><text wx:if="{{item.showOwnStatus}}" class="badge {{item.ownBadgeClass}}">{{item.statusLabel}}</text><button wx:if="{{canManage}}" class="more-button imc-touch" data-id="{{item.id}}" bindtap="periodMenu" disabled="{{busy}}" aria-label="周报管理操作">•••</button></view></view>
+        <view class="period-topline"><text class="lifecycle lifecycle-{{item.phase}}">{{item.periodLabel}}</text><view class="period-status"><text wx:if="{{item.showOwnStatus}}" class="badge {{item.ownBadgeClass}}">{{item.statusLabel}}</text><button wx:if="{{canManage}}" class="more-button imc-touch" data-id="{{item.id}}" bindtap="periodMenu" disabled="{{busy}}" aria-label="周报管理操作">•••</button></view></view>
         <button class="period-row imc-touch" data-id="{{item.id}}" bindtap="choosePeriod" disabled="{{busy}}"><text class="period-title">{{item.displayTitle}}</text></button>
         <view class="period-window">
           <view class="window-row"><text class="window-label">规定提交时间</text><scroll-view class="window-value" scroll-x enhanced show-scrollbar="{{false}}">{{item.windowStart}} – {{item.windowEnd}}</scroll-view></view>
@@ -50,7 +50,7 @@
       <text wx:if="{{selected.showDateRange}}" class="meta">{{selected.startDate}} 至 {{selected.endDate}}</text>
       <text class="meta">{{selected.missingAtMs ? '晚交起算' : '截止'}} {{selected.deadlineLabel}}</text>
       <text wx:if="{{selected.missingAtMs}}" class="meta">缺交起算 {{selected.missingLabel}}</text>
-      <text wx:if="{{!own || isLeader || !selected.canEdit}}" class="meta">{{selected.periodLabel}}</text>
+      <text class="lifecycle lifecycle-{{selected.phase}}">{{selected.periodLabel}}</text>
       <view wx:if="{{selected.status === 'scheduled'}}" class="field"><text>{{selected.repeatWeekly ? '每周重复 · 下次发布' : '发布时间'}}</text><text>{{selected.publishLabel}}</text></view>
       <view wx:if="{{selected.publishError}}" class="error">{{selected.publishError}}</view>
       <view wx:if="{{!own}}" class="field"><text>提交人</text><text>{{ownerName}}</text></view>
@@ -82,8 +82,8 @@
   </block>
   <block wx:elif="{{mode === 'team' && selected}}">
     <view class="card team-summary">
-      <text class="section-title">{{selected.displayTitle || selected.title}}</text>
-      <view wx:if="{{(canRemind && selected.status === 'open') || canExport}}" class="team-management-actions"><button wx:if="{{canRemind && selected.status === 'open'}}" class="secondary imc-touch" bindtap="remind" disabled="{{busy}}">催交</button><button wx:if="{{canExport}}" class="secondary imc-touch" bindtap="exportStats" disabled="{{busy}}">导出统计</button></view>
+      <view class="heading"><text class="section-title">{{selected.displayTitle || selected.title}}</text><text class="lifecycle lifecycle-{{selected.phase}}">{{selected.periodLabel}}</text></view>
+      <view wx:if="{{(canRemind && selected.remindLabel) || canExport}}" class="team-management-actions"><button wx:if="{{canRemind && selected.remindLabel}}" class="secondary imc-touch" bindtap="remind" disabled="{{busy}}">{{selected.remindLabel}}</button><button wx:if="{{canExport}}" class="secondary imc-touch" bindtap="exportStats" disabled="{{busy}}">导出统计</button></view>
     </view>
     <view class="filters"><button class="{{filter === 'all' ? 'active' : ''}} imc-touch" data-value="all" bindtap="setFilter">全部</button><button class="{{filter === 'pending' ? 'active' : ''}} imc-touch" data-value="pending" bindtap="setFilter">未提交</button><button class="{{filter === 'submitted' ? 'active' : ''}} imc-touch" data-value="submitted" bindtap="setFilter">已提交</button><button class="{{filter === 'exempt' ? 'active' : ''}} imc-touch" data-value="exempt" bindtap="setFilter">免交</button></view>
     <view wx:if="{{selected.missingAtMs}}" class="filters"><button wx:for="{{['onTime','late','missing']}}" wx:key="*this" class="{{filter === item ? 'active' : ''}} imc-touch" data-value="{{item}}" bindtap="setFilter">{{item === 'onTime' ? '按时提交' : item === 'late' ? '晚交' : '缺交'}}</button></view>
@@ -116,7 +116,7 @@
       </block>
       <view wx:if="{{!form.dual}}" class="field"><text>允许逾期补交</text><switch checked="{{form.allowLateSubmit}}" data-field="allowLateSubmit" bindchange="formInput" color="#2860cf" disabled="{{busy}}" /></view>
       <view class="field"><text>允许逾期修改</text><switch checked="{{form.allowLateEdit}}" data-field="allowLateEdit" bindchange="formInput" color="#2860cf" disabled="{{busy}}" /></view>
-      <view wx:if="{{form.revision && !form.canSchedule}}" class="field"><text>周期状态</text><picker class="imc-picker" range="{{['开放中', '已关闭', '已归档']}}" value="{{form.statusIndex}}" bindchange="statusInput" disabled="{{busy}}"><view class="picker-value">{{form.statusIndex === 0 ? '开放中' : form.statusIndex === 1 ? '已关闭' : '已归档'}} ›</view></picker></view>
+      <view wx:if="{{form.revision && !form.canSchedule}}" class="field"><text>周期管理</text><picker class="imc-picker" range="{{['按时间自动切换', '已关闭', '已归档']}}" value="{{form.statusIndex}}" bindchange="statusInput" disabled="{{busy}}"><view class="picker-value">{{form.statusIndex === 0 ? '按时间自动切换' : form.statusIndex === 1 ? '已关闭' : '已归档'}} ›</view></picker></view>
     </view>
     <view class="card"><view class="section-title"><text>应交成员</text></view><input class="input member-search imc-field" value="{{memberQuery}}" bindinput="searchMembers" placeholder="搜索成员" />
       <view wx:for="{{shownMembers}}" wx:key="id" class="member-item"><button class="member-select imc-touch" data-id="{{item.id}}" bindtap="toggleMember" disabled="{{busy}}"><text class="check {{item.selected ? 'checked' : ''}}">{{item.selected ? '✓' : ''}}</text><text>{{item.name}}</text></button><input wx:if="{{item.selected}}" class="input exemption imc-field" value="{{item.exempt}}" data-id="{{item.id}}" bindinput="exemptionInput" maxlength="80" placeholder="免交原因（选填）" disabled="{{busy}}" /></view>

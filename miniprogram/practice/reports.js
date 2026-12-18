@@ -21,7 +21,7 @@ const period = {
   id: 'demo-period',
   displayTitle: '2026年12月第1周周报',
   status: 'open',
-  periodLabel: '开放中',
+  phase: 'open', periodLabel: '开放中',
   statusLabel: '待提交',
   current: true,
   showOwnStatus: true,
@@ -147,7 +147,7 @@ module.exports = {
         listGroups: grouping({
           ...period,
           status: planned ? 'scheduled' : 'open',
-          periodLabel: planned ? '待发布' : '开放中',
+          phase: planned ? 'scheduled' : 'open', periodLabel: planned ? '待发布' : '开放中',
           repeatWeekly: data.form.repeatWeekly,
           publishLabel: data.form.publishDate + ' ' + data.form.publishTime,
           windowEnd: data.form.deadlineDate + ' ' + data.form.deadlineTime,
